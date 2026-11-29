@@ -77,6 +77,7 @@ class WarningRunner(
                     compound = ex.mechanics != "isolation", highRisk = highRisk,
                     repsPerStep = rx.trace["reps_per_step"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull,
                     rangeExhausted = "rx.double.range_too_narrow" in rx.steps,
+                    prehab = "prehab" in ex.tags,
                 )
                 val userOwned = sources.values.any { it.startsWith("user:") }
                 out += Warnings.scheme(entity, facts, p).filter { it.ruleId == "WE-S1" || userOwned }

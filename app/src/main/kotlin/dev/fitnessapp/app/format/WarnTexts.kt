@@ -34,7 +34,8 @@ object WarnTexts {
             "WE-P1" -> "$name: about ${num("reps")} reps per set. Above about 30, sets add little; a heavier load in your range works better."
             "WE-P2" -> "$name: aiming for ${num("q_star", 1)} in reserve. Ending sets that far from failure gives less growth; about 2 works better."
             "WE-P3" -> "$name: one set per exercise. Two sets give more stimulus for little extra time."
-            "WE-P4" -> "$name: more than ${num("reps")} reps per set. Reps-in-reserve estimates are less accurate that high."
+            "WE-P4" -> "$name: aims for up to ${num("reps")} reps per set. Reps-in-reserve estimates are less accurate" +
+                (n["bound"]?.let { " above about ${Numbers.num(it, 0)}." } ?: " that high.")
             "WE-P5" -> "$name: ${num("rep_min")}+ reps on a strength goal. Strength gains are larger with 3-5 heavy reps."
             "WE-P6" -> "$name: ${num("rest_s")} s rest, below about ${num("bound_s")} s. Short rests trade performance on the next set."
             "WE-P7" -> "$name: the rep range is narrow for the load steps. A wider range or smaller steps lets the plan progress."

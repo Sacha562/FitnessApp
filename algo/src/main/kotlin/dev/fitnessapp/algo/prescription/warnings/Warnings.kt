@@ -47,7 +47,7 @@ data class Warning(
  * A resolved scheme as WE-1 checks it (B15.2 WE-S1 and WE-P rules): the effective values with [qStarAsked] the RIR
  * target before the safety clamp, [restS] the planned rest, [capAtLoad] the fresh capacity at the prescribed load,
  * [repsPerStep] the coarse-step figure, [rangeExhausted] the DOUBLE extension used up, [bwOverExposures] consecutive
- * bodyweight exposures with `cap - q* > rx.bw_r_hi`.
+ * bodyweight exposures with `cap - q* > rx.bw_r_hi`, [prehab] the exercise carries the catalog tag `prehab` (no WE-P4, D133).
  */
 data class SchemeFacts(
     val rLo: Int,
@@ -63,6 +63,7 @@ data class SchemeFacts(
     val repsPerStep: Double? = null,
     val rangeExhausted: Boolean = false,
     val bwOverExposures: Int = 0,
+    val prehab: Boolean = false,
 )
 
 /**
@@ -151,8 +152,9 @@ object Warnings : DeclaresParams {
                 nums("q_star" to f.qStar), "q_star:2", listOf("Robinson 2024", "Refalo 2023"))
         }
         if (f.setsPref == 1) out += Warning("WE-P3", Severity.INFO, entity, 0.3, "moderate", false, nums("sets" to 1.0), "sets:2", listOf("ACSM 2026"))
-        if (f.rHi > params.int("warnings.p4_reps")) {
-            out += Warning("WE-P4", Severity.INFO, entity, 0.2, "moderate", false, nums("reps" to f.rHi.toDouble()), null, listOf("Halperin 2022"))
+        val p4 = params.int("warnings.p4_reps")
+        if (!f.prehab && f.rHi > p4) {
+            out += Warning("WE-P4", Severity.INFO, entity, 0.2, "moderate", false, nums("reps" to f.rHi.toDouble(), "bound" to p4.toDouble()), null, listOf("Halperin 2022"))
         }
         if (f.strength && f.rLo > params.int("warnings.p5_warn_rlo")) {
             val strong = f.rLo > params.int("warnings.p5_strong_rlo")

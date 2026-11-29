@@ -64,7 +64,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 
 /** One editable scope of the Sets and reps section: its key, label, and the facts its evidence check needs. */
-private data class PrefScope(val key: String, val label: String, val compound: Boolean, val highRisk: Boolean) {
+private data class PrefScope(val key: String, val label: String, val compound: Boolean, val highRisk: Boolean, val prehab: Boolean = false) {
     /** An exercise override sets rest in seconds; the broader scopes scale each exercise's own rest (D50). */
     val exercise: Boolean get() = key.startsWith("exercise:")
 
@@ -95,7 +95,7 @@ fun PreferencesRoute(c: AppContainer, onBack: () -> Unit) {
         PrefScope("mechanics:isolation", "Isolation lifts", compound = false, highRisk = false),
     )
     val perExercise = rows.filter { it.scope_kind == "exercise" && it.exercise_id != null }.mapNotNull { r ->
-        c.catalog.byId(r.exercise_id!!)?.let { ex -> PrefScope(r.scope_key, ex.nameEn, ex.mechanics != "isolation", ex.safetyClass == "high_risk") }
+        c.catalog.byId(r.exercise_id!!)?.let { ex -> PrefScope(r.scope_key, ex.nameEn, ex.mechanics != "isolation", ex.safetyClass == "high_risk", "prehab" in ex.tags) }
     }.sortedBy { it.label }
 
     FitScaffold("Preferences", onBack) { pad ->
@@ -129,7 +129,7 @@ fun PreferencesRoute(c: AppContainer, onBack: () -> Unit) {
     }
     if (picking) AddExerciseSheet(c, onDismiss = { picking = false }) { ex ->
         picking = false
-        editing = PrefScope("exercise:" + c.catalog.idOf(ex), ex.nameEn, ex.mechanics != "isolation", ex.safetyClass == "high_risk")
+        editing = PrefScope("exercise:" + c.catalog.idOf(ex), ex.nameEn, ex.mechanics != "isolation", ex.safetyClass == "high_risk", "prehab" in ex.tags)
     }
     // `warning_shown` for the notes on screen, once per screen visit (UX 17).
     // Logged from an effect, not launched during composition (lint CoroutineCreationDuringComposition).
@@ -170,7 +170,7 @@ private fun notes(s: PrefScope, v: RepPrefValues, params: ParamView): List<Warni
     }
     val facts = SchemeFacts(
         rLo = rLo, rHi = rHi, qStar = if (s.highRisk) maxOf(q, p.double("rx.min_q_high_risk")) else q, qStarAsked = q,
-        setsPref = v.setsPref, restS = restS, strength = strength, compound = s.compound, highRisk = s.highRisk,
+        setsPref = v.setsPref, restS = restS, strength = strength, compound = s.compound, highRisk = s.highRisk, prehab = s.prehab,
     )
     return Warnings.rank(Warnings.scheme("rep_preference:" + s.key, facts, p))
 }

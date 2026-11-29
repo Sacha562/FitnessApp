@@ -95,6 +95,10 @@ class WarningsTest {
         val high = Warnings.scheme("p", SchemeFacts(25, 35, 2.0, compound = false), params).associateBy { it.ruleId }
         high.getValue("WE-P1").severity shouldBe Severity.WARN
         high.getValue("WE-P4").severity shouldBe Severity.INFO
+        high.getValue("WE-P4").numbers["bound"] shouldBe 12.0
+        // D133: prehab work is high-rep on purpose; no WE-P4 note.
+        Warnings.scheme("p", SchemeFacts(12, 20, 3.0, compound = false, prehab = true), params).none { it.ruleId == "WE-P4" } shouldBe true
+        Warnings.scheme("p", SchemeFacts(12, 20, 3.0, compound = false), params).single { it.ruleId == "WE-P4" }.numbers["reps"] shouldBe 20.0
         Warnings.scheme("p", SchemeFacts(8, 12, 5.0), params).single { it.ruleId == "WE-P2" }.severity shouldBe Severity.STRONG
         Warnings.scheme("p", SchemeFacts(8, 12, 4.0), params).single { it.ruleId == "WE-P2" }.severity shouldBe Severity.WARN
         Warnings.scheme("p", SchemeFacts(8, 12, 2.0, setsPref = 1), params).single().ruleId shouldBe "WE-P3"

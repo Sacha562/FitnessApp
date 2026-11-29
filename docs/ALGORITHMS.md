@@ -2174,7 +2174,7 @@ and REASON-1 events, `evidence_mode`.
 | WE-P1 | reps_too_high | R1 + W7 | `cap` at the prescribed load > 30, or preferred `r_hi > 30` -> WARN; > 40 -> STRONG | `(x - 30) / 30` clamped | moderate (Lopez 2021; Schoenfeld 2021; Lasevicius 2018 from memory) | heavier load in the user's range |
 | WE-P2 | rir_too_high | R2 + W7 | hypertrophy `q* >= 4` WARN, `>= 5` STRONG | `(q* - 3) / 2` clamped | moderate (Robinson 2024; Refalo 2023) | `q*` 2 |
 | WE-P3 | single_set | W7 | preferred sets per exercise = 1 -> INFO | 0.3 | moderate (ACSM 2026) | 2 sets |
-| WE-P4 | high_rep_rir_accuracy | W7 | preferred reps > 12 -> INFO "RIR estimates are less accurate" | 0.2 | moderate (Halperin 2022) | none |
+| WE-P4 | high_rep_rir_accuracy | W7 | preferred reps > 12 -> INFO "RIR estimates are less accurate", numbers `reps` (`r_hi`) and `bound` (`warnings.p4_reps`); not raised for an exercise tagged `prehab` (D133) | 0.2 | moderate (Halperin 2022) | none |
 | WE-P5 | strength_reps_high | R6 | strength-goal exercise `r_lo > 6` WARN, `> 10` STRONG | `(r_lo - 6) / 6` clamped | moderate (Schoenfeld 2017; Lopez 2021) | FIXED 3-5 |
 | WE-P6 | rest_short | R7 | rest < 60 s on a compound WARN; < 90 s on a strength-goal exercise WARN; copy frames rest as a performance trade-off (C18) | `(60 - x) / 60` | moderate for strength (Grgic 2018), weak for hypertrophy (ACSM 2026) | 120-180 s |
 | WE-P7 | range_too_narrow | R8 + B9.6 | range width < 2 and `reps_per_step > 1.5`, or the DOUBLE extension is exhausted -> INFO | 0.3 | engineering-fact | widen the range or finer increments |
