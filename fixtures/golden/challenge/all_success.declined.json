@@ -1,13 +1,13 @@
 {
     "persona": "all_success",
     "proposals": "declined",
-    "definition": "oap@1.15.0",
-    "definition_jcs_sha256": "893fa425ef10e7d408776870b71aaed9c3d75e28dc3b9917f53e4c7732e28726",
+    "definition": "oap@1.16.0",
+    "definition_jcs_sha256": "ff80cd2a54194c7a589827e747ddbace03b8aef2bfce46d8dc0a7d16a595df65",
     "engine_version": "1.31.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 482,
     "audit_rows": 340,
-    "final_state_hash": "259ec025596891111f68aa72254407df278447f3b19bb0e2b9c103d4267dda28",
+    "final_state_hash": "9857b2802fa91c7455ef5bd1fc5e8289f4cbbdd2135fe97e5c3251a198071e08",
     "violations": [],
     "weeks": [
         {

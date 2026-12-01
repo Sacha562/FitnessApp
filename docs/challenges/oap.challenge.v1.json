@@ -1,7 +1,7 @@
 {
   "schema": "fitapp.challenge/1",
   "id": "oap",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "engine": ">=1.28.0 <2.0.0",
   "title": { "en": "One-arm pull-up", "nl": "Van twaalf naar één" },
   "summary": {
@@ -42,9 +42,9 @@
   "proposals": [
     { "id": "P01", "title": { "en": "Lower the session A pin only after a good week" }, "rationale": { "en": "The pin drops 5 lb only when all sets were done and goes back up 5 lb after two failed weeks, instead of dropping every week (about 5 % more load each week)." }, "ifDeclined": { "en": "The pin drops 5 lb after every session A (10 lb after a controlled negative)." }, "recommended": "approve", "supersedes": ["prog.A.pin.weekly"], "affects": { "rules": ["prog.A.pin.gated"], "params": ["aFailsToRaise"] } },
     { "id": "P02", "title": { "en": "When a week counts as missed" }, "rationale": { "en": "A session counts when at least half its sets were logged; a week counts with 2 of its 3 sessions." }, "ifDeclined": { "en": "A week is missed only when no session was done in it." }, "recommended": "approve", "supersedes": [], "affects": { "derived": ["weekCounts"], "params": ["minSessionsForWeek", "sessionCountsRatio"] } },
-    { "id": "P03", "title": { "en": "When session C counts as easy" }, "rationale": { "en": "Easy means every set had 2 or more reps left (the target), or you tapped 'too easy'." }, "ifDeclined": { "en": "Only a 'too easy' tap counts." }, "recommended": "approve", "supersedes": [], "affects": { "derived": ["cEasy"], "params": ["cEasyMinRir"] } },
+    { "id": "P03", "title": { "en": "When session C counts as easy" }, "rationale": { "en": "Easy means every set had 2 or more reps left (the target; reps past the target count as reps left), or you tapped 'too easy'." }, "ifDeclined": { "en": "Only a 'too easy' tap counts." }, "recommended": "approve", "supersedes": [], "affects": { "derived": ["cEasy"], "params": ["cEasyMinRir"] } },
     { "id": "P04", "title": { "en": "What counts as progress on a test" }, "rationale": { "en": "Max +1 kg, or weaker-arm hang +2 s, or top hold +1 s, or 5 lb less help, compared with the last valid test." }, "ifDeclined": { "en": "Any improvement in any of these counts." }, "recommended": "approve", "supersedes": [], "affects": { "derived": ["testProgress"], "params": ["progressEpsE1rm", "progressEpsHang", "progressEpsTopHold", "progressEpsAssist"] } },
-    { "id": "P05", "title": { "en": "Add weight to sessions A and C during a block" }, "rationale": { "en": "+2.5 kg next week when every set hit its reps with 2 or more left and no grip slip, as in session B." }, "ifDeclined": { "en": "A and C weights stay the same until the next test." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.wpu.A", "prog.wpu.C"], "params": ["inBlockStepKg", "inBlockMinRir"] } },
+    { "id": "P05", "title": { "en": "Add weight to sessions A and C during a block" }, "rationale": { "en": "+2.5 kg next week when every set hit its reps with 2 or more left (reps past the target count) and no grip slip, as in session B." }, "ifDeclined": { "en": "A and C weights stay the same until the next test." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.wpu.A", "prog.wpu.C"], "params": ["inBlockStepKg", "inBlockMinRir"] } },
     { "id": "P06", "title": { "en": "Set the session C hang time from your test" }, "rationale": { "en": "Target: 67 % of your weaker arm's test hang, between 10 and 30 s, at most 5 s more per test." }, "ifDeclined": { "en": "The target stays 10 s; the test summary asks whether to change it." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["data.test.hangTarget"], "params": ["hangTargetFraction", "hangTargetMin", "hangTargetMax", "hangTargetMaxStep"] } },
     { "id": "P07", "title": { "en": "Test 5 weeks after the last test" }, "rationale": { "en": "Each block counts 5 weeks from the test you actually did, so a postponed test does not shorten the next block." }, "ifDeclined": { "en": "Tests follow the fixed dates: 8 Nov and 13 Dec 2026, 17 Jan, 21 Feb, 28 Mar and 2 May 2027." }, "recommended": "approve", "supersedes": ["struct.deload.enter.fixed"], "affects": { "rules": ["struct.deload.enter"] } },
     { "id": "P08", "title": { "en": "Max reps last on test day" }, "rationale": { "en": "A long set of reps tires your grip before the hang and hold tests." }, "ifDeclined": { "en": "Order: 3RM, max reps, hang, top hold, least help." }, "recommended": "approve", "supersedes": [], "affects": { "templates": ["T1"] } },
@@ -67,7 +67,7 @@
     { "id": "P25", "title": { "en": "What counts as a normal session" }, "rationale": { "en": "Session A, B or C with at least 80 % of its sets logged and no pain report." }, "ifDeclined": { "en": "Any finished A, B or C session without a pain report." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["struct.cleanSession"], "params": ["cleanSessionRatio"] } },
     { "id": "P26", "title": { "en": "A fixed day for the weekly hang measurement" }, "rationale": { "en": "Measure your best two-arm hang fresh once a week on a set day (Monday unless you pick another)." }, "ifDeclined": { "en": "You pick the day each week." }, "recommended": "approve", "supersedes": [], "affects": { "habits": ["daily_hang"], "params": ["hangMeasureWeekday"] } },
     { "id": "P27", "title": { "en": "Light training during the elbow protocol" }, "rationale": { "en": "Bodyweight pull-ups, rows and dips with 3 or more reps left, half the sets, double prehab." }, "ifDeclined": { "en": "One-arm and negative work is removed; the rest keeps its loads with a 'keep it light' note." }, "recommended": "approve", "supersedes": [], "affects": { "modes": ["injury"] } },
-    { "id": "P28", "title": { "en": "Pallof press: one step heavier when clearly easy" }, "rationale": { "en": "\"Clearly easier\" read as 4 or more reps left on every set; then one stack step more next time." }, "ifDeclined": { "en": "The Pallof press keeps its load until you change it." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.pallof"], "params": ["pallofStepKg", "pallofMinRirUp"] } },
+    { "id": "P28", "title": { "en": "Pallof press: one step heavier when clearly easy" }, "rationale": { "en": "\"Clearly easier\" read as 4 or more reps left on every set, reps past the target counting as reps left; then one stack step more next time." }, "ifDeclined": { "en": "The Pallof press keeps its load until you change it." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.pallof"], "params": ["pallofStepKg", "pallofMinRirUp"] } },
     { "id": "P29", "title": { "en": "A lighter week after the elbow protocol" }, "rationale": { "en": "Before the restored loads: an extra deload week with 10 lb more assistance, 5 kg less on the belt and no negatives." }, "ifDeclined": { "en": "The restored loads apply straight after the protocol." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["safety.injury.exit", "safety.injury.exit.painfree"], "params": ["reentryPinOffsetLb", "reentryLoadDropKg"] } }
   ],
   "params": {
@@ -245,7 +245,7 @@
   ],
   "derived": [
     { "name": "calNegControlled", "type": "bool", "events": ["session.completed"], "expr": "valid('cal') && count(ex.cal.ecc_s) >= 2 && all(ex.cal.ecc_s >= p.calNegEccS) && !any(ex.cal.jerky) && !any(ex.cal.hand_shift)", "tag": "A", "source": "Todoist A ('lukt dat gecontroleerd')", "note": "Interpretation of 'controlled': both arms at least 5 s, no jerky descent, hand did not shift." },
-    { "name": "cEasy", "type": "bool", "events": ["session.completed"], "expr": "reasonOn('oaa') == 'too_easy' || (p.approved_P03 && count(ex.oaa.reps) >= ex.oaa.plannedRows && all(ex.oaa.reps >= ex.oaa.targetReps) && min(ex.oaa.rir) >= p.cEasyMinRir)", "tag": "A", "uses": ["P03"] },
+    { "name": "cEasy", "type": "bool", "events": ["session.completed"], "expr": "reasonOn('oaa') == 'too_easy' || (p.approved_P03 && count(ex.oaa.reps) >= ex.oaa.plannedRows && all(ex.oaa.reps >= ex.oaa.targetReps) && count(ex.oaa.rir) == len(ex.oaa.rir) && min(ex.oaa.rir + (ex.oaa.reps - ex.oaa.targetReps)) >= p.cEasyMinRir)", "tag": "A", "uses": ["P03"] },
     { "name": "weekCounts", "type": "bool", "events": ["week.closed"], "expr": "p.approved_P02 ? sessionsDone(p.sessionCountsRatio) >= p.minSessionsForWeek : sessionsDone(0) >= 1", "tag": "A", "uses": ["P02"] },
     { "name": "testProgress", "type": "bool", "events": ["test.completed"], "expr": "(defined(t.wpu_e1rm_added) && defined(pt.wpu_e1rm_added) && (p.approved_P04 ? t.wpu_e1rm_added - pt.wpu_e1rm_added >= p.progressEpsE1rm : t.wpu_e1rm_added > pt.wpu_e1rm_added)) || (defined(t.oa_hang_s) && defined(pt.oa_hang_s) && (p.approved_P04 ? min(t.oa_hang_s) - min(pt.oa_hang_s) >= p.progressEpsHang : min(t.oa_hang_s) > min(pt.oa_hang_s))) || (defined(t.oa_top_hold_s) && defined(pt.oa_top_hold_s) && (p.approved_P04 ? min(t.oa_top_hold_s) - min(pt.oa_top_hold_s) >= p.progressEpsTopHold : min(t.oa_top_hold_s) > min(pt.oa_top_hold_s))) || (defined(t.oa_least_assist_pin) && defined(pt.oa_least_assist_pin) && (p.approved_P04 ? max(pt.oa_least_assist_pin) - max(t.oa_least_assist_pin) >= p.progressEpsAssist : max(t.oa_least_assist_pin) < max(pt.oa_least_assist_pin)))", "tag": "A", "uses": ["P04"], "note": "Weaker arm = min for hang/hold, max (more assistance) for the pin." }
   ],
@@ -714,9 +714,9 @@
       "then": [ { "lock": ["s.wpuA", "s.wpuB", "s.wpuC"], "kind": "noIncrease" }, { "notify": "info", "msg": "grip_not_strength" } ],
       "explain": { "en": "The hand slipped before the last rep: no weight added this time (grip, not strength)." }, "source": "artifact section 05 / Todoist A and B" },
     { "id": "prog.B.wpu", "tag": "A", "stage": "progression", "prio": 50, "on": ["session.completed"],
-      "if": "sess.slot == 'B' && mode == 'normal' && s.bVariant == '6x2' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && min(ex.wpu.rir) >= p.bMinRir",
+      "if": "sess.slot == 'B' && mode == 'normal' && s.bVariant == '6x2' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && count(ex.wpu.rir) == len(ex.wpu.rir) && min(ex.wpu.rir + (ex.wpu.reps - ex.wpu.targetReps)) >= p.bMinRir",
       "then": [ { "adjust": "s.wpuB", "by": "p.bStepKg", "round": { "profile": "belt", "mode": "nearest" } } ],
-      "explain": { "en": "All 5 x 2 with at least 2 reps in reserve: +2.5 kg next week." }, "source": "artifact section 05 / Todoist B" },
+      "explain": { "en": "All 5 x 2 with at least 2 reps in reserve (reps past 2 count): +2.5 kg next week." }, "source": "artifact section 05 / Todoist B" },
     { "id": "prog.B.neg.up", "tag": "A", "stage": "progression", "prio": 50, "on": ["session.completed"],
       "if": "sess.slot == 'B' && mode == 'normal' && valid('neg') && min(ex.neg.ecc_s) >= p.negUpEccS && !any(ex.neg.jerky)",
       "then": [ { "adjust": "s.negB", "by": "p.negUpStepKg", "round": { "profile": "belt", "mode": "down" } } ],
@@ -767,7 +767,7 @@
           ],
           "else": [ { "set": "s.cEasyStreak", "to": "0" } ] }
       ],
-      "explain": { "en": "Every C set done with 2 or more reps left (or a 'too easy' tap): -5 lb." }, "source": "artifact section 05 / Todoist C" },
+      "explain": { "en": "Every C set done with 2 or more reps left, reps past 5 counting (or a 'too easy' tap): -5 lb." }, "source": "artifact section 05 / Todoist C" },
     { "id": "prog.C.pin.hard", "tag": "A", "stage": "progression", "prio": 50, "on": ["session.completed"], "allowInFrozen": true, "allowInFrozenNote": "E: protective step back (more assistance) is allowed in frozen modes.",
       "if": "sess.slot == 'C' && valid('oaa') && min(ex.oaa.reps) < p.cHardBelowReps",
       "then": [ { "set": "s.pinC", "to": "roundPin(max(0lb, last(ex.oaa.pin) - (s.reentry ? p.reentryPinOffsetLb : 0lb)) + p.pinDropLb, 'up')" }, { "set": "s.cEasyStreak", "to": "0" } ],
@@ -788,17 +788,17 @@
       ],
       "explain": { "en": "All six plank sets clean on both home days: 20 s, then 30 s, then a plate on your upper back." }, "source": "Todoist Core / B; two days since the Pallof press replaced B's plank (D40)" },
     { "id": "prog.pallof", "tag": "P", "proposal": "P28", "stage": "progression", "prio": 50, "on": ["session.completed"],
-      "if": "p.approved_P28 && mode == 'normal' && valid('pallof') && count(ex.pallof.reps) >= ex.pallof.plannedRows && all(ex.pallof.reps >= ex.pallof.targetReps) && min(ex.pallof.rir) >= p.pallofMinRirUp",
+      "if": "p.approved_P28 && mode == 'normal' && valid('pallof') && count(ex.pallof.reps) >= ex.pallof.plannedRows && all(ex.pallof.reps >= ex.pallof.targetReps) && count(ex.pallof.rir) == len(ex.pallof.rir) && min(ex.pallof.rir + (ex.pallof.reps - ex.pallof.targetReps)) >= p.pallofMinRirUp",
       "then": [ { "adjust": "s.pallofKg", "by": "p.pallofStepKg", "round": { "profile": "cable", "mode": "up" } } ],
-      "explain": { "en": "Every Pallof set with 4 or more reps left: one stack step heavier next time." }, "source": "proposal P28 (Todoist: 'clearly easier: one step heavier')" },
+      "explain": { "en": "Every Pallof set with 4 or more reps left (reps past 10 count): one stack step heavier next time." }, "source": "proposal P28 (Todoist: 'clearly easier: one step heavier')" },
     { "id": "prog.wpu.A", "tag": "P", "proposal": "P05", "stage": "progression", "prio": 50, "on": ["session.completed"],
-      "if": "p.approved_P05 && sess.slot == 'A' && mode == 'normal' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && min(ex.wpu.rir) >= p.inBlockMinRir",
+      "if": "p.approved_P05 && sess.slot == 'A' && mode == 'normal' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && count(ex.wpu.rir) == len(ex.wpu.rir) && min(ex.wpu.rir + (ex.wpu.reps - ex.wpu.targetReps)) >= p.inBlockMinRir",
       "then": [ { "adjust": "s.wpuA", "by": "p.inBlockStepKg", "round": { "profile": "belt", "mode": "nearest" } } ],
-      "explain": { "en": "All 4 x 4 with at least 2 reps in reserve: +2.5 kg next week." }, "source": "proposal P05" },
+      "explain": { "en": "All 4 x 4 with at least 2 reps in reserve (reps past 4 count): +2.5 kg next week." }, "source": "proposal P05" },
     { "id": "prog.wpu.C", "tag": "P", "proposal": "P05", "stage": "progression", "prio": 50, "on": ["session.completed"],
-      "if": "p.approved_P05 && sess.slot == 'C' && mode == 'normal' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && min(ex.wpu.rir) >= p.inBlockMinRir",
+      "if": "p.approved_P05 && sess.slot == 'C' && mode == 'normal' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && count(ex.wpu.rir) == len(ex.wpu.rir) && min(ex.wpu.rir + (ex.wpu.reps - ex.wpu.targetReps)) >= p.inBlockMinRir",
       "then": [ { "adjust": "s.wpuC", "by": "p.inBlockStepKg", "round": { "profile": "belt", "mode": "nearest" } } ],
-      "explain": { "en": "All 4 x 5 with at least 2 reps in reserve: +2.5 kg next week." }, "source": "proposal P05" },
+      "explain": { "en": "All 4 x 5 with at least 2 reps in reserve (reps past 5 count): +2.5 kg next week." }, "source": "proposal P05" },
     { "id": "prog.finger", "tag": "P", "proposal": "P18", "stage": "progression", "prio": 50, "on": ["session.completed"],
       "if": "p.approved_P18 && phase >= 2 && sess.slot == 'A' && mode == 'normal' && s.pinA == 0lb && valid('oaa') && count(ex.oaa.reps) >= ex.oaa.plannedRows && all(ex.oaa.reps >= ex.oaa.targetReps)",
       "then": [ { "set": "s.fingerLevel", "to": "max(1, s.fingerLevel - 1)" } ],
@@ -929,6 +929,7 @@
     "1.11.0": {"varMap": {}, "defaults": {}, "notes": "D117: shorter A and B sessions (about a quarter less) and a lighter C: fewer accessory sets (A top hold 2 rounds, 90-degree and straight-arm holds 2 sets; B negatives 2 sets, row 3 sets; Pallof press 2 sets everywhere), a small cut in the main work (A assisted one-arm 4 sets, B weighted pull-ups 5 x 2) and shorter rests on lighter work; prehab rests 30 s. prog.A.sth counts the planned rows instead of a fixed six. No state var changes."},
     "1.12.0": {"varMap": {}, "defaults": {}, "notes": "D117 revised: the rests of the dips, the Pallof press, the assisted one-arm pull-ups and the weighted pull-up sets of 4 or more reps go back to their 1.11.0 values (A assisted one-arm 150 s, A weighted pull-ups 180 s, dips 120 s, Pallof press 60 s); the set cuts stay. No state var changes."},
     "1.13.0": {"varMap": {}, "defaults": {}, "notes": "D119: the C pin drops 5 lb after one C session with every set done at RIR >= 2 or a 'too easy' tap (cEasySessions 2 -> 1, cEasyMinRir 3 -> 2). No state var changes; a cEasyStreak of 1 simply no longer matters."},
-    "1.14.0": {"varMap": {}, "defaults": {}, "notes": "D122: the B row's exercise choice adds every catalog row (where pattern horiz_pull, any grip) after its three pronated options; the item note no longer asks for pronated only. Needs engine 1.28.0. No state var changes."}
+    "1.14.0": {"varMap": {}, "defaults": {}, "notes": "D122: the B row's exercise choice adds every catalog row (where pattern horiz_pull, any grip) after its three pronated options; the item note no longer asks for pronated only. Needs engine 1.28.0. No state var changes."},
+    "1.15.0": {"varMap": {}, "defaults": {}, "notes": "D134: the rules that need every set with N reps left (prog.pallof, prog.wpu.A, prog.wpu.C, prog.B.wpu and the derived cEasy) count reps done beyond the target as reps left and need an RIR on every working set; thresholds, steps and texts otherwise unchanged. No state var changes."}
   }
 }

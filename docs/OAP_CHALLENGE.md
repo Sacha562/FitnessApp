@@ -2,14 +2,14 @@
 
 Version of this document: 1.1 (2026-10-07; aligned with DECISIONS D13-D16, the corrected D8 wording,
 the revised F11, F21-F27 and the cross-document resolutions C37-C65). Definition:
-`docs/challenges/oap.challenge.v1.json` (`oap@1.15.0`, schema `fitapp.challenge/1`; 1.0.1 is a text-only patch of
+`docs/challenges/oap.challenge.v1.json` (`oap@1.16.0`, schema `fitapp.challenge/1`; 1.0.1 is a text-only patch of
 1.0.0 with shorter user-facing texts (D35), 1.1.0 adds P21's protocols as structured `stepsIfApproved` with five params
 (D36), 1.2.0 lets the first valid test fill empty loads, negatives and pins (engineering rules `data.test.first*`, param
 `firstAnchorRir`) and initialises the gate e1RM from the entered 3RM (D37), 1.3.0 lets the test fall on any day and puts it
 first in its week while there are no loads (D38), 1.4.0 is the cutover version with the Pallof press, P28 and P29 (D40),
 1.5.0 drops the rowing machine from the warm-up (D44), 1.6.0 widens the elbow trace to the back of the elbow and the
-forearm and makes the Pallof press per side (D45), 1.7.0 keeps the prehab sets in deload weeks (D47), 1.8.0 skips the daily hang on every gym day (D51), 1.9.0 gives the torso-rotation notice one message per exercise (D52), 1.10.0 keeps the re-entry pin offset out of pinA and pinC (D63), 1.11.0 hands the prehab loads to RX-1 with rep ranges and a target RIR (D90), 1.12.0 shortens the sessions (D117), 1.13.0 gives back the rests of the main pulls, dips and Pallof press (D117 revised), 1.14.0 drops the C pin after one session at RIR >= 2 (D119), 1.15.0 lets the B row be any catalog row (D122, engine 1.28.0); the frozen
-1.0.0 to 1.14.0 are `oap.challenge.v1.0.0.json` to `oap.challenge.v1.14.0.json`). The proposal
+forearm and makes the Pallof press per side (D45), 1.7.0 keeps the prehab sets in deload weeks (D47), 1.8.0 skips the daily hang on every gym day (D51), 1.9.0 gives the torso-rotation notice one message per exercise (D52), 1.10.0 keeps the re-entry pin offset out of pinA and pinC (D63), 1.11.0 hands the prehab loads to RX-1 with rep ranges and a target RIR (D90), 1.12.0 shortens the sessions (D117), 1.13.0 gives back the rests of the main pulls, dips and Pallof press (D117 revised), 1.14.0 drops the C pin after one session at RIR >= 2 (D119), 1.15.0 lets the B row be any catalog row (D122, engine 1.28.0), 1.16.0 counts reps past the target as reps left in the step rules (D134); the frozen
+1.0.0 to 1.15.0 are `oap.challenge.v1.0.0.json` to `oap.challenge.v1.15.0.json`). The proposal
 rationales quoted in section 6 are the 1.0.0 wording; the app shows the shorter 1.0.1 texts.
 Engine: `docs/CHALLENGE_ENGINE.md`. Decisions: `docs/DECISIONS.md` (cited by id, for example "D7").
 
@@ -234,7 +234,7 @@ is a protective rule that only makes things easier (marked "allowed in frozen we
 | Id | Tag | Trigger | Condition | Action | Source | Risk note |
 |---|---|---|---|---|---|---|
 | `prog.gripSlip.lock` | A | Session completed | A, B or C session with a hand slip before the last rep on any weighted pull-up set | No weighted pull-up load (A, B, C) may increase from this session | Artifact 05, Todoist A and B ("dat is greep, geen kracht") | |
-| `prog.B.wpu` | A | Session completed | Session B, normal week, 6 x 2 variant, all six sets done with >= 2 reps and every set at RIR >= 2 | B load + 2.5 kg next week (nearest loadable) | Artifact 05, Todoist B | |
+| `prog.B.wpu` | A | Session completed | Session B, normal week, 6 x 2 variant, all six sets done with >= 2 reps and every set at RIR >= 2 | B load + 2.5 kg next week (nearest loadable) | Artifact 05, Todoist B | Reps past the target count as reps left, and every set needs an RIR (1.16.0, D134). |
 | `prog.B.neg.up` | A | Session completed | Session B, normal week, every negative >= 8 s and none jerky | Negatives + 5 kg (rounded down) | Artifact 05, Todoist B | |
 | `prog.B.neg.reset` | A, allowed in frozen weeks | Session completed | Session B, any negative < 5 s or jerky | Negatives back to the reset level (45 kg now) | Artifact 05, Todoist B ("terug naar 45 kg") | Without P09 the reset level never moves up, so after a few increases a reset can drop more than 2.5 kg. |
 | `prog.B.negReset.follow` | P (P09) | Session completed | Same condition as `prog.B.neg.up` | Reset level + 5 kg as well | P09 | |
@@ -245,8 +245,8 @@ is a protective rule that only makes things easier (marked "allowed in frozen we
 | `prog.C.pin.easy` | A, uses P03 | Session completed | Session C, normal week, every set >= 4 reps | Easy session: pin - 5 lb once the streak reaches `cEasySessions` (1 from 1.14.0, D119; 2 before), else streak + 1. Not easy: streak 0 | Artifact 05, Todoist C | Without P03 only an explicit "too easy" tap counts as easy. At pin 50 the -5 lb step is +5.5 % one-arm load, above the generic cap: applied with a warning (D13, section 4.9). |
 | `prog.C.pin.hard` | A, allowed in frozen weeks | Session completed | Session C, any set below 4 reps | Pin + 5 lb (more help), streak 0 | Todoist C ("kom je onder de vier reps, 5 lbs erbij") | In a re-entry week the step starts from the logged pin minus `reentryPinOffsetLb` (D63). |
 | `prog.plank` | A, uses P22 | Week closed | Plank done on at least 3 days that week, 6 sets per day (18 in total), every set at the target time, hip never tilted | 20 s -> 30 s; at 30 s: a plate on the upper back (P22: 5 kg; declined: the app asks which plate) | Todoist Core and B | In deload and test weeks this cannot fire (fewer sets, B replaced). |
-| `prog.wpu.A` | P (P05) | Session completed | Session A, normal week, all 4 x 4 done, every set RIR >= 2 | A load + 2.5 kg next week | P05 | |
-| `prog.wpu.C` | P (P05) | Session completed | Session C, normal week, all 4 x 5 done, every set RIR >= 2 | Anchor + 2.5 kg next week | P05 | Moves the anchor in-block; the test recalculation (P10) is clamped against it. |
+| `prog.wpu.A` | P (P05) | Session completed | Session A, normal week, all 4 x 4 done, every set RIR >= 2 | A load + 2.5 kg next week | P05 | Reps past the target count as reps left, and every set needs an RIR (1.16.0, D134). |
+| `prog.wpu.C` | P (P05) | Session completed | Session C, normal week, all 4 x 5 done, every set RIR >= 2 | Anchor + 2.5 kg next week | P05 | Moves the anchor in-block; the test recalculation (P10) is clamped against it. Reps past the target count as reps left, and every set needs an RIR (1.16.0, D134). |
 | `prog.finger` | P (P18) | Session completed | Phase >= 2, session A, normal week, pin 0 lb, all sets done | One finger less assistance (4 -> 3 -> 2 -> 1) | P18, artifact 03 phase 2 | |
 
 ### 4.5 In-session rules (during a session; applied at once with Undo, D14)
@@ -280,7 +280,7 @@ rotation, hip tilt) only show a message and never change a load.
 | Name | Tag | Definition | Source |
 |---|---|---|---|
 | `calNegControlled` | A (E reading) | Both arms' calibration negatives logged, each >= 5 s, none jerky, the hand did not shift | Todoist A ("lukt dat gecontroleerd"); E: "controlled" made concrete |
-| `cEasy` | A, uses P03 | An explicit "too easy" tap on the C assisted exercise; with P03 also: all 3 x 5 per arm done with RIR >= `cEasyMinRir` on every set (2 from 1.14.0, D119; 3 before) | Artifact 05, Todoist C; P03 |
+| `cEasy` | A, uses P03 | An explicit "too easy" tap on the C assisted exercise; with P03 also: all 3 x 5 per arm done with RIR >= `cEasyMinRir` on every set (2 from 1.14.0, D119; 3 before; reps past 5 count as reps left and every set needs an RIR from 1.16.0, D134) | Artifact 05, Todoist C; P03 |
 | `weekCounts` | A, uses P02 | With P02: at least 2 of the week's required sessions, each with >= 50 % of its working sets logged. Without P02: at least one session | Artifact 10; P02 |
 | `testProgress` | A, uses P04 | Versus the previous valid test, on the weaker arm: with P04, e1RM + >= 1.0 kg, or hang + >= 2 s, or top hold + >= 1 s, or least assistance 5 lb lower; without P04, any strict improvement in one of these | Artifact 10; P04 |
 | Test validity | A | No clean-session debt, in a deload or test-pending week, weigh-in recorded | Artifact 01, 07, 10 |
