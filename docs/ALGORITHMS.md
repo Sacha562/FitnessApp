@@ -1504,6 +1504,9 @@ State: the previous `rx.prescription` output for this exercise and side holds `t
 ```
 valid exposure: not a deload or probe; all planned sets logged; no set with reason pain, grip_failure,
                 occupied, equipment_missing or no_time
+sets read:      working, top, backoff, amrap and the RIR check (calibration, B4.3; D137). The check's reps_j are the
+                reps at the chip and its q_true_j is the measured extra reps to failure; it never counts as a failed
+                exposure (failure is its protocol)
 mixed (D129): planned sets of it below L_last (back-off sets). The ladder below then reads only the leading sets at
                 L_last (trace rx.double.top_sets), never advances, and the later sets take ladderStart(L_last)[j];
                 no leading set at L_last: ladderStart(L_last) (trace rx.double.mixed_loads)

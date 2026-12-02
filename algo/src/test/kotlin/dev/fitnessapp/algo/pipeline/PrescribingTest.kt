@@ -7,6 +7,7 @@ import dev.fitnessapp.algo.estimation.rircal.RirCal
 import dev.fitnessapp.algo.estimation.sse.SseState
 import dev.fitnessapp.algo.estimation.sse.TrendState
 import dev.fitnessapp.algo.prescription.rx.ItemScheme
+import dev.fitnessapp.algo.prescription.rx.RepPref
 import dev.fitnessapp.algo.prescription.rx.RxMode
 import dev.fitnessapp.algo.testing.TestParams
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -127,6 +128,49 @@ class PrescribingTest {
         Prescribing.outputs(a) shouldBe Prescribing.outputs(b)
         Prescribing.inputsHash(request(sse = legPress)) shouldBe Prescribing.inputsHash(request(sse = legPress))
         Prescribing.inputsHash(request(sse = legPress)) shouldNotBe Prescribing.inputsHash(request())
+    }
+
+    /**
+     * D137: standing calf raise on 1 December 2026 (stored `rx.prescription` inputs). Plan 105.4 kg x 10 then back-off
+     * sets 102.9 and 100.4 kg x 8 (ladder [10, 7, 6], range 8-10, q* 1); the user put 110.4 kg on every set and did
+     * 10 (RIR 3), 10 (RIR 2), and 10 on the RIR check (chip 3, then 4 more to failure). The SSE-1 state is the one
+     * stored after that session.
+     */
+    private fun calfRaise(checkExtra: Int): RxRequest {
+        val calfSse = SseState(
+            TrendState(4.96282110655, 0.00152658244737, 0.000825270826371, 0.0000195753251464, 0.00000709371930039, Instant.parse("2026-12-01T20:14:26.608Z"), 12),
+            35.6835986679, znPrev = 1.66722823992,
+        )
+        fun s(i: Int, rir: Double, kind: String = "working") = set(
+            "c$i", "2026-12-01T20:5${3 + 2 * i}:00Z", 110.4, 10, rir, exercise = LEG_PRESS.exerciseId, loadMode = LoadMode.EXTERNAL,
+            session = "d1", setKind = kind, targetReps = 10,
+        )
+        val sets = listOf(s(0, 3.0), s(1, 2.0), s(2, 3.0, "calibration").copy(calibExtraReps = checkExtra))
+        val prev = Exposure("d1", LocalDate.parse("2026-12-01"), sets, PreviousRx(RxMode.DOUBLE, listOf(10, 7, 6), 0, probe = false, deload = false))
+        return request(sse = calfSse, exposures = listOf(prev), loadables = (0..60).map { Math.round((30.4 + 2.5 * it) * 10) / 10.0 }).copy(
+            isolation = true, restS = 108.0, rcmK = 35.6835986679,
+            prefs = listOf(RepPref("global", repMin = 8, repMax = 10, rirTarget = 1.0, repScheme = "range", restPrefMult = 1.2)),
+            at = Instant.parse("2026-12-03T17:00:00Z"), today = LocalDate.parse("2026-12-03"),
+        )
+    }
+
+    @Test
+    fun `an RIR check set counts for the ladder at its chip reps`() {
+        val r = Prescribing.plan(calfRaise(checkExtra = 4), params.fork())
+        r.output.mode shouldBe RxMode.DOUBLE
+        r.output.trace shouldContain "rx.double.advance"
+        r.output.sets.map { it.wSys to it.targetReps } shouldBe listOf(112.9 to 9, 107.9 to 8, 102.9 to 8)
+        r.output.failCounter shouldBe 0
+    }
+
+    @Test
+    fun `an RIR check reads its measured reserve, not the chip`() {
+        // The chip said 3 but the set ended at 10 (no extra reps): 0 in reserve misses q* 1, so the same targets again.
+        val r = Prescribing.plan(calfRaise(checkExtra = 0), params.fork())
+        r.output.trace shouldContain "rx.double.repeat"
+        r.output.sets.map { it.wSys } shouldBe List(3) { 110.4 }
+        r.output.sets.map { it.targetReps } shouldBe listOf(10, 10, 10)
+        r.output.failCounter shouldBe 0
     }
 
     @Test

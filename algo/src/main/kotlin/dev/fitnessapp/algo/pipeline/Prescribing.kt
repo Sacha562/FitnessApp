@@ -102,6 +102,13 @@ data class PrescriptionResult(val input: RxInput, val output: RxOutput, val warm
 object Prescribing {
     private val COUNTED = setOf("working", "top", "backoff", "amrap")
 
+    /**
+     * The sets RX-1 reads of an exposure (D137): the counted ones and RIRCAL-1's explicit check, which is the exercise's
+     * last working set, prescribed normally (B4.3). The check goes to failure by protocol, so it never feeds the fail
+     * counter ([failed] keeps [COUNTED]).
+     */
+    private val RX_SETS = COUNTED + "calibration"
+
     fun plan(req: RxRequest, params: ParamView): PrescriptionResult {
         val input = input(req, params)
         val out = Rx.prescribe(input, params)
@@ -172,10 +179,14 @@ object Prescribing {
 
     /** The last exposure as RX-1 reads it: the top load, the reps and `q_true` per set, and the ladder it followed. */
     private fun rxLast(e: Exposure, req: RxRequest, params: ParamView): RxLast? {
-        val sets = e.sets.filter { it.setKind in COUNTED && it.wSys != null }
+        val sets = e.sets.filter { it.setKind in RX_SETS && it.wSys != null }
         if (sets.isEmpty()) return null
         val curve = req.facts?.curveClass
-        val q = sets.map { s -> RirCal.qTrue(s, ReasonSemantics.forSet(s, params), curve, req.rircal, params)?.qTrue }
+        // D137: a check's reps are the ones done at the chip, so its reserve there is the measured extra reps to failure.
+        val q = sets.map { s ->
+            s.calibExtraReps?.takeIf { s.setKind == "calibration" }?.toDouble()
+                ?: RirCal.qTrue(s, ReasonSemantics.forSet(s, params), curve, req.rircal, params)?.qTrue
+        }
         val prev = e.rx
         return RxLast(
             wLast = sets.maxOf { it.wSys!! }, reps = sets.map { it.reps }, qTrue = q, valid = valid(e, params),
@@ -185,7 +196,7 @@ object Prescribing {
     }
 
     private fun valid(e: Exposure, params: ParamView): Boolean =
-        e.rx?.deload != true && e.sets.none { Reason.row(it.reasonCode).invalidatesExposure } && e.sets.any { it.setKind in COUNTED }
+        e.rx?.deload != true && e.sets.none { Reason.row(it.reasonCode).invalidatesExposure } && e.sets.any { it.setKind in RX_SETS }
 
     private fun failed(e: Exposure): Boolean = e.sets.any { it.setKind in COUNTED && it.failedRep }
 
