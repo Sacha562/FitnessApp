@@ -70,6 +70,26 @@ class UiPrefillTest {
     }
 
     @Test
+    fun `a load chosen over the plan carries forward, reps follow the plan (D136)`() {
+        val m = LoadMode.EXTERNAL
+        val slot = SetSlot(2, "both", m)
+        val target = SetValues(m, 110.0, 10)
+        val p = UiPrefill.prefill(slot, PrefillContext(manualLoad = SetValues(m, 115.0, 12), target = target, default = SetValues(m, 20.0, 8))).value
+        p.values shouldBe SetValues(m, 115.0, 10)
+        p.source shouldBe PrefillSource.LAST_PREV_INDEX
+        // it also goes ahead of a suggestion applied before that set, whose reps it keeps
+        val fit = SetValues(m, 110.0, 9)
+        UiPrefill.prefill(slot, PrefillContext(manualLoad = SetValues(m, 115.0), acceptedAdjustment = fit, target = target, default = SetValues(m, 20.0, 8))).value
+            .values shouldBe SetValues(m, 115.0, 9)
+        // without it the target wins over today's changed set, as before
+        UiPrefill.prefill(slot, PrefillContext(todayPrevious = SetValues(m, 115.0, 10), target = target, default = SetValues(m, 20.0, 8))).value
+            .source shouldBe PrefillSource.ENGINE_TARGET
+        // another load mode is ignored
+        UiPrefill.prefill(slot, PrefillContext(manualLoad = SetValues(LoadMode.BODYWEIGHT_PLUS_EXTERNAL, 5.0), target = target, default = SetValues(m, 20.0, 8))).value
+            .source shouldBe PrefillSource.ENGINE_TARGET
+    }
+
+    @Test
     fun noHistoryAcrossLoadModes() {
         val bwSets = listOf(HistorySet("s1", Instant.parse("2026-10-01T18:00:00Z"), 1, "both", SetValues(LoadMode.BODYWEIGHT, null, 12)))
         val slot = SetSlot(1, "both", LoadMode.BODYWEIGHT_PLUS_EXTERNAL)

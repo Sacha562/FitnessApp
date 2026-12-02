@@ -65,6 +65,12 @@ data class PrefillContext(
      * first working target by the caller; it goes before the engine's warm-up target.
      */
     val warmupLastTime: SetValues? = null,
+    /**
+     * D136: the load the user chose over the plan on today's previous working set of this side (its logged load differs
+     * from the load its target showed), with no suggestion applied since; only [SetValues.native] is read. The caller
+     * leaves it null for warm-ups and challenge items.
+     */
+    val manualLoad: SetValues? = null,
 )
 
 data class Prefill(
@@ -143,6 +149,8 @@ object UiPrefill {
         val todayChanged = ctx.todayPrevious?.takeIf { it.loadMode == slot.loadMode && it != lastAtPrevIndex }
 
         val chain: List<Pair<PrefillSource, SetValues?>> = listOf(
+            // D136: a load chosen over the plan today carries forward ahead of the target; reps still follow the plan.
+            PrefillSource.LAST_PREV_INDEX to ctx.manualLoad?.takeIf { it.loadMode == slot.loadMode }?.let { SetValues(it.loadMode, it.native) },
             PrefillSource.ACCEPTED_ADJUSTMENT to ctx.acceptedAdjustment?.takeIf { it.loadMode == slot.loadMode },
             PrefillSource.LAST_SAME_INDEX to ctx.warmupLastTime?.takeIf { it.loadMode == slot.loadMode },
             PrefillSource.ENGINE_TARGET to ctx.target?.takeIf { it.loadMode == slot.loadMode },
@@ -189,6 +197,7 @@ object UiPrefill {
             put("side_rule", ctx.sideRule)
             put("left_logged_reps", ctx.leftLoggedReps?.let { JsonNumbers.int(it.toLong()) } ?: JsonNull)
             ctx.warmupLastTime?.let { put("warmup_last_time", json(it)) }
+            ctx.manualLoad?.let { put("manual_load", json(it)) }
         }
         return UiResult.of(value, MODULE_ID, input)
     }

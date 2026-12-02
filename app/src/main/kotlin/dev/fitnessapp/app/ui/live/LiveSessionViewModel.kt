@@ -322,6 +322,9 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     /** Applied suggestions (UX 11.10): "seId|side" -> set index -> the accepted target, UI-04's first prefill source. */
     private val accepted = java.util.concurrent.ConcurrentHashMap<String, Map<Int, RxTarget>>()
 
+    /** D136: when each "seId|side" suggestion was applied; a load chosen by hand before it no longer carries forward. */
+    private val acceptedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** B13.7 (D69): the next set's target refitted to its last set and the rest so far, by "seId|side|workIndex". */
     private val restFit = java.util.concurrent.ConcurrentHashMap<String, Pair<dev.fitnessapp.data.engine.RestFit, Int>>()
 
@@ -540,9 +543,11 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val workIndex = item.working.count { it.side == side } + 1
         val adjusted = if (warmup) null else accepted["${item.se.id}|$side"]?.get(workIndex)
         val planTarget = if (warmup) null else adjusted ?: item.rx?.target(workIndex, side)
+        val manualLoad = manualLoad(item, todayWorking, warmup, mode, side, resolved.row?.id, points)
         // B13.7 (D69): the reps refitted to the last set and the rest so far, from the planned load; D129: a lighter load
         // when even the bottom of the range falls under the aim there.
-        val fit = planTarget?.let { t -> restFit["${item.se.id}|$side|$workIndex"]?.takeIf { it.first.plannedWSys == t.wSys } }
+        // D136: the refit plans from the planned load, so it is not used while a load chosen by hand carries forward.
+        val fit = planTarget?.takeIf { manualLoad == null }?.let { t -> restFit["${item.se.id}|$side|$workIndex"]?.takeIf { it.first.plannedWSys == t.wSys } }
         val rxTarget = fit?.let { (f, _) -> planTarget.copy(targetReps = f.set.targetReps, rirPred = f.set.rirPred, wSys = f.set.wSys) } ?: planTarget
         val fitW = fit?.first?.set?.wSys
         val planW = planTarget?.wSys
@@ -566,7 +571,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
                 target = engine,
                 history = if (warmup) emptyList() else history, todayPrevious = todayPrev, default = default,
                 // Right side reps never prefill above the left side's (UX 11.7.2); the program rule arrives with M2.
-                sideRule = side == "R", leftLoggedReps = leftReps, warmupLastTime = warmupLast,
+                sideRule = side == "R", leftLoggedReps = leftReps, warmupLastTime = warmupLast, manualLoad = manualLoad,
             ),
         ).value.let { p ->
             // D104 (4): a warm-up never prefills lighter than the heaviest warm-up logged today.
@@ -626,6 +631,25 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             },
         )
         return withDeviation(base)
+    }
+
+    /**
+     * D136: the load of today's previous working set on this side when the user chose it over the plan, i.e. it differs
+     * from the load its own target showed (`planned_effective_load_kg`, the target, refit or applied suggestion of that
+     * set), on the same equipment and load mode, and no suggestion was applied after it. Null for warm-ups and challenge
+     * items (their plan rows stay in charge).
+     */
+    private fun manualLoad(
+        item: ExerciseItem, todayWorking: List<SetLogEntity>, warmup: Boolean, mode: LoadMode, side: String,
+        equipmentId: String?, points: List<LoadPoint>,
+    ): SetValues? {
+        if (warmup || item.se.challenge_item_key != null) return null
+        val prev = todayWorking.maxByOrNull { it.set_index } ?: return null
+        if (LoadMode.of(prev.load_mode) != mode || prev.equipment_id != equipmentId) return null
+        if ((acceptedAt["${item.se.id}|$side"] ?: Long.MIN_VALUE) >= prev.completed_at) return null
+        val logged = valuesOf(prev).native ?: return null
+        val shown = prev.planned_effective_load_kg?.let { w -> nativeAt(points, mode, Scaled.toDouble(w, 2)) } ?: return null
+        return if (kotlin.math.abs(logged - shown) < LOAD_EPS_KG) null else SetValues(mode, logged)
     }
 
     /**
@@ -1236,6 +1260,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         }
         val key = "${sg.seId}|${sg.side}"
         accepted[key] = sg.sets.associateBy { it.setIndex }
+        acceptedAt[key] = AppClock.nowMs()
         _ui.update { it.copy(suggestion = null) }
         viewModelScope.launch { last?.let { rebuild(it) } }
     }
