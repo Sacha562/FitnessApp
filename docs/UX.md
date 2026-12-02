@@ -3711,7 +3711,10 @@ loadable sets, the next loadable value in each direction, assist kg and plate br
 
 **What the screen relies on.**
 
-* Prefill order: an accepted adjustment of this session (11.10), then the target (`rx` or the challenge
+* Prefill order: a load the user chose over the plan on today's previous working set of the exercise and side
+  (D136: load only, the reps follow the plan; it ends when a set is logged at its target's load or a suggestion
+  is applied; not for warm-ups or challenge items), then an accepted adjustment of this session (11.10), then
+  the target (`rx` or the challenge
   item, including a change made by a challenge in-session rule, D14), then the last value at the same
   set index, then the previous index, then the default. The source is logged as `prefill_source`
   (`accepted_adjustment`, `engine_target`, `last_same_index`, `last_prev_index`, `default`).

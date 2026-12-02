@@ -3010,7 +3010,10 @@ the last actual values of the same exercise and set index, the equipment load sc
 **Output.** Displayed values, stepper steps, the snapped value, a deviation flag with direction.
 
 ```
-prefill(field) = first non-null(acceptedAdjustment[k], target[k], todayChanged[k−1], lastActual[k], lastActual[k−1], default)
+prefill(field) = first non-null(manualLoad[k−1], acceptedAdjustment[k], target[k], todayChanged[k−1], lastActual[k], lastActual[k−1], default)
+   // D136: manualLoad[k−1] = the load (only) of today's working set k−1 of this side when it differs from the load its own
+   // target showed, on the same equipment and mode, with no suggestion applied since; not for warm-ups or challenge
+   // items; the rest refit is not used while it carries; logged as last_prev_index
    // D23: todayChanged[k−1] = today's set k−1 of this exercise when it differs from lastActual[k−1] (or no
    // lastActual[k−1] exists); logged as last_prev_index
    // a challenge in-session rule (D14, C46) rewrites target[k] of the remaining sets itself ("Rule: … · Undo");
