@@ -870,8 +870,8 @@ private fun SetCard(
                 // An L+R pair is one set (C7), so the count of a sided item says it is per side.
                 val each = if (item.unilateral) " each side" else ""
                 val count = when {
-                    // D104 (4): the warm-ups done plus those still planned after them.
-                    card.warmup && card.warmupTarget != null -> "Warm-up ${item.warmupsDone.size + 1} of ${item.warmupsDone.size + item.generatedWarmupsLeft}"
+                    // D104 (4), D135: the warm-ups done, this one, and those still planned after it at the card's load.
+                    card.warmup && card.warmupTarget != null -> "Warm-up ${item.warmupsDone.size + 1} of ${item.warmupsDone.size + card.warmupsLeft}"
                     card.warmup -> "Warm-up set"
                     card.isRound -> "Round ${card.setNumber} of ${maxOf(item.planned, card.setNumber)}$each"
                     else -> "Set ${card.setNumber} of ${maxOf(item.planned, card.setNumber)}$each"
@@ -1016,7 +1016,7 @@ private fun LogRow(card: Card, vm: LiveSessionViewModel) {
     }
 }
 
-private fun skipWarmupLabel(card: Card) = if (card.item.generatedWarmupsLeft > 1) "Skip warm-ups" else "Skip warm-up"
+private fun skipWarmupLabel(card: Card) = if (card.warmupsLeft > 1) "Skip warm-ups" else "Skip warm-up"
 
 /**
  * D132: while the rest before a warm-up counts down, the warm-up card's "Skip warm-up" shows in place of the log row;

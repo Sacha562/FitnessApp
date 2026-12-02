@@ -1743,7 +1743,8 @@ still starts with its own warm-ups.
 
 A generated bodyweight warm-up shows "BW" also on an exercise loaded with held plates or the belt, and "Bodyweight
 only" or "+ Add weight" on a warm-up card change that warm-up only (D104). A warm-up done heavier than planned
-drops the planned warm-ups at or below it; "Warm-up i of n" counts the warm-ups done plus those left. A warm-up
+drops the planned warm-ups at or below it; "Warm-up i of n" counts the warm-ups done, the one on the card and the
+planned ones still heavier than the load on the card, so it follows the load as it is edited (D135). A warm-up
 prefills from last time's warm-up at the same position, never lighter than today's last warm-up (D105). Warm-up
 loads sit on a coarser grid (D106), and the exercise page's "Warm-up sets" (Auto, None, 1, 2, 3) caps their count;
 after two sessions in a row with all warm-ups skipped or fewer done than planned, the Session Summary offers to set

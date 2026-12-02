@@ -106,6 +106,15 @@ data class ExerciseItem(
     /** WARMUP-1's generated warm-up sets still to do (D104 (4)). */
     val generatedWarmupsLeft: Int get() = nextWarmupIndex()?.let { (rx?.warmup?.size ?: 0) - it } ?: 0
 
+    /**
+     * D135: the generated warm-ups left counting the one on the card at system load [cardW] and only the planned ones
+     * that would still follow it (D104 (4)); [generatedWarmupsLeft] when the card has no load.
+     */
+    fun warmupsLeftWith(cardW: Double?): Int {
+        if (nextWarmupIndex() == null) return 0
+        return 1 + (nextWarmupIndex(1, cardW)?.let { (rx?.warmup?.size ?: 0) - it } ?: 0)
+    }
+
     companion object {
         /** `load.epsilon_kg`'s scale for comparing logged loads (0.01 kg grid). */
         const val WARMUP_EPS_KG = 0.005
@@ -182,6 +191,9 @@ data class Card(
     /** A timed dynamic item (the warm-up row, UX 11.7.6): a countdown instead of a hold, logged in seconds. */
     val isTimed: Boolean get() = isHold && item.ex.contraction == "dynamic"
     val point: LoadPoint? get() = loadIndex?.let { points.getOrNull(it) }
+
+    /** D135: the generated warm-ups left at the load the card shows, this one included. */
+    val warmupsLeft: Int get() = item.warmupsLeftWith(point?.wSys)
     val setNumber: Int get() = item.workingDone + 1
     val slotKey: String get() = listOf(item.se.id, setIndex.toString(), side, mode.code, warmup.toString()).joinToString("|")
 
