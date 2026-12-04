@@ -1,0 +1,203 @@
+-- fitness_084_catalog_1_0_7_aliases (data): DECISIONS D139; UX 13.2; catalog 1.0.7
+--
+-- No DDL, grant, policy, function, trigger, role or extension. Idempotent.
+-- Delta release on 1.0.6 (user, 2026-12-04: "I want better aliases for every exercise in the catalogue", then
+-- "Aliases + tweaks"): every global exercise gets the aliases of catalog-1.0.7.json (712 in all, 687 added; names,
+-- slugs, ids, stimulus rows and transfer ratios unchanged). Every row changes, so every row is at 1.0.7
+-- (exercises.catalog_version is "the version in which the row last changed"). Rows are stamped with the migration
+-- device and client_updated_at = now() so a pull brings them to every phone.
+-- jcs_sha256 = Jcs.sha256Hex of algo/src/main/resources/fitness/catalog/catalog-1.0.7.json (161 exercises,
+-- 545 stimulus rows, 34 transfer ratios).
+-- Manual rollback (only with explicit user approval): restore the aliases of catalog-1.0.6.json, set catalog_version
+-- back to each row's previous value and delete the 1.0.7 release row.
+
+insert into fitness.catalog_releases (version, exercise_count, stimulus_count, jcs_sha256, notes)
+values ('1.0.7', 161, 545, '5945cc47210331404832874c1f394a3e5eb2a79267bf3acd83d961dacc19c1e1',
+        'Delta on 1.0.6: aliases for every exercise (D139, user decision 2026-12-04).')
+on conflict (version) do nothing;
+
+update fitness.exercises e
+set aliases = v.aliases, catalog_version = '1.0.7', client_updated_at = now(),
+    device_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, app_version = 'migration'
+from (values
+  ('ab_wheel_rollout', array['ab roller', 'roll-out', 'buikroller']::text[]),
+  ('active_hang_bar', array['active dead hang', 'scap hang', 'scapular hang', 'bar hang']::text[]),
+  ('assisted_chinup_machine', array['assisted chin-up', 'assisted chinup', 'gravitron chin-up', 'machine chin-up', 'assisted underhand pull-up', 'assisted reverse-grip pull-up', 'assisted supinated pull-up']::text[]),
+  ('assisted_neutral_pullup_machine', array['gravitron neutral', 'assisted hammer-grip pull-up', 'assisted parallel-grip pull-up', 'assisted neutral pullup', 'machine neutral pull-up']::text[]),
+  ('assisted_pullup_machine', array['assisted pull-up', 'assisted pullup', 'gravitron', 'gravitron pull-up', 'machine pull-up', 'assisted pronated pull-up', 'assisted wide pull-up']::text[]),
+  ('back_extension_45', array['hyperextension', 'hyperextensions', 'hyper', 'back raise', 'roman chair', '45 degree back extension', 'lower back extension', 'rugstrekker']::text[]),
+  ('back_extension_machine', array['lower back machine', 'lumbar extension machine', 'seated back extension', 'back machine', 'erector machine', 'rugmachine']::text[]),
+  ('back_squat_barbell', array['squat', 'barbell squat', 'BB squat', 'barbell back squat', 'high-bar squat', 'low-bar squat', 'squats']::text[]),
+  ('band_external_rotation', array['band ER', 'resistance band external rotation', 'rotator cuff band', 'shoulder external rotation band', 'elastiek']::text[]),
+  ('barbell_curl', array['bicep curl', 'biceps curl', 'BB curl', 'straight bar curl', 'standing barbell curl']::text[]),
+  ('barbell_row_pronated', array['bent-over row', 'BB row', 'barbell bent-over row', 'overhand barbell row', 'pendlay row']::text[]),
+  ('bayesian_cable_curl', array['bayesian curl', 'behind-the-body cable curl', 'face-away cable curl', 'single-arm cable curl']::text[]),
+  ('bench_press_barbell', array['bench', 'flat bench', 'flat bench press', 'barbell bench press', 'BB bench', 'bench press barbell']::text[]),
+  ('bike_erg', array['bike', 'stationary bike', 'spin bike', 'upright bike', 'cycling', 'fiets', 'cardio']::text[]),
+  ('bulgarian_split_squat_db', array['BSS', 'RFESS', 'rear-foot-elevated split squat', 'DB split squat', 'dumbbell split squat']::text[]),
+  ('cable_crunch', array['rope crunch', 'cable ab crunch', 'praying crunch', 'abs cable']::text[]),
+  ('cable_curl', array['cable bicep curl', 'cable biceps curl', 'straight-bar cable curl', 'low pulley curl']::text[]),
+  ('cable_external_rotation', array['cable ER', 'rotator cuff', 'shoulder external rotation', 'cable rotator cuff']::text[]),
+  ('cable_fly_high_low', array['cable crossover', 'high cable fly', 'cable chest fly', 'high-to-low crossover', 'decline cable fly', 'cable flye']::text[]),
+  ('cable_fly_low_high', array['cable crossover', 'low cable fly', 'cable chest fly', 'low-to-high crossover', 'incline cable fly', 'cable flye']::text[]),
+  ('cable_hip_abduction', array['standing cable abduction', 'cable leg abduction', 'cable abductor', 'glute med cable', 'cable side leg raise']::text[]),
+  ('cable_hip_adduction', array['standing cable adduction', 'cable leg adduction', 'cable adductor', 'inner thigh cable']::text[]),
+  ('cable_kickback', array['cable kick back', 'butt kickback', 'donkey kick cable']::text[]),
+  ('cable_lateral_raise', array['single-arm cable lateral raise', 'cable side raise', 'cable lat raise', 'unilateral cable lateral raise']::text[]),
+  ('cable_lateral_raise_two_arm', array['cable Y-raise', 'crossover lateral raise', 'two-arm cable lateral raise', 'cable side raise', 'cable lat raise']::text[]),
+  ('cable_pull_through', array['pullthrough', 'glute pull-through', 'rope pull-through', 'cable hip hinge']::text[]),
+  ('cable_rear_delt_fly', array['cable reverse fly', 'reverse cable fly', 'reverse cable crossover', 'rear delt crossover', 'cable rear fly']::text[]),
+  ('cable_shrug', array['cable trap shrug', 'trap shrug', 'traps']::text[]),
+  ('cable_upright_row_wide', array['wide-grip upright row', 'cable high pull']::text[]),
+  ('cable_woodchop', array['wood chop', 'woodchopper', 'cable chop', 'high-to-low chop', 'cable rotation']::text[]),
+  ('captains_chair_knee_raise', array['captain''s chair', 'captains chair', 'vertical knee raise', 'VKR', 'roman chair leg raise', 'dip station leg raise', 'power tower']::text[]),
+  ('chest_supported_row_pronated', array['seal row', 'T-bar row machine', 'machine row overhand', 'incline row']::text[]),
+  ('chinup_bw', array['chinup', 'underhand pull-up', 'supinated pull-up', 'reverse-grip pull-up', 'bodyweight chin-up', 'BW chin-up', 'chin-ups']::text[]),
+  ('chinup_weighted', array['weighted chinup', 'weighted underhand pull-up', 'weighted supinated pull-up', 'belt chin-up', 'chin-up with belt']::text[]),
+  ('close_grip_bench', array['CGBP', 'narrow-grip bench press', 'triceps bench press', 'close-grip barbell bench']::text[]),
+  ('db_bench_press', array['DB bench', 'DB bench press', 'DB press', 'dumbbell press', 'flat dumbbell press', 'dumbbell chest press']::text[]),
+  ('db_curl', array['bicep curl', 'biceps curl', 'DB curl', 'dumbbell bicep curl', 'alternating dumbbell curl', 'standing dumbbell curl']::text[]),
+  ('db_fly', array['DB fly', 'dumbbell flye', 'dumbbell flyes', 'dumbbell flies', 'chest fly', 'flat dumbbell fly', 'pec fly']::text[]),
+  ('db_lateral_raise', array['side raise', 'lat raise', 'DB lateral raise', 'side lateral raise', 'dumbbell side raise', 'shoulder raise']::text[]),
+  ('db_pronation_supination', array['forearm rotation', 'wrist rotation', 'forearm twist']::text[]),
+  ('db_rear_delt_fly', array['reverse fly', 'dumbbell reverse fly', 'bent-over reverse fly', 'rear lateral raise', 'bent-over lateral raise', 'DB rear delt fly']::text[]),
+  ('db_row_single_arm', array['DB row', 'single-arm dumbbell row', 'bent-over dumbbell row', 'bench row', 'kroc row']::text[]),
+  ('db_shoulder_press', array['DB shoulder press', 'dumbbell overhead press', 'DB OHP', 'seated DB press', 'dumbbell military press']::text[]),
+  ('db_shrug', array['DB shrug', 'trap shrug', 'traps', 'dumbbell trap shrug']::text[]),
+  ('dead_bug', array['deadbug', 'dead bugs']::text[]),
+  ('deadlift_barbell', array['conventional deadlift', 'barbell deadlift', 'BB deadlift', 'DL', 'deadlifts']::text[]),
+  ('decline_bench_barbell', array['decline barbell bench press', 'BB decline bench']::text[]),
+  ('decline_db_press', array['decline DB press', 'DB decline press', 'decline dumbbell bench press']::text[]),
+  ('decline_smith_press', array['decline Smith bench press', 'Smith decline bench', 'Smith machine decline press']::text[]),
+  ('dip_chest', array['chest dip', 'dips', 'parallel bar dip', 'forward-lean dip', 'bodyweight dip']::text[]),
+  ('dip_machine', array['seated dip', 'seated dip machine', 'machine dip', 'triceps dip machine', 'dips']::text[]),
+  ('dip_neutral', array['dips', 'parallel dip', 'parallel bar dip', 'triceps dip', 'bar dip', 'upright dip']::text[]),
+  ('ez_bar_curl', array['EZ bar bicep curl', 'easy bar curl', 'curl bar curl', 'W-bar curl', 'EZ curl']::text[]),
+  ('face_pull_cable', array['face pulls', 'facepull', 'rope face pull', 'cable face pull']::text[]),
+  ('farmer_carry_db', array['farmer''s walk', 'farmers walk', 'farmers carry', 'farmer walk', 'DB carry', 'loaded carry']::text[]),
+  ('front_squat_barbell', array['front squats', 'barbell front squat', 'BB front squat']::text[]),
+  ('glute_bridge_barbell', array['barbell glute bridge', 'BB glute bridge', 'hip bridge', 'floor hip thrust']::text[]),
+  ('glute_ham_raise', array['GHR', 'GHD raise', 'glute ham developer']::text[]),
+  ('goblet_squat_db', array['DB goblet squat', 'dumbbell squat', 'DB squat']::text[]),
+  ('good_morning_smith', array['good mornings', 'goodmorning', 'Smith machine good morning']::text[]),
+  ('hack_squat_machine', array['machine hack squat', 'plate-loaded hack squat']::text[]),
+  ('hammer_curl_db', array['DB hammer curl', 'dumbbell hammer curl', 'neutral-grip curl', 'hammers']::text[]),
+  ('hanging_knee_raise', array['hanging leg raise', 'knee raises', 'hanging knee tuck', 'bar knee raise']::text[]),
+  ('hip_abduction_machine', array['abductor machine', 'abductors', 'outer thigh machine', 'seated hip abduction', 'hip abductor', 'glute med machine']::text[]),
+  ('hip_adduction_machine', array['adductor machine', 'adductors', 'inner thigh machine', 'seated hip adduction', 'hip adductor']::text[]),
+  ('hip_thrust_barbell', array['barbell hip thrust', 'BB hip thrust', 'hip thrusts', 'glute thrust']::text[]),
+  ('hip_thrust_machine', array['glute drive', 'machine hip thrust', 'glute bridge machine']::text[]),
+  ('hip_thrust_smith', array['Smith hip thrust', 'Smith machine hip thrust', 'Smith glute bridge']::text[]),
+  ('incline_bench_barbell', array['incline barbell bench press', 'incline barbell press', 'BB incline bench', 'incline press']::text[]),
+  ('incline_db_curl', array['incline curl', 'incline bicep curl', 'DB incline curl', 'seated incline curl']::text[]),
+  ('incline_db_press', array['incline DB press', 'DB incline press', 'incline dumbbell bench press']::text[]),
+  ('incline_machine_press', array['machine incline press', 'incline press machine']::text[]),
+  ('inverted_row_smith', array['bodyweight row', 'body row', 'Australian pull-up', 'horizontal pull-up', 'Smith inverted row']::text[]),
+  ('landmine_press', array['single-arm landmine press', 'one-arm landmine press', 'half-kneeling landmine press', 'landmine shoulder press', 'angled press']::text[]),
+  ('lat_pulldown_neutral', array['close-grip pulldown', 'V-bar pulldown', 'V-handle pulldown', 'neutral-grip pulldown', 'triangle pulldown', 'close-grip lat pulldown']::text[]),
+  ('lat_pulldown_supinated', array['underhand pulldown', 'reverse-grip pulldown', 'supinated pulldown', 'chin-up grip pulldown']::text[]),
+  ('lat_pulldown_wide', array['pulldown', 'wide-grip pulldown', 'lat pull-down', 'front lat pulldown', 'overhand pulldown', 'pronated pulldown']::text[]),
+  ('lean_away_lateral_raise', array['leaning lateral raise', 'lean away raise', 'leaning side raise', 'one-arm lateral raise', 'single-arm DB lateral raise']::text[]),
+  ('leg_extension', array['quad extension', 'knee extension', 'leg extensions', 'quad machine', 'leg extension machine']::text[]),
+  ('leg_press_45', array['leg press', 'legpress', '45 degree leg press', 'incline leg press', 'sled leg press', 'plate-loaded leg press']::text[]),
+  ('leg_press_calf_raise', array['leg press calf raise', 'calf raise on leg press', 'toe press']::text[]),
+  ('leg_press_high_wide', array['high and wide leg press', 'wide-stance leg press', 'high foot leg press', 'glute leg press', 'sumo leg press']::text[]),
+  ('leg_press_seated', array['horizontal leg press', 'machine leg press', 'selectorized leg press', 'leg press machine']::text[]),
+  ('lying_leg_curl', array['prone leg curl', 'hamstring curl', 'lying hamstring curl', 'ham curl']::text[]),
+  ('lying_leg_raise', array['leg raises', 'flat leg raise', 'floor leg raise', 'lying leg lift']::text[]),
+  ('machine_chest_press', array['seated chest press', 'machine bench press', 'machine press', 'borstpers']::text[]),
+  ('machine_crunch', array['abs machine', 'abdominal machine', 'seated crunch']::text[]),
+  ('machine_lateral_raise', array['side raise machine', 'machine side raise', 'delt raise machine', 'lat raise machine']::text[]),
+  ('machine_row', array['machine row', 'low row', 'seated machine row', 'plate-loaded row']::text[]),
+  ('machine_shoulder_press', array['machine overhead press', 'machine OHP', 'seated shoulder press', 'military press machine', 'schouderpers']::text[]),
+  ('neutral_grip_pullup_bw', array['hammer-grip pull-up', 'parallel-grip pull-up', 'neutral pullup', 'close-grip pull-up']::text[]),
+  ('neutral_grip_pullup_weighted', array['weighted hammer-grip pull-up', 'weighted parallel-grip pull-up', 'weighted neutral pullup', 'belt neutral pull-up']::text[]),
+  ('oa_dead_hang', array['OA dead hang', 'single-arm dead hang', 'one-arm hang', 'OA hang']::text[]),
+  ('oa_hold90_machine', array['OA hold 90', 'assisted lock-off', 'one-arm lock-off machine', '90 lock-off', 'OAP hold']::text[]),
+  ('oa_hold_angle', array['OA lock-offs', 'one-arm lock-off', 'lock-off', 'lock offs', 'OAP holds', 'angle holds']::text[]),
+  ('oa_negative', array['OA negative', 'OAP negative', 'one-arm eccentric', 'single-arm negative', 'one-arm pull-up negative']::text[]),
+  ('oa_scap_pull', array['OA scap pull', 'one-arm scap pull-up', 'single-arm scap pull', 'scap pull']::text[]),
+  ('oa_straight_arm_hold', array['OA straight-arm hold', 'one-arm active hang', 'straight arm hang']::text[]),
+  ('oa_top_hold', array['OA top hold', 'OAP top hold', 'top lock-off', 'one-arm lock-off top']::text[]),
+  ('oap_assisted_machine', array['OAP machine', 'assisted OAP', 'single-arm assisted pull-up', 'gravitron one arm']::text[]),
+  ('oap_attempt', array['OAP', 'OAP attempt', 'OAP max', 'single-arm pull-up', 'one-arm chin-up attempt']::text[]),
+  ('oap_finger_assisted', array['OAP finger assist', 'towel OAP', 'towel-assisted one-arm pull-up', 'free-hand assisted OAP']::text[]),
+  ('ohp_barbell', array['ohp', 'military press', 'shoulder press', 'standing press', 'strict press', 'BB OHP', 'barbell shoulder press']::text[]),
+  ('one_arm_dead_hang_bar', array['OA dead hang bar', 'single-arm dead hang', 'one-arm hang', 'one-hand hang']::text[]),
+  ('one_arm_plank', array['single-arm plank', 'one-hand plank']::text[]),
+  ('overhead_cable_triceps_ext', array['overhead rope extension', 'cable overhead extension', 'OH cable extension', 'rope overhead triceps extension', 'cable French press']::text[]),
+  ('overhead_db_triceps_ext', array['DB overhead extension', 'French press', 'dumbbell French press', 'single-arm overhead extension', 'seated dumbbell triceps extension']::text[]),
+  ('pallof_press', array['anti-rotation press', 'cable anti-rotation', 'paloff press']::text[]),
+  ('pec_deck', array['butterfly', 'butterfly machine', 'pec fly machine', 'chest fly machine', 'machine fly', 'fly machine']::text[]),
+  ('plank', array['front plank', 'forearm plank', 'elbow plank', 'plank hold']::text[]),
+  ('plate_pinch', array['pinch grip', 'pinch hold', 'plate hold', 'grip training']::text[]),
+  ('preacher_curl_machine', array['machine preacher curl', 'machine curl', 'biceps machine', 'bicep curl machine', 'scott curl']::text[]),
+  ('pullup_bw', array['pullup', 'overhand pull-up', 'pronated pull-up', 'wide-grip pull-up', 'bodyweight pull-up', 'BW pull-up', 'pull-ups']::text[]),
+  ('pullup_weighted', array['weighted pullup', 'weighted overhand pull-up', 'weighted pronated pull-up', 'belt pull-up', 'pull-up with belt']::text[]),
+  ('push_up', array['pushup', 'pushups', 'push ups', 'press-up']::text[]),
+  ('push_up_feet_raised', array['decline push-up', 'decline pushup', 'feet-elevated pushup']::text[]),
+  ('rdl_barbell', array['rdl', 'barbell RDL', 'BB RDL', 'stiff-leg deadlift', 'SLDL']::text[]),
+  ('rdl_db', array['RDL', 'DB RDL', 'dumbbell RDL', 'DB Romanian deadlift', 'stiff-leg dumbbell deadlift']::text[]),
+  ('reverse_crunch', array['reverse crunches', 'lying knee tuck', 'bench reverse crunch']::text[]),
+  ('reverse_curl_ez', array['reverse-grip curl', 'overhand curl', 'pronated curl', 'EZ reverse curl', 'reverse barbell curl']::text[]),
+  ('reverse_lunge_db', array['DB reverse lunge', 'dumbbell reverse lunge', 'backward lunge', 'step-back lunge', 'lunges']::text[]),
+  ('reverse_pec_deck', array['reverse fly machine', 'rear delt machine', 'rear delt fly machine', 'reverse butterfly', 'machine reverse fly']::text[]),
+  ('reverse_wrist_curl_db', array['wrist extension', 'DB wrist extension', 'forearm extension', 'dumbbell reverse wrist curl']::text[]),
+  ('rower_erg', array['row', 'rower', 'erg', 'ergometer', 'indoor rower', 'concept2', 'concept 2', 'cardio']::text[]),
+  ('russian_twist', array['russian twists', 'seated twist', 'oblique twist']::text[]),
+  ('scap_pull_bar', array['scap pull', 'scap pulls', 'scap shrug', 'hanging scap retraction', 'scapula pull-up']::text[]),
+  ('scap_push_up', array['scap push-up', 'scap pushup', 'scapular pushup', 'push-up plus', 'serratus push-up']::text[]),
+  ('seated_cable_row_neutral', array['cable row', 'seated row', 'low row', 'low cable row', 'V-bar row', 'close-grip cable row', 'triangle row']::text[]),
+  ('seated_cable_row_wide_pronated', array['wide-grip cable row', 'wide cable row', 'overhand cable row', 'wide seated row']::text[]),
+  ('seated_calf_raise', array['seated calf machine', 'soleus raise', 'bent-knee calf raise', 'calves']::text[]),
+  ('seated_leg_curl', array['seated hamstring curl', 'hamstring curl', 'seated ham curl']::text[]),
+  ('side_lying_hip_abduction', array['side leg raise', 'side-lying leg lift', 'glute med raise']::text[]),
+  ('side_plank', array['side planks', 'lateral plank', 'side bridge', 'oblique plank']::text[]),
+  ('single_arm_cable_pushdown', array['one-arm pushdown', 'one-arm triceps pushdown', 'single-arm triceps pushdown', 'unilateral pushdown', 'single-arm tricep pulldown']::text[]),
+  ('single_arm_pulldown_cable', array['one-arm pulldown', 'single-arm lat pulldown', 'one-arm lat pulldown', 'unilateral pulldown', 'kneeling single-arm pulldown']::text[]),
+  ('single_leg_calf_raise_db', array['one-leg calf raise', 'DB calf raise', 'dumbbell calf raise', 'unilateral calf raise', 'calves']::text[]),
+  ('single_leg_extension', array['single-leg leg extension', 'one-leg extension', 'unilateral leg extension']::text[]),
+  ('single_leg_rdl_db', array['single-leg Romanian deadlift', 'SL RDL', 'SLRDL', 'one-leg RDL', 'single-leg deadlift']::text[]),
+  ('skull_crusher_ez', array['skullcrusher', 'skull crushers', 'lying triceps extension', 'EZ-bar triceps extension', 'nose breaker']::text[]),
+  ('smith_bench_press', array['Smith machine bench press', 'Smith flat press', 'Smith chest press']::text[]),
+  ('smith_calf_raise', array['Smith machine calf raise', 'standing Smith calf raise']::text[]),
+  ('smith_incline_press', array['Smith incline bench', 'incline Smith press', 'Smith machine incline press']::text[]),
+  ('smith_shoulder_press', array['Smith OHP', 'Smith overhead press', 'Smith machine shoulder press', 'Smith military press']::text[]),
+  ('smith_shrug', array['Smith machine shrug', 'Smith trap shrug', 'traps']::text[]),
+  ('smith_split_squat', array['Smith lunge', 'Smith static lunge', 'Smith machine split squat']::text[]),
+  ('smith_squat', array['Smith back squat']::text[]),
+  ('standing_calf_raise_machine', array['standing calf machine', 'calf raise machine', 'calf raises', 'calves']::text[]),
+  ('step_up_db', array['step-ups', 'box step-up', 'bench step-up', 'DB step-up']::text[]),
+  ('straight_arm_pulldown', array['straight-arm pushdown', 'stiff-arm pulldown', 'lat prayer', 'cable pullover', 'rope pullover', 'straight-arm lat pulldown']::text[]),
+  ('tbar_row', array['landmine row', 'tbar row', 'T-row', 'V-handle T-bar row']::text[]),
+  ('tibialis_raise', array['tib raise', 'toe raise', 'shin raise', 'tib bar']::text[]),
+  ('triceps_extension_machine', array['tricep machine', 'seated triceps extension', 'machine triceps extension']::text[]),
+  ('triceps_pushdown_bar', array['tricep pulldown', 'triceps pressdown', 'straight-bar pushdown', 'cable pushdown', 'bar pushdown', 'tricep pushdown']::text[]),
+  ('triceps_pushdown_rope', array['rope pushdown', 'rope pressdown', 'tricep rope pushdown', 'tricep pulldown', 'rope triceps extension']::text[]),
+  ('triceps_pushdown_vbar', array['V-bar pushdown', 'tricep pulldown', 'V-bar pressdown', 'V-handle pushdown', 'angled bar pushdown']::text[]),
+  ('two_arm_dead_hang', array['deadhang', 'passive hang', 'bar hang', 'hanging']::text[]),
+  ('typewriter_pullup', array['typewriters', 'side-to-side pull-up']::text[]),
+  ('walking_lunge_db', array['walking lunges', 'DB walking lunge', 'dumbbell lunges', 'lunges']::text[]),
+  ('weighted_negative_pullup', array['weighted negatives', 'weighted eccentric pull-up', 'eccentric pull-up', 'slow negative']::text[]),
+  ('wrist_curl_db', array['wrist curls', 'forearm curl', 'DB wrist curl', 'wrist flexion']::text[]),
+  ('wrist_roller', array['forearm roller']::text[])
+) as v(slug, aliases)
+where e.user_id is null and e.slug = v.slug and e.aliases is distinct from v.aliases;
+
+-- Assertions: 161 active global exercises, all at 1.0.7, 712 aliases in all, none without an alias.
+do $$
+begin
+  if (select count(*) from fitness.exercises where user_id is null and retired_at is null) <> 161 then
+    raise exception '084: expected 161 active global exercises';
+  end if;
+  if (select count(*) from fitness.exercises where user_id is null and retired_at is null and catalog_version = '1.0.7') <> 161 then
+    raise exception '084: not every global exercise is at 1.0.7';
+  end if;
+  if (select sum(cardinality(aliases)) from fitness.exercises where user_id is null and retired_at is null) <> 712 then
+    raise exception '084: expected 712 aliases';
+  end if;
+  if exists (select 1 from fitness.exercises where user_id is null and retired_at is null and cardinality(aliases) = 0) then
+    raise exception '084: an exercise has no alias';
+  end if;
+end;
+$$;

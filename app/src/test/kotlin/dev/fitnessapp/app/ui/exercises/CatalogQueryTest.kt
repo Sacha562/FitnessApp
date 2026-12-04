@@ -44,6 +44,53 @@ class CatalogQueryTest {
     }
 
     @Test
+    fun `an exact alias ranks above an alias prefix (D139)`() {
+        val list = listOf(
+            ex("a", "Seated dumbbell shoulder press", aliases = listOf("DB OHP")),
+            ex("b", "Standing overhead press", aliases = listOf("OHP")),
+        )
+        search(list, "ohp") shouldBe listOf("b", "a")
+    }
+
+    @Test
+    fun `loose match ignores spaces, a lone s and plural s (D139)`() {
+        val list = listOf(
+            ex("push", "Push-up"),
+            ex("pull", "Pull-up (overhand)"),
+            ex("lp", "45° leg press"),
+            ex("farmer", "Farmer's carry"),
+            ex("bench", "Bench press"),
+        )
+        search(list, "pushups") shouldBe listOf("push")
+        search(list, "pull ups") shouldBe listOf("pull")
+        search(list, "legpress") shouldBe listOf("lp")
+        search(list, "farmers carry") shouldBe listOf("farmer")
+        // "press" keeps its double s, so "bench press" stays a match for itself and "benchpress" finds it.
+        search(list, "benchpress") shouldBe listOf("bench")
+        search(list, "pushup s") shouldBe listOf("push")
+        search(list, "xyz") shouldBe emptyList()
+    }
+
+    @Test
+    fun `the bundled catalog finds exercises by the names people use (D139)`() {
+        val all = repo.exercises
+        fun find(q: String) = search(all, q)
+        all.filter { it.aliases.isEmpty() }.map { it.slug } shouldBe emptyList()
+        find("gravitron") shouldContain "assisted_pullup_machine"
+        find("skullcrusher").first() shouldBe "skull_crusher_ez"
+        find("farmers walk").first() shouldBe "farmer_carry_db"
+        find("ohp").first() shouldBe "ohp_barbell"
+        find("pushups").first() shouldBe "push_up"
+        find("legpress") shouldContain "leg_press_45"
+        find("dips") shouldContain "dip_chest"
+        find("calves") shouldContain "standing_calf_raise_machine"
+        find("hamstring curl").take(2).toSet() shouldBe setOf("lying_leg_curl", "seated_leg_curl")
+        find("tricep pulldown").toSet() shouldBe
+            setOf("triceps_pushdown_bar", "triceps_pushdown_rope", "triceps_pushdown_vbar", "single_arm_cable_pushdown")
+        find("v bar pulldown").first() shouldBe "lat_pulldown_neutral"
+    }
+
+    @Test
     fun `Dutch names and diacritics match on a Dutch phone`() {
         val list = listOf(ex("x", "Leg press", nameNl = "Beenpers"), ex("y", "One arm hang", nameNl = "Eén arm hangen"))
         search(list, "beenpers", dutch = true) shouldBe listOf("x")
