@@ -440,6 +440,8 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     @Volatile private var equipmentChanged = false
 
     private suspend fun rebuild(snap: Snapshot) {
+        // D140: a rest timer that starts, is adjusted, skipped or reaches 0 refits the waiting next set.
+        val restChanged = RestFitRest.key(last?.rest) != RestFitRest.key(snap.rest)
         last = snap
         val items = snap.exs.filter { it.status != "removed" }.mapNotNull { e ->
             c.catalog.byId(e.exercise_id)?.let { ex ->
@@ -488,8 +490,8 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             )
         }
         updateNotification(snap.s, card)
-        // D129 (3): refit a new next working set at once instead of at the next 15 s tick.
-        if (card != null && card.slotKey != old?.slotKey && !card.warmup && card.workIndex >= 2) {
+        // D129 (3): refit a new next working set at once instead of at the next tick; D140: also when the rest timer changes.
+        if (card != null && (card.slotKey != old?.slotKey || restChanged) && !card.warmup && card.workIndex >= 2) {
             viewModelScope.launch { runCatching { refitForRest() } }
         }
     }
@@ -1156,14 +1158,21 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /**
      * B13.7 (D69): while the next working set of a general exercise waits untouched, its reps follow the last set's
-     * result and the rest taken so far (same load, inside the range). The card is rebuilt only when the target moves.
+     * result and the rest (same load, inside the range). D140: the rest at which the running timer ends, the rest at a
+     * skip, or the rest so far in overtime and without a timer. The card is rebuilt only when the target moves.
      */
     private suspend fun refitForRest() {
         val card = _ui.value.card ?: return
         val item = card.item
         if (card.warmup || card.taps > 0 || card.workIndex < 2 || item.rx == null || item.se.challenge_item_key != null) return
         val lastSet = item.working.filter { it.side == card.side }.maxByOrNull { it.completed_at } ?: return
-        val restS = ((AppClock.nowMs() - lastSet.completed_at) / 1000L).toInt()
+        val now = AppClock.nowMs()
+        val timer = last?.rest
+        // D140: right after the set its timer is not in Room yet; the plan's target stays until it is (or a tick later).
+        if (RestFitRest.key(timer) == null || timer!!.start_wall_ms < lastSet.completed_at) {
+            if (now - lastSet.completed_at < REST_FIT_TIMER_WAIT_MS) return
+        }
+        val restS = RestFitRest.seconds(lastSet.completed_at, timer, now)
         val slot = rxSlot(item) ?: return
         val key = "${item.se.id}|${card.side}|${card.workIndex}"
         val t = c.prescriptions.restTarget(slot, card.side, restS.toDouble())
@@ -2008,8 +2017,11 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     companion object {
         const val DEFAULT_REPS = 8
 
-        /** How often the waiting next set's target is refitted to the rest so far (B13.7, D69). */
-        private const val REST_FIT_TICK_MS = 15_000L
+        /** How often the waiting next set's target is refitted (B13.7, D69); D140: 30 s, it moves only in overtime or without a timer. */
+        private const val REST_FIT_TICK_MS = 30_000L
+
+        /** D140: how long after a set the refit waits for its rest timer before it uses the rest so far. */
+        private const val REST_FIT_TIMER_WAIT_MS = 5_000L
 
         /** Half of the 0.01 kg grid: two system loads closer than this are the same load. */
         private const val LOAD_EPS_KG = 0.005

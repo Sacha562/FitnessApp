@@ -1774,8 +1774,10 @@ From top to bottom:
    WarningEngine has a note on this item (for example "3 sets (you prefer 2)", or a challenge rule load
    above the generic load-jump cap, D13 / C45). When a challenge in-session rule changed the remaining
    sets, a "Rule: ... · Undo" line sits directly under the target line (11.10). While the next working set of a
-   general exercise waits untouched, its reps follow the last set and the rest so far (ALGORITHMS B13.7, D69) and the
-   line ends with "· for 3:30 rest". The load never goes up this way; when even the bottom of the range would end more than
+   general exercise waits untouched, its reps follow the last set and the rest (ALGORITHMS B13.7, D69): while the rest timer
+   runs, the rest at which it ends, so the target shown during the rest is the one for 0:00; a +/- tap refits at once, a skip
+   refits for the rest taken, and in overtime the target follows the rest taken every 30 s (D140). The line ends with
+   "· for 3:30 rest". The load never goes up this way; when even the bottom of the range would end more than
    a rep under the aim at the planned load, the target moves to the next lighter load where it does not and the line ends with
    "· lighter for 3:30 rest"; a set planned lighter than the first goes back up (never above the first set's load)
    when the last set shows the range fits there, "· heavier for 3:30 rest" (D129).

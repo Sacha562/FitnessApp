@@ -2042,7 +2042,8 @@ observed-capacity safety drop from the lateral raise of 2026-11-06).
 ### B13.7 Rest refit of the next set (D69)
 
 While the next working set of a general (non-challenge) RANGE item in mode MODEL or DOUBLE waits and the user has not
-touched its card, its reps follow the last logged set and the rest taken since. It is not a suggestion (no card, not
+touched its card, its reps follow the last logged set and the rest it gets (D140: while the rest timer runs, the rest
+at which the timer ends). It is not a suggestion (no card, not
 counted toward the limit, C57) and never goes above the item's top planned load; it changes the load only below the
 range or back up from a back-off set (D129):
 
@@ -2050,7 +2051,9 @@ range or back up from a back-off set (D129):
 cap_next = cap(w_next, m_obs, k) * (1 - F_next)
   m_obs  = w_last * (1 + (n_fresh_last - 1) / k)      // the last set's own fresh-equivalent reps (B6.3) through the rep curve;
                                                        // without a usable last set: M_use * exp(delta_ex)
-  F_next = FAT-1 step from the last set's F with its reps and n_eff over the actual rest so far (B7.3)
+  F_next = FAT-1 step from the last set's F with its reps and n_eff over the rest t (B7.3)
+  t      = (D140) the rest timer started at or after the last set: running -> its end (adjustments included) - the set's
+           completed_at; skipped -> skip_at - completed_at; overtime, or no such timer -> the rest so far
 reps     = the reps inside [r_lo, r_hi] with cap_next - reps closest to q* (ties: closer to the current target, then
            fewer), kept unless that moves the predicted RIR toward q* by >= 0.5
 below the range (D129): if cap_next(w_next) - r_lo < q* - autoreg.safety_drop_margin (1.0)   // AUTO-1's safety line
@@ -2064,7 +2067,9 @@ back up (D129): if w_next < w_top (the heaviest planned load of the item today, 
 The lighter target is applied like any refit (no card); the card reads "· lighter for M:SS rest". The next refit
 starts again from the planned load, so a longer rest can bring the planned load back.
 
-The phone refits when the next set's card appears and then every 15 s; the card shows "for M:SS rest" after the aim while a refitted target is shown. The
+The phone refits when the next set's card appears, when the rest timer's end, state or skip changes, and every 30 s
+(D140; it moves a target only in overtime or without a timer); the card shows "for M:SS rest" after the aim while a
+refitted target is shown. The
 logged set keeps the target it was done against as `planned_reps`. A RULE item, a warm-up, the first working set and
 a touched card are never refitted. `AutoregTest` (stronger set after the planned rest, short rest, third set, RULE,
 D129's lateral raise of 24 November: 24 kg x 7 at RIR 0 moves set 2 to 20 kg).
