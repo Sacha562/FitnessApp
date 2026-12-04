@@ -688,6 +688,25 @@
       "sort": 270
     },
     {
+      "key": "back_extension_machine",
+      "category": "station",
+      "default_scheme_type": "stack",
+      "default_load_scheme": {
+        "type": "stack",
+        "unit": "kg",
+        "start": null,
+        "step": null,
+        "max": null,
+        "add_on_steps": [],
+        "ratio": 1.0
+      },
+      "portable": false,
+      "label_en": "Back extension machine",
+      "label_nl": "Rugstrekmachine",
+      "active": true,
+      "sort": 272
+    },
+    {
       "key": "rower_erg",
       "category": "cardio",
       "default_scheme_type": null,

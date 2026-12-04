@@ -1,5 +1,5 @@
 {
-  "catalog_version": "1.0.5",
+  "catalog_version": "1.0.6",
   "exercises": [
     {
       "slug": "ab_wheel_rollout",
@@ -380,6 +380,65 @@
         "erectors": 1,
         "glute_max": 0.5,
         "hams_biarticular": 0.5
+      }
+    },
+    {
+      "slug": "back_extension_machine",
+      "name_en": "Back extension machine",
+      "name_nl": "Rugstrekmachine",
+      "aliases": [
+        "lower back machine",
+        "lumbar extension machine"
+      ],
+      "pattern": "hip_ext",
+      "family": "hinge",
+      "equipment": [
+        "machine"
+      ],
+      "requires_station": [
+        "back_extension_machine"
+      ],
+      "load_mode": "external",
+      "allowed_load_modes": [
+        "external"
+      ],
+      "bw_fraction": 0.0,
+      "implement_base_kg": 0,
+      "laterality": "bilateral",
+      "measure": "reps",
+      "contraction": "dynamic",
+      "hold_class": null,
+      "ecc_emphasis": false,
+      "mechanics": "isolation",
+      "curve_class": "lower_isolation",
+      "rest_class": "isolation",
+      "safety_class": "machine",
+      "grip": "none",
+      "stretch_emphasis": 0,
+      "stability": 1,
+      "skill": 1,
+      "axial": 0,
+      "systemic": 1,
+      "sfr": 4,
+      "setup_s": 40,
+      "grip_demand": 0,
+      "joint_stress": {
+        "elbow_medial": 0,
+        "elbow_lateral": 0,
+        "shoulder_ant": 0,
+        "shoulder_overhead": 0,
+        "wrist": 0,
+        "lumbar": 1,
+        "knee": 0,
+        "hip": 0
+      },
+      "tags": [],
+      "flags_offered": [],
+      "external_refs": {},
+      "evidence_note": "Seated back extension on a weight stack (D138): the pelvis is braced and the trunk extends against the pad, mostly spinal extension with little hip extension, so erectors prime mover and glute_max 0.25 (expert-opinion).",
+      "stimulus": {
+        "erectors": 1,
+        "glute_max": 0.25
       }
     },
     {
@@ -9223,6 +9282,67 @@
       }
     },
     {
+      "slug": "triceps_pushdown_vbar",
+      "name_en": "Triceps pushdown, V-bar",
+      "name_nl": "Triceps pushdown met V-stang",
+      "aliases": [
+        "V-bar pushdown",
+        "tricep pulldown"
+      ],
+      "pattern": "elbow_ext",
+      "family": "ext",
+      "equipment": [
+        "cable"
+      ],
+      "requires_station": [
+        "cable_station"
+      ],
+      "load_mode": "external",
+      "allowed_load_modes": [
+        "external"
+      ],
+      "bw_fraction": 0.0,
+      "implement_base_kg": 0,
+      "laterality": "bilateral",
+      "measure": "reps",
+      "contraction": "dynamic",
+      "hold_class": null,
+      "ecc_emphasis": false,
+      "mechanics": "isolation",
+      "curve_class": "upper_isolation",
+      "rest_class": "isolation",
+      "safety_class": "cable",
+      "grip": "none",
+      "stretch_emphasis": 0,
+      "stability": 1,
+      "skill": 1,
+      "axial": 0,
+      "systemic": 1,
+      "sfr": 5,
+      "setup_s": 45,
+      "grip_demand": 0,
+      "joint_stress": {
+        "elbow_medial": 0,
+        "elbow_lateral": 0,
+        "shoulder_ant": 0,
+        "shoulder_overhead": 0,
+        "wrist": 0,
+        "lumbar": 0,
+        "knee": 0,
+        "hip": 0
+      },
+      "tags": [],
+      "flags_offered": [],
+      "external_refs": {
+        "fedb_id": "Triceps_Pushdown_-_V-Bar_Attachment"
+      },
+      "evidence_note": "Maeo 2023 (moderate): overhead extension favours the long head; pushdowns the lateral/medial heads.",
+      "stimulus": {
+        "triceps_lat_med": 1,
+        "triceps_long": 0.75
+      }
+    },
+    {
       "slug": "two_arm_dead_hang",
       "name_en": "Two-arm dead hang",
       "name_nl": "Dead hang aan twee armen",
@@ -9789,11 +9909,39 @@
       "note": "inverse of the above"
     },
     {
+      "from_slug": "triceps_pushdown_bar",
+      "to_slug": "triceps_pushdown_vbar",
+      "ratio": 1.0,
+      "evidence": "expert-opinion",
+      "note": "same pushdown, V-bar handle (D138, expert-opinion)"
+    },
+    {
       "from_slug": "triceps_pushdown_rope",
       "to_slug": "triceps_pushdown_bar",
       "ratio": 1.1,
       "evidence": "expert-opinion",
       "note": "bar allows slightly more load (expert-opinion)"
+    },
+    {
+      "from_slug": "triceps_pushdown_rope",
+      "to_slug": "triceps_pushdown_vbar",
+      "ratio": 1.1,
+      "evidence": "expert-opinion",
+      "note": "as the bar: a fixed handle allows slightly more load (D138, expert-opinion)"
+    },
+    {
+      "from_slug": "triceps_pushdown_vbar",
+      "to_slug": "triceps_pushdown_bar",
+      "ratio": 1.0,
+      "evidence": "expert-opinion",
+      "note": "inverse of the above"
+    },
+    {
+      "from_slug": "triceps_pushdown_vbar",
+      "to_slug": "triceps_pushdown_rope",
+      "ratio": 0.9,
+      "evidence": "expert-opinion",
+      "note": "inverse of the above"
     }
   ]
 }
