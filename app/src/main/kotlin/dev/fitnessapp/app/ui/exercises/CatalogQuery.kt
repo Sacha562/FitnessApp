@@ -40,8 +40,9 @@ data class CatalogFilter(
 
 /**
  * The deterministic catalog list of UX 13.2: search over English names and aliases, plus Dutch names when [dutch]
- * (D12: the phone's language is Dutch), case- and diacritic-insensitive, ranked exact name, name prefix, word prefix, alias, substring, all words; filters; and the
- * three sorts. Ties always break by English name, then slug.
+ * (D12: the phone's language is Dutch), case- and diacritic-insensitive, ranked exact name, name prefix, word prefix,
+ * exact alias, alias prefix, substring, loose substring (spaces and plural "s" ignored, D139), all words; filters; and
+ * the three sorts. Ties always break by English name, then slug.
  */
 object CatalogQuery {
     /** Group coefficient from which a muscle filter lists an exercise ("trains it well", C26). */
@@ -51,6 +52,14 @@ object CatalogQuery {
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim()
 
+    /**
+     * The words of a folded text with a lone "s" dropped (from "farmer's") and a final plural "s" dropped from
+     * words of 3 letters or more that do not end in "ss" ("pull ups" = "pull up", "press" stays), D139.
+     */
+    fun looseWords(folded: String): List<String> =
+        folded.split(' ').filter { it.isNotEmpty() && it != "s" }
+            .map { if (it.length >= 3 && it.endsWith('s') && !it.endsWith("ss")) it.dropLast(1) else it }
+
     /** 0 = best; null = no match. */
     fun rank(e: CatalogExercise, query: String, dutch: Boolean): Int? {
         val q = fold(query)
@@ -58,14 +67,25 @@ object CatalogQuery {
         val names = listOfNotNull(e.nameEn, e.nameNl?.takeIf { dutch }).map(::fold)
         val aliases = e.aliases.map(::fold)
         fun wordPrefix(h: String) = (" $h").contains(" $q")
+        val all = names + aliases
         return when {
             names.any { it == q } -> 0
             names.any { it.startsWith(q) } -> 1
             names.any(::wordPrefix) -> 2
-            aliases.any { it == q || it.startsWith(q) || wordPrefix(it) } -> 3
-            (names + aliases).any { it.contains(q) } -> 4
-            q.split(' ').all { w -> (names + aliases).any { it.contains(w) } } -> 5
-            else -> null
+            aliases.any { it == q } -> 3
+            aliases.any { it.startsWith(q) || wordPrefix(it) } -> 4
+            all.any { it.contains(q) } -> 5
+            else -> {
+                val qWords = looseWords(q)
+                val loose = all.map(::looseWords)
+                val qCompact = qWords.joinToString("")
+                when {
+                    qCompact.isNotEmpty() && loose.any { it.joinToString("").contains(qCompact) } -> 6
+                    q.split(' ').all { w -> all.any { it.contains(w) } } ||
+                        (qWords.isNotEmpty() && qWords.all { w -> loose.any { it.joinToString(" ").contains(w) } }) -> 7
+                    else -> null
+                }
+            }
         }
     }
 

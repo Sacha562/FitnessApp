@@ -1,11 +1,15 @@
 {
-  "catalog_version": "1.0.6",
+  "catalog_version": "1.0.7",
   "exercises": [
     {
       "slug": "ab_wheel_rollout",
       "name_en": "Ab wheel rollout",
       "name_nl": "Ab wheel rollout",
-      "aliases": [],
+      "aliases": [
+        "ab roller",
+        "roll-out",
+        "buikroller"
+      ],
       "pattern": "core_anti_ext",
       "family": "core",
       "equipment": [
@@ -64,7 +68,12 @@
       "slug": "active_hang_bar",
       "name_en": "Active hang",
       "name_nl": "Actieve hang",
-      "aliases": [],
+      "aliases": [
+        "active dead hang",
+        "scap hang",
+        "scapular hang",
+        "bar hang"
+      ],
       "pattern": "hang",
       "family": "skill",
       "equipment": [
@@ -124,7 +133,13 @@
       "name_en": "Assisted chin-up (underhand, machine)",
       "name_nl": "Optrekken met assistentie onderhands (machine)",
       "aliases": [
-        "assisted chin-up"
+        "assisted chin-up",
+        "assisted chinup",
+        "gravitron chin-up",
+        "machine chin-up",
+        "assisted underhand pull-up",
+        "assisted reverse-grip pull-up",
+        "assisted supinated pull-up"
       ],
       "pattern": "vert_pull",
       "family": "vpull",
@@ -190,7 +205,13 @@
       "slug": "assisted_neutral_pullup_machine",
       "name_en": "Assisted neutral-grip pull-up (machine)",
       "name_nl": "Optrekken met assistentie neutraal (machine)",
-      "aliases": [],
+      "aliases": [
+        "gravitron neutral",
+        "assisted hammer-grip pull-up",
+        "assisted parallel-grip pull-up",
+        "assisted neutral pullup",
+        "machine neutral pull-up"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -256,7 +277,13 @@
       "name_en": "Assisted pull-up (overhand, machine)",
       "name_nl": "Optrekken met assistentie bovenhands (machine)",
       "aliases": [
-        "assisted pull-up"
+        "assisted pull-up",
+        "assisted pullup",
+        "gravitron",
+        "gravitron pull-up",
+        "machine pull-up",
+        "assisted pronated pull-up",
+        "assisted wide pull-up"
       ],
       "pattern": "vert_pull",
       "family": "vpull",
@@ -323,7 +350,14 @@
       "name_en": "45° back extension",
       "name_nl": "Rugstrekken 45°",
       "aliases": [
-        "hyperextension"
+        "hyperextension",
+        "hyperextensions",
+        "hyper",
+        "back raise",
+        "roman chair",
+        "45 degree back extension",
+        "lower back extension",
+        "rugstrekker"
       ],
       "pattern": "hip_ext",
       "family": "hinge",
@@ -388,7 +422,11 @@
       "name_nl": "Rugstrekmachine",
       "aliases": [
         "lower back machine",
-        "lumbar extension machine"
+        "lumbar extension machine",
+        "seated back extension",
+        "back machine",
+        "erector machine",
+        "rugmachine"
       ],
       "pattern": "hip_ext",
       "family": "hinge",
@@ -446,7 +484,13 @@
       "name_en": "Back squat",
       "name_nl": "Squat met halter",
       "aliases": [
-        "squat"
+        "squat",
+        "barbell squat",
+        "BB squat",
+        "barbell back squat",
+        "high-bar squat",
+        "low-bar squat",
+        "squats"
       ],
       "pattern": "squat",
       "family": "squat",
@@ -508,7 +552,13 @@
       "slug": "band_external_rotation",
       "name_en": "Band external rotation",
       "name_nl": "Exorotatie met elastiek",
-      "aliases": [],
+      "aliases": [
+        "band ER",
+        "resistance band external rotation",
+        "rotator cuff band",
+        "shoulder external rotation band",
+        "elastiek"
+      ],
       "pattern": "ext_rotation",
       "family": "prehab",
       "equipment": [
@@ -566,7 +616,13 @@
       "slug": "barbell_curl",
       "name_en": "Barbell curl",
       "name_nl": "Biceps curl met halter",
-      "aliases": [],
+      "aliases": [
+        "bicep curl",
+        "biceps curl",
+        "BB curl",
+        "straight bar curl",
+        "standing barbell curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -625,7 +681,13 @@
       "slug": "barbell_row_pronated",
       "name_en": "Barbell row",
       "name_nl": "Voorovergebogen roeien (halter)",
-      "aliases": [],
+      "aliases": [
+        "bent-over row",
+        "BB row",
+        "barbell bent-over row",
+        "overhand barbell row",
+        "pendlay row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -689,7 +751,12 @@
       "slug": "bayesian_cable_curl",
       "name_en": "Bayesian cable curl",
       "name_nl": "Bayesian curl aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "bayesian curl",
+        "behind-the-body cable curl",
+        "face-away cable curl",
+        "single-arm cable curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -746,7 +813,12 @@
       "name_en": "Bench press",
       "name_nl": "Bankdrukken",
       "aliases": [
-        "bench"
+        "bench",
+        "flat bench",
+        "flat bench press",
+        "barbell bench press",
+        "BB bench",
+        "bench press barbell"
       ],
       "pattern": "horiz_push",
       "family": "press",
@@ -810,7 +882,13 @@
       "name_en": "Exercise bike",
       "name_nl": "Hometrainer",
       "aliases": [
-        "bike"
+        "bike",
+        "stationary bike",
+        "spin bike",
+        "upright bike",
+        "cycling",
+        "fiets",
+        "cardio"
       ],
       "pattern": "conditioning",
       "family": "cardio",
@@ -864,7 +942,13 @@
       "slug": "bulgarian_split_squat_db",
       "name_en": "Bulgarian split squat",
       "name_nl": "Bulgaarse split squat",
-      "aliases": [],
+      "aliases": [
+        "BSS",
+        "RFESS",
+        "rear-foot-elevated split squat",
+        "DB split squat",
+        "dumbbell split squat"
+      ],
       "pattern": "lunge",
       "family": "squat",
       "equipment": [
@@ -924,7 +1008,12 @@
       "slug": "cable_crunch",
       "name_en": "Kneeling cable crunch",
       "name_nl": "Kabelcrunch knielend",
-      "aliases": [],
+      "aliases": [
+        "rope crunch",
+        "cable ab crunch",
+        "praying crunch",
+        "abs cable"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -984,7 +1073,12 @@
       "slug": "cable_curl",
       "name_en": "Cable curl",
       "name_nl": "Biceps curl aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "cable bicep curl",
+        "cable biceps curl",
+        "straight-bar cable curl",
+        "low pulley curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -1042,7 +1136,12 @@
       "slug": "cable_external_rotation",
       "name_en": "Cable external rotation",
       "name_nl": "Exorotatie aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "cable ER",
+        "rotator cuff",
+        "shoulder external rotation",
+        "cable rotator cuff"
+      ],
       "pattern": "ext_rotation",
       "family": "prehab",
       "equipment": [
@@ -1101,7 +1200,14 @@
       "slug": "cable_fly_high_low",
       "name_en": "Cable fly, high to low",
       "name_nl": "Cable fly van hoog naar laag",
-      "aliases": [],
+      "aliases": [
+        "cable crossover",
+        "high cable fly",
+        "cable chest fly",
+        "high-to-low crossover",
+        "decline cable fly",
+        "cable flye"
+      ],
       "pattern": "chest_fly",
       "family": "fly",
       "equipment": [
@@ -1160,7 +1266,14 @@
       "slug": "cable_fly_low_high",
       "name_en": "Cable fly, low to high",
       "name_nl": "Cable fly van laag naar hoog",
-      "aliases": [],
+      "aliases": [
+        "cable crossover",
+        "low cable fly",
+        "cable chest fly",
+        "low-to-high crossover",
+        "incline cable fly",
+        "cable flye"
+      ],
       "pattern": "chest_fly",
       "family": "fly",
       "equipment": [
@@ -1219,7 +1332,13 @@
       "slug": "cable_hip_abduction",
       "name_en": "Cable hip abduction",
       "name_nl": "Heupabductie aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "standing cable abduction",
+        "cable leg abduction",
+        "cable abductor",
+        "glute med cable",
+        "cable side leg raise"
+      ],
       "pattern": "hip_abd",
       "family": "hip",
       "equipment": [
@@ -1274,7 +1393,12 @@
       "slug": "cable_hip_adduction",
       "name_en": "Cable hip adduction",
       "name_nl": "Heupadductie aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "standing cable adduction",
+        "cable leg adduction",
+        "cable adductor",
+        "inner thigh cable"
+      ],
       "pattern": "hip_add",
       "family": "hip",
       "equipment": [
@@ -1331,7 +1455,11 @@
       "slug": "cable_kickback",
       "name_en": "Cable glute kickback",
       "name_nl": "Kickback aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "cable kick back",
+        "butt kickback",
+        "donkey kick cable"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -1388,7 +1516,12 @@
       "slug": "cable_lateral_raise",
       "name_en": "One-arm cable lateral raise",
       "name_nl": "Zijwaarts heffen aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "single-arm cable lateral raise",
+        "cable side raise",
+        "cable lat raise",
+        "unilateral cable lateral raise"
+      ],
       "pattern": "lateral_raise",
       "family": "raise",
       "equipment": [
@@ -1445,7 +1578,13 @@
       "slug": "cable_lateral_raise_two_arm",
       "name_en": "Cross-cable lateral raise",
       "name_nl": "Zijwaarts heffen aan twee kabels",
-      "aliases": [],
+      "aliases": [
+        "cable Y-raise",
+        "crossover lateral raise",
+        "two-arm cable lateral raise",
+        "cable side raise",
+        "cable lat raise"
+      ],
       "pattern": "lateral_raise",
       "family": "raise",
       "equipment": [
@@ -1500,7 +1639,12 @@
       "slug": "cable_pull_through",
       "name_en": "Cable pull-through",
       "name_nl": "Pull-through aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "pullthrough",
+        "glute pull-through",
+        "rope pull-through",
+        "cable hip hinge"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -1559,7 +1703,13 @@
       "slug": "cable_rear_delt_fly",
       "name_en": "Cable rear delt fly",
       "name_nl": "Achterste schouder fly aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "cable reverse fly",
+        "reverse cable fly",
+        "reverse cable crossover",
+        "rear delt crossover",
+        "cable rear fly"
+      ],
       "pattern": "rear_delt_fly",
       "family": "hpull",
       "equipment": [
@@ -1617,7 +1767,11 @@
       "slug": "cable_shrug",
       "name_en": "Cable shrug",
       "name_nl": "Schouderophalen aan de kabel",
-      "aliases": [],
+      "aliases": [
+        "cable trap shrug",
+        "trap shrug",
+        "traps"
+      ],
       "pattern": "shrug",
       "family": "trap",
       "equipment": [
@@ -1675,7 +1829,10 @@
       "slug": "cable_upright_row_wide",
       "name_en": "Wide cable upright row",
       "name_nl": "Upright row breed (kabel)",
-      "aliases": [],
+      "aliases": [
+        "wide-grip upright row",
+        "cable high pull"
+      ],
       "pattern": "lateral_raise",
       "family": "raise",
       "equipment": [
@@ -1735,7 +1892,10 @@
       "name_nl": "Houthakker met kabel",
       "aliases": [
         "wood chop",
-        "woodchopper"
+        "woodchopper",
+        "cable chop",
+        "high-to-low chop",
+        "cable rotation"
       ],
       "pattern": "core_rotation",
       "family": "core",
@@ -1795,7 +1955,15 @@
       "slug": "captains_chair_knee_raise",
       "name_en": "Knee raise in the dip station",
       "name_nl": "Knieheffen in de dipstation",
-      "aliases": [],
+      "aliases": [
+        "captain's chair",
+        "captains chair",
+        "vertical knee raise",
+        "VKR",
+        "roman chair leg raise",
+        "dip station leg raise",
+        "power tower"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -1854,7 +2022,12 @@
       "slug": "chest_supported_row_pronated",
       "name_en": "Chest-supported row, pronated",
       "name_nl": "Roeien met borststeun bovenhands",
-      "aliases": [],
+      "aliases": [
+        "seal row",
+        "T-bar row machine",
+        "machine row overhand",
+        "incline row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -1918,7 +2091,13 @@
       "name_en": "Chin-up (underhand)",
       "name_nl": "Optrekken onderhands",
       "aliases": [
-        "chinup"
+        "chinup",
+        "underhand pull-up",
+        "supinated pull-up",
+        "reverse-grip pull-up",
+        "bodyweight chin-up",
+        "BW chin-up",
+        "chin-ups"
       ],
       "pattern": "vert_pull",
       "family": "vpull",
@@ -1985,7 +2164,13 @@
       "slug": "chinup_weighted",
       "name_en": "Weighted chin-up (underhand)",
       "name_nl": "Gewogen optrekken onderhands",
-      "aliases": [],
+      "aliases": [
+        "weighted chinup",
+        "weighted underhand pull-up",
+        "weighted supinated pull-up",
+        "belt chin-up",
+        "chin-up with belt"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -2052,7 +2237,12 @@
       "slug": "close_grip_bench",
       "name_en": "Close-grip bench press",
       "name_nl": "Bankdrukken smalle greep",
-      "aliases": [],
+      "aliases": [
+        "CGBP",
+        "narrow-grip bench press",
+        "triceps bench press",
+        "close-grip barbell bench"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -2113,7 +2303,14 @@
       "slug": "db_bench_press",
       "name_en": "Dumbbell bench press",
       "name_nl": "Bankdrukken met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "DB bench",
+        "DB bench press",
+        "DB press",
+        "dumbbell press",
+        "flat dumbbell press",
+        "dumbbell chest press"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -2175,7 +2372,14 @@
       "slug": "db_curl",
       "name_en": "Dumbbell curl",
       "name_nl": "Biceps curl met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "bicep curl",
+        "biceps curl",
+        "DB curl",
+        "dumbbell bicep curl",
+        "alternating dumbbell curl",
+        "standing dumbbell curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -2234,7 +2438,15 @@
       "slug": "db_fly",
       "name_en": "Dumbbell fly",
       "name_nl": "Dumbbell fly",
-      "aliases": [],
+      "aliases": [
+        "DB fly",
+        "dumbbell flye",
+        "dumbbell flyes",
+        "dumbbell flies",
+        "chest fly",
+        "flat dumbbell fly",
+        "pec fly"
+      ],
       "pattern": "chest_fly",
       "family": "fly",
       "equipment": [
@@ -2295,7 +2507,12 @@
       "name_en": "Dumbbell lateral raise",
       "name_nl": "Zijwaarts heffen met dumbbells",
       "aliases": [
-        "side raise"
+        "side raise",
+        "lat raise",
+        "DB lateral raise",
+        "side lateral raise",
+        "dumbbell side raise",
+        "shoulder raise"
       ],
       "pattern": "lateral_raise",
       "family": "raise",
@@ -2353,7 +2570,11 @@
       "slug": "db_pronation_supination",
       "name_en": "Dumbbell pronation-supination",
       "name_nl": "Pronatie-supinatie met dumbbell",
-      "aliases": [],
+      "aliases": [
+        "forearm rotation",
+        "wrist rotation",
+        "forearm twist"
+      ],
       "pattern": "forearm_rot",
       "family": "forearm",
       "equipment": [
@@ -2412,7 +2633,14 @@
       "slug": "db_rear_delt_fly",
       "name_en": "Bent-over rear delt fly",
       "name_nl": "Voorovergebogen achterwaarts heffen",
-      "aliases": [],
+      "aliases": [
+        "reverse fly",
+        "dumbbell reverse fly",
+        "bent-over reverse fly",
+        "rear lateral raise",
+        "bent-over lateral raise",
+        "DB rear delt fly"
+      ],
       "pattern": "rear_delt_fly",
       "family": "hpull",
       "equipment": [
@@ -2471,7 +2699,13 @@
       "slug": "db_row_single_arm",
       "name_en": "One-arm dumbbell row",
       "name_nl": "Eenarmig roeien met dumbbell",
-      "aliases": [],
+      "aliases": [
+        "DB row",
+        "single-arm dumbbell row",
+        "bent-over dumbbell row",
+        "bench row",
+        "kroc row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -2535,7 +2769,13 @@
       "slug": "db_shoulder_press",
       "name_en": "Seated dumbbell shoulder press",
       "name_nl": "Schouderdrukken met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "DB shoulder press",
+        "dumbbell overhead press",
+        "DB OHP",
+        "seated DB press",
+        "dumbbell military press"
+      ],
       "pattern": "vert_push",
       "family": "vpush",
       "equipment": [
@@ -2595,7 +2835,12 @@
       "slug": "db_shrug",
       "name_en": "Dumbbell shrug",
       "name_nl": "Schouderophalen met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "DB shrug",
+        "trap shrug",
+        "traps",
+        "dumbbell trap shrug"
+      ],
       "pattern": "shrug",
       "family": "trap",
       "equipment": [
@@ -2653,7 +2898,10 @@
       "slug": "dead_bug",
       "name_en": "Dead bug",
       "name_nl": "Dead bug",
-      "aliases": [],
+      "aliases": [
+        "deadbug",
+        "dead bugs"
+      ],
       "pattern": "core_anti_ext",
       "family": "core",
       "equipment": [
@@ -2712,7 +2960,13 @@
       "slug": "deadlift_barbell",
       "name_en": "Deadlift",
       "name_nl": "Deadlift",
-      "aliases": [],
+      "aliases": [
+        "conventional deadlift",
+        "barbell deadlift",
+        "BB deadlift",
+        "DL",
+        "deadlifts"
+      ],
       "pattern": "hinge",
       "family": "hinge",
       "equipment": [
@@ -2777,7 +3031,10 @@
       "slug": "decline_bench_barbell",
       "name_en": "Decline bench press",
       "name_nl": "Declined bankdrukken",
-      "aliases": [],
+      "aliases": [
+        "decline barbell bench press",
+        "BB decline bench"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -2838,7 +3095,11 @@
       "slug": "decline_db_press",
       "name_en": "Decline dumbbell press",
       "name_nl": "Declined drukken met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "decline DB press",
+        "DB decline press",
+        "decline dumbbell bench press"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -2899,7 +3160,11 @@
       "slug": "decline_smith_press",
       "name_en": "Decline Smith press",
       "name_nl": "Declined drukken in Smith",
-      "aliases": [],
+      "aliases": [
+        "decline Smith bench press",
+        "Smith decline bench",
+        "Smith machine decline press"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -2960,7 +3225,13 @@
       "slug": "dip_chest",
       "name_en": "Dip, chest version",
       "name_nl": "Dips voor de borst",
-      "aliases": [],
+      "aliases": [
+        "chest dip",
+        "dips",
+        "parallel bar dip",
+        "forward-lean dip",
+        "bodyweight dip"
+      ],
       "pattern": "dip",
       "family": "press",
       "equipment": [
@@ -3020,7 +3291,13 @@
       "slug": "dip_machine",
       "name_en": "Dip machine",
       "name_nl": "Dipmachine",
-      "aliases": [],
+      "aliases": [
+        "seated dip",
+        "seated dip machine",
+        "machine dip",
+        "triceps dip machine",
+        "dips"
+      ],
       "pattern": "dip",
       "family": "press",
       "equipment": [
@@ -3079,7 +3356,14 @@
       "slug": "dip_neutral",
       "name_en": "Dip, neutral handles",
       "name_nl": "Dips aan neutrale handvatten",
-      "aliases": [],
+      "aliases": [
+        "dips",
+        "parallel dip",
+        "parallel bar dip",
+        "triceps dip",
+        "bar dip",
+        "upright dip"
+      ],
       "pattern": "dip",
       "family": "press",
       "equipment": [
@@ -3140,7 +3424,13 @@
       "slug": "ez_bar_curl",
       "name_en": "EZ-bar curl",
       "name_nl": "Biceps curl met EZ-stang",
-      "aliases": [],
+      "aliases": [
+        "EZ bar bicep curl",
+        "easy bar curl",
+        "curl bar curl",
+        "W-bar curl",
+        "EZ curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -3199,7 +3489,12 @@
       "slug": "face_pull_cable",
       "name_en": "Face pull",
       "name_nl": "Face pull",
-      "aliases": [],
+      "aliases": [
+        "face pulls",
+        "facepull",
+        "rope face pull",
+        "cable face pull"
+      ],
       "pattern": "rear_delt_fly",
       "family": "hpull",
       "equipment": [
@@ -3260,7 +3555,14 @@
       "slug": "farmer_carry_db",
       "name_en": "Farmer's carry",
       "name_nl": "Farmer's walk",
-      "aliases": [],
+      "aliases": [
+        "farmer's walk",
+        "farmers walk",
+        "farmers carry",
+        "farmer walk",
+        "DB carry",
+        "loaded carry"
+      ],
       "pattern": "carry",
       "family": "forearm",
       "equipment": [
@@ -3319,7 +3621,11 @@
       "slug": "front_squat_barbell",
       "name_en": "Front squat",
       "name_nl": "Front squat",
-      "aliases": [],
+      "aliases": [
+        "front squats",
+        "barbell front squat",
+        "BB front squat"
+      ],
       "pattern": "squat",
       "family": "squat",
       "equipment": [
@@ -3380,7 +3686,12 @@
       "slug": "glute_bridge_barbell",
       "name_en": "Glute bridge",
       "name_nl": "Glute bridge",
-      "aliases": [],
+      "aliases": [
+        "barbell glute bridge",
+        "BB glute bridge",
+        "hip bridge",
+        "floor hip thrust"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -3438,7 +3749,11 @@
       "slug": "glute_ham_raise",
       "name_en": "Glute-ham raise",
       "name_nl": "Glute-ham raise",
-      "aliases": [],
+      "aliases": [
+        "GHR",
+        "GHD raise",
+        "glute ham developer"
+      ],
       "pattern": "knee_flex",
       "family": "legiso",
       "equipment": [
@@ -3497,7 +3812,11 @@
       "slug": "goblet_squat_db",
       "name_en": "Goblet squat",
       "name_nl": "Goblet squat",
-      "aliases": [],
+      "aliases": [
+        "DB goblet squat",
+        "dumbbell squat",
+        "DB squat"
+      ],
       "pattern": "squat",
       "family": "squat",
       "equipment": [
@@ -3556,7 +3875,11 @@
       "slug": "good_morning_smith",
       "name_en": "Good morning (Smith)",
       "name_nl": "Good morning (Smith)",
-      "aliases": [],
+      "aliases": [
+        "good mornings",
+        "goodmorning",
+        "Smith machine good morning"
+      ],
       "pattern": "hinge",
       "family": "hinge",
       "equipment": [
@@ -3615,7 +3938,10 @@
       "slug": "hack_squat_machine",
       "name_en": "Hack squat",
       "name_nl": "Hack squat",
-      "aliases": [],
+      "aliases": [
+        "machine hack squat",
+        "plate-loaded hack squat"
+      ],
       "pattern": "squat_machine",
       "family": "squat",
       "equipment": [
@@ -3675,7 +4001,12 @@
       "slug": "hammer_curl_db",
       "name_en": "Hammer curl",
       "name_nl": "Hamer curl",
-      "aliases": [],
+      "aliases": [
+        "DB hammer curl",
+        "dumbbell hammer curl",
+        "neutral-grip curl",
+        "hammers"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -3734,7 +4065,12 @@
       "slug": "hanging_knee_raise",
       "name_en": "Hanging knee raise",
       "name_nl": "Hangend knieheffen",
-      "aliases": [],
+      "aliases": [
+        "hanging leg raise",
+        "knee raises",
+        "hanging knee tuck",
+        "bar knee raise"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -3795,7 +4131,14 @@
       "slug": "hip_abduction_machine",
       "name_en": "Hip abduction machine",
       "name_nl": "Abductiemachine",
-      "aliases": [],
+      "aliases": [
+        "abductor machine",
+        "abductors",
+        "outer thigh machine",
+        "seated hip abduction",
+        "hip abductor",
+        "glute med machine"
+      ],
       "pattern": "hip_abd",
       "family": "hip",
       "equipment": [
@@ -3853,7 +4196,13 @@
       "slug": "hip_adduction_machine",
       "name_en": "Hip adduction machine",
       "name_nl": "Adductiemachine",
-      "aliases": [],
+      "aliases": [
+        "adductor machine",
+        "adductors",
+        "inner thigh machine",
+        "seated hip adduction",
+        "hip adductor"
+      ],
       "pattern": "hip_add",
       "family": "hip",
       "equipment": [
@@ -3910,7 +4259,12 @@
       "slug": "hip_thrust_barbell",
       "name_en": "Hip thrust (barbell)",
       "name_nl": "Hip thrust (halter)",
-      "aliases": [],
+      "aliases": [
+        "barbell hip thrust",
+        "BB hip thrust",
+        "hip thrusts",
+        "glute thrust"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -3970,7 +4324,11 @@
       "slug": "hip_thrust_machine",
       "name_en": "Hip thrust machine",
       "name_nl": "Hip thrust machine",
-      "aliases": [],
+      "aliases": [
+        "glute drive",
+        "machine hip thrust",
+        "glute bridge machine"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -4027,7 +4385,11 @@
       "slug": "hip_thrust_smith",
       "name_en": "Hip thrust (Smith)",
       "name_nl": "Hip thrust (Smith)",
-      "aliases": [],
+      "aliases": [
+        "Smith hip thrust",
+        "Smith machine hip thrust",
+        "Smith glute bridge"
+      ],
       "pattern": "hip_ext",
       "family": "hinge",
       "equipment": [
@@ -4087,7 +4449,12 @@
       "slug": "incline_bench_barbell",
       "name_en": "Incline bench press",
       "name_nl": "Schuin bankdrukken",
-      "aliases": [],
+      "aliases": [
+        "incline barbell bench press",
+        "incline barbell press",
+        "BB incline bench",
+        "incline press"
+      ],
       "pattern": "incline_push",
       "family": "press",
       "equipment": [
@@ -4148,7 +4515,12 @@
       "slug": "incline_db_curl",
       "name_en": "Incline dumbbell curl",
       "name_nl": "Schuine biceps curl",
-      "aliases": [],
+      "aliases": [
+        "incline curl",
+        "incline bicep curl",
+        "DB incline curl",
+        "seated incline curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -4207,7 +4579,11 @@
       "slug": "incline_db_press",
       "name_en": "Incline dumbbell press",
       "name_nl": "Schuin drukken met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "incline DB press",
+        "DB incline press",
+        "incline dumbbell bench press"
+      ],
       "pattern": "incline_push",
       "family": "press",
       "equipment": [
@@ -4268,7 +4644,10 @@
       "slug": "incline_machine_press",
       "name_en": "Incline chest press machine",
       "name_nl": "Schuine chest press",
-      "aliases": [],
+      "aliases": [
+        "machine incline press",
+        "incline press machine"
+      ],
       "pattern": "incline_push",
       "family": "press",
       "equipment": [
@@ -4328,7 +4707,13 @@
       "slug": "inverted_row_smith",
       "name_en": "Inverted row (Smith)",
       "name_nl": "Inverted row (Smith)",
-      "aliases": [],
+      "aliases": [
+        "bodyweight row",
+        "body row",
+        "Australian pull-up",
+        "horizontal pull-up",
+        "Smith inverted row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -4390,7 +4775,13 @@
       "slug": "landmine_press",
       "name_en": "Landmine press",
       "name_nl": "Landmine press",
-      "aliases": [],
+      "aliases": [
+        "single-arm landmine press",
+        "one-arm landmine press",
+        "half-kneeling landmine press",
+        "landmine shoulder press",
+        "angled press"
+      ],
       "pattern": "vert_push",
       "family": "vpush",
       "equipment": [
@@ -4449,7 +4840,14 @@
       "slug": "lat_pulldown_neutral",
       "name_en": "Lat pulldown, neutral close grip",
       "name_nl": "Lat pulldown neutraal smal",
-      "aliases": [],
+      "aliases": [
+        "close-grip pulldown",
+        "V-bar pulldown",
+        "V-handle pulldown",
+        "neutral-grip pulldown",
+        "triangle pulldown",
+        "close-grip lat pulldown"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -4511,7 +4909,12 @@
       "slug": "lat_pulldown_supinated",
       "name_en": "Lat pulldown, underhand",
       "name_nl": "Lat pulldown onderhands",
-      "aliases": [],
+      "aliases": [
+        "underhand pulldown",
+        "reverse-grip pulldown",
+        "supinated pulldown",
+        "chin-up grip pulldown"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -4573,7 +4976,12 @@
       "name_en": "Lat pulldown, wide",
       "name_nl": "Lat pulldown breed",
       "aliases": [
-        "pulldown"
+        "pulldown",
+        "wide-grip pulldown",
+        "lat pull-down",
+        "front lat pulldown",
+        "overhand pulldown",
+        "pronated pulldown"
       ],
       "pattern": "vert_pull",
       "family": "vpull",
@@ -4637,7 +5045,13 @@
       "slug": "lean_away_lateral_raise",
       "name_en": "Lean-away lateral raise",
       "name_nl": "Zijwaarts heffen, wegleunend",
-      "aliases": [],
+      "aliases": [
+        "leaning lateral raise",
+        "lean away raise",
+        "leaning side raise",
+        "one-arm lateral raise",
+        "single-arm DB lateral raise"
+      ],
       "pattern": "lateral_raise",
       "family": "raise",
       "equipment": [
@@ -4694,7 +5108,13 @@
       "slug": "leg_extension",
       "name_en": "Leg extension",
       "name_nl": "Beenstrekken",
-      "aliases": [],
+      "aliases": [
+        "quad extension",
+        "knee extension",
+        "leg extensions",
+        "quad machine",
+        "leg extension machine"
+      ],
       "pattern": "knee_ext",
       "family": "legiso",
       "equipment": [
@@ -4753,7 +5173,12 @@
       "name_en": "45° leg press",
       "name_nl": "Beenpers 45°",
       "aliases": [
-        "leg press"
+        "leg press",
+        "legpress",
+        "45 degree leg press",
+        "incline leg press",
+        "sled leg press",
+        "plate-loaded leg press"
       ],
       "pattern": "squat_machine",
       "family": "squat",
@@ -4814,7 +5239,11 @@
       "slug": "leg_press_calf_raise",
       "name_en": "Calf press on the leg press",
       "name_nl": "Kuitpers op de beenpers",
-      "aliases": [],
+      "aliases": [
+        "leg press calf raise",
+        "calf raise on leg press",
+        "toe press"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -4872,7 +5301,13 @@
       "slug": "leg_press_high_wide",
       "name_en": "Leg press, feet high and wide",
       "name_nl": "Beenpers, voeten hoog en breed",
-      "aliases": [],
+      "aliases": [
+        "high and wide leg press",
+        "wide-stance leg press",
+        "high foot leg press",
+        "glute leg press",
+        "sumo leg press"
+      ],
       "pattern": "squat_machine",
       "family": "squat",
       "equipment": [
@@ -4933,7 +5368,12 @@
       "slug": "leg_press_seated",
       "name_en": "Seated leg press",
       "name_nl": "Zittende beenpers",
-      "aliases": [],
+      "aliases": [
+        "horizontal leg press",
+        "machine leg press",
+        "selectorized leg press",
+        "leg press machine"
+      ],
       "pattern": "squat_machine",
       "family": "squat",
       "equipment": [
@@ -4993,7 +5433,12 @@
       "slug": "lying_leg_curl",
       "name_en": "Lying leg curl",
       "name_nl": "Liggende leg curl",
-      "aliases": [],
+      "aliases": [
+        "prone leg curl",
+        "hamstring curl",
+        "lying hamstring curl",
+        "ham curl"
+      ],
       "pattern": "knee_flex",
       "family": "legiso",
       "equipment": [
@@ -5052,7 +5497,12 @@
       "slug": "lying_leg_raise",
       "name_en": "Lying leg raise",
       "name_nl": "Liggend beenheffen",
-      "aliases": [],
+      "aliases": [
+        "leg raises",
+        "flat leg raise",
+        "floor leg raise",
+        "lying leg lift"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -5110,7 +5560,12 @@
       "slug": "machine_chest_press",
       "name_en": "Chest press machine",
       "name_nl": "Chest press (machine)",
-      "aliases": [],
+      "aliases": [
+        "seated chest press",
+        "machine bench press",
+        "machine press",
+        "borstpers"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -5171,7 +5626,11 @@
       "slug": "machine_crunch",
       "name_en": "Ab crunch machine",
       "name_nl": "Buikspiermachine",
-      "aliases": [],
+      "aliases": [
+        "abs machine",
+        "abdominal machine",
+        "seated crunch"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -5230,7 +5689,12 @@
       "slug": "machine_lateral_raise",
       "name_en": "Lateral raise machine",
       "name_nl": "Zijwaarts heffen (machine)",
-      "aliases": [],
+      "aliases": [
+        "side raise machine",
+        "machine side raise",
+        "delt raise machine",
+        "lat raise machine"
+      ],
       "pattern": "lateral_raise",
       "family": "raise",
       "equipment": [
@@ -5285,7 +5749,12 @@
       "slug": "machine_row",
       "name_en": "Seated row machine",
       "name_nl": "Roeimachine",
-      "aliases": [],
+      "aliases": [
+        "machine row",
+        "low row",
+        "seated machine row",
+        "plate-loaded row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -5348,7 +5817,13 @@
       "slug": "machine_shoulder_press",
       "name_en": "Shoulder press machine",
       "name_nl": "Schouderpers (machine)",
-      "aliases": [],
+      "aliases": [
+        "machine overhead press",
+        "machine OHP",
+        "seated shoulder press",
+        "military press machine",
+        "schouderpers"
+      ],
       "pattern": "vert_push",
       "family": "vpush",
       "equipment": [
@@ -5407,7 +5882,12 @@
       "slug": "neutral_grip_pullup_bw",
       "name_en": "Neutral-grip pull-up",
       "name_nl": "Optrekken neutraal",
-      "aliases": [],
+      "aliases": [
+        "hammer-grip pull-up",
+        "parallel-grip pull-up",
+        "neutral pullup",
+        "close-grip pull-up"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -5473,7 +5953,12 @@
       "slug": "neutral_grip_pullup_weighted",
       "name_en": "Weighted neutral-grip pull-up",
       "name_nl": "Gewogen optrekken neutraal",
-      "aliases": [],
+      "aliases": [
+        "weighted hammer-grip pull-up",
+        "weighted parallel-grip pull-up",
+        "weighted neutral pullup",
+        "belt neutral pull-up"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -5540,7 +6025,12 @@
       "slug": "oa_dead_hang",
       "name_en": "One-arm dead hang (neutral handle)",
       "name_nl": "One-arm dead hang (neutraal handvat)",
-      "aliases": [],
+      "aliases": [
+        "OA dead hang",
+        "single-arm dead hang",
+        "one-arm hang",
+        "OA hang"
+      ],
       "pattern": "hang",
       "family": "skill",
       "equipment": [
@@ -5601,7 +6091,13 @@
       "slug": "oa_hold90_machine",
       "name_en": "One-arm 90-degree hold (machine)",
       "name_nl": "Hold op 90° (machine)",
-      "aliases": [],
+      "aliases": [
+        "OA hold 90",
+        "assisted lock-off",
+        "one-arm lock-off machine",
+        "90 lock-off",
+        "OAP hold"
+      ],
       "pattern": "skill_static",
       "family": "skill",
       "equipment": [
@@ -5665,7 +6161,14 @@
       "slug": "oa_hold_angle",
       "name_en": "One-arm holds at three angles",
       "name_nl": "Holds op drie hoeken",
-      "aliases": [],
+      "aliases": [
+        "OA lock-offs",
+        "one-arm lock-off",
+        "lock-off",
+        "lock offs",
+        "OAP holds",
+        "angle holds"
+      ],
       "pattern": "skill_static",
       "family": "skill",
       "equipment": [
@@ -5729,7 +6232,13 @@
       "slug": "oa_negative",
       "name_en": "One-arm negative (no assistance)",
       "name_nl": "One-arm negatief zonder hulp",
-      "aliases": [],
+      "aliases": [
+        "OA negative",
+        "OAP negative",
+        "one-arm eccentric",
+        "single-arm negative",
+        "one-arm pull-up negative"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -5798,7 +6307,12 @@
       "slug": "oa_scap_pull",
       "name_en": "One-arm scapular pull (neutral handle)",
       "name_nl": "One-arm scapular pull (neutraal handvat)",
-      "aliases": [],
+      "aliases": [
+        "OA scap pull",
+        "one-arm scap pull-up",
+        "single-arm scap pull",
+        "scap pull"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -5862,7 +6376,11 @@
       "slug": "oa_straight_arm_hold",
       "name_en": "One-arm straight-arm hold (neutral handle)",
       "name_nl": "Gestrekte hold (neutraal handvat)",
-      "aliases": [],
+      "aliases": [
+        "OA straight-arm hold",
+        "one-arm active hang",
+        "straight arm hang"
+      ],
       "pattern": "hang",
       "family": "skill",
       "equipment": [
@@ -5923,7 +6441,12 @@
       "slug": "oa_top_hold",
       "name_en": "One-arm top hold",
       "name_nl": "Top hold (één arm)",
-      "aliases": [],
+      "aliases": [
+        "OA top hold",
+        "OAP top hold",
+        "top lock-off",
+        "one-arm lock-off top"
+      ],
       "pattern": "skill_static",
       "family": "skill",
       "equipment": [
@@ -5987,7 +6510,12 @@
       "slug": "oap_assisted_machine",
       "name_en": "Assisted one-arm pull-up (machine)",
       "name_nl": "One-arm pull-up met assistentie (machine)",
-      "aliases": [],
+      "aliases": [
+        "OAP machine",
+        "assisted OAP",
+        "single-arm assisted pull-up",
+        "gravitron one arm"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -6053,7 +6581,13 @@
       "slug": "oap_attempt",
       "name_en": "One-arm pull-up attempt",
       "name_nl": "Poging one-arm pull-up",
-      "aliases": [],
+      "aliases": [
+        "OAP",
+        "OAP attempt",
+        "OAP max",
+        "single-arm pull-up",
+        "one-arm chin-up attempt"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -6117,7 +6651,12 @@
       "slug": "oap_finger_assisted",
       "name_en": "Finger-assisted one-arm pull-up (towel or free hand)",
       "name_nl": "One-arm pull-up met vingerassistentie",
-      "aliases": [],
+      "aliases": [
+        "OAP finger assist",
+        "towel OAP",
+        "towel-assisted one-arm pull-up",
+        "free-hand assisted OAP"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -6187,7 +6726,12 @@
       "name_nl": "Staand drukken (halter)",
       "aliases": [
         "ohp",
-        "military press"
+        "military press",
+        "shoulder press",
+        "standing press",
+        "strict press",
+        "BB OHP",
+        "barbell shoulder press"
       ],
       "pattern": "vert_push",
       "family": "vpush",
@@ -6248,7 +6792,12 @@
       "slug": "one_arm_dead_hang_bar",
       "name_en": "One-arm dead hang (bar)",
       "name_nl": "Dead hang aan één arm (stang)",
-      "aliases": [],
+      "aliases": [
+        "OA dead hang bar",
+        "single-arm dead hang",
+        "one-arm hang",
+        "one-hand hang"
+      ],
       "pattern": "hang",
       "family": "skill",
       "equipment": [
@@ -6308,7 +6857,10 @@
       "slug": "one_arm_plank",
       "name_en": "One-arm plank",
       "name_nl": "Eenarmige plank",
-      "aliases": [],
+      "aliases": [
+        "single-arm plank",
+        "one-hand plank"
+      ],
       "pattern": "core_anti_rot",
       "family": "core",
       "equipment": [
@@ -6368,7 +6920,13 @@
       "slug": "overhead_cable_triceps_ext",
       "name_en": "Overhead cable triceps extension",
       "name_nl": "Triceps extensie boven het hoofd (kabel)",
-      "aliases": [],
+      "aliases": [
+        "overhead rope extension",
+        "cable overhead extension",
+        "OH cable extension",
+        "rope overhead triceps extension",
+        "cable French press"
+      ],
       "pattern": "elbow_ext_overhead",
       "family": "ext",
       "equipment": [
@@ -6426,7 +6984,13 @@
       "slug": "overhead_db_triceps_ext",
       "name_en": "Overhead dumbbell triceps extension",
       "name_nl": "Triceps extensie boven het hoofd (dumbbell)",
-      "aliases": [],
+      "aliases": [
+        "DB overhead extension",
+        "French press",
+        "dumbbell French press",
+        "single-arm overhead extension",
+        "seated dumbbell triceps extension"
+      ],
       "pattern": "elbow_ext_overhead",
       "family": "ext",
       "equipment": [
@@ -6484,7 +7048,11 @@
       "slug": "pallof_press",
       "name_en": "Pallof press",
       "name_nl": "Pallof press",
-      "aliases": [],
+      "aliases": [
+        "anti-rotation press",
+        "cable anti-rotation",
+        "paloff press"
+      ],
       "pattern": "core_anti_rot",
       "family": "core",
       "equipment": [
@@ -6545,7 +7113,12 @@
       "name_en": "Pec deck",
       "name_nl": "Vlindermachine",
       "aliases": [
-        "butterfly"
+        "butterfly",
+        "butterfly machine",
+        "pec fly machine",
+        "chest fly machine",
+        "machine fly",
+        "fly machine"
       ],
       "pattern": "chest_fly",
       "family": "fly",
@@ -6605,7 +7178,12 @@
       "slug": "plank",
       "name_en": "Plank",
       "name_nl": "Plank",
-      "aliases": [],
+      "aliases": [
+        "front plank",
+        "forearm plank",
+        "elbow plank",
+        "plank hold"
+      ],
       "pattern": "core_anti_ext",
       "family": "core",
       "equipment": [
@@ -6664,7 +7242,12 @@
       "slug": "plate_pinch",
       "name_en": "Plate pinch",
       "name_nl": "Plate pinch",
-      "aliases": [],
+      "aliases": [
+        "pinch grip",
+        "pinch hold",
+        "plate hold",
+        "grip training"
+      ],
       "pattern": "grip_hold",
       "family": "forearm",
       "equipment": [
@@ -6721,7 +7304,13 @@
       "slug": "preacher_curl_machine",
       "name_en": "Preacher curl machine",
       "name_nl": "Preacher curl (machine)",
-      "aliases": [],
+      "aliases": [
+        "machine preacher curl",
+        "machine curl",
+        "biceps machine",
+        "bicep curl machine",
+        "scott curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -6780,7 +7369,13 @@
       "name_en": "Pull-up (overhand)",
       "name_nl": "Optrekken bovenhands",
       "aliases": [
-        "pullup"
+        "pullup",
+        "overhand pull-up",
+        "pronated pull-up",
+        "wide-grip pull-up",
+        "bodyweight pull-up",
+        "BW pull-up",
+        "pull-ups"
       ],
       "pattern": "vert_pull",
       "family": "vpull",
@@ -6847,7 +7442,13 @@
       "slug": "pullup_weighted",
       "name_en": "Weighted pull-up (overhand)",
       "name_nl": "Gewogen optrekken bovenhands",
-      "aliases": [],
+      "aliases": [
+        "weighted pullup",
+        "weighted overhand pull-up",
+        "weighted pronated pull-up",
+        "belt pull-up",
+        "pull-up with belt"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -6914,7 +7515,12 @@
       "slug": "push_up",
       "name_en": "Push-up",
       "name_nl": "Opdrukken",
-      "aliases": [],
+      "aliases": [
+        "pushup",
+        "pushups",
+        "push ups",
+        "press-up"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -6976,7 +7582,11 @@
       "slug": "push_up_feet_raised",
       "name_en": "Feet-elevated push-up",
       "name_nl": "Opdrukken met voeten verhoogd",
-      "aliases": [],
+      "aliases": [
+        "decline push-up",
+        "decline pushup",
+        "feet-elevated pushup"
+      ],
       "pattern": "incline_push",
       "family": "press",
       "equipment": [
@@ -7038,7 +7648,11 @@
       "name_en": "Romanian deadlift",
       "name_nl": "Roemeense deadlift",
       "aliases": [
-        "rdl"
+        "rdl",
+        "barbell RDL",
+        "BB RDL",
+        "stiff-leg deadlift",
+        "SLDL"
       ],
       "pattern": "hinge",
       "family": "hinge",
@@ -7100,7 +7714,13 @@
       "slug": "rdl_db",
       "name_en": "Dumbbell Romanian deadlift",
       "name_nl": "Roemeense deadlift met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "RDL",
+        "DB RDL",
+        "dumbbell RDL",
+        "DB Romanian deadlift",
+        "stiff-leg dumbbell deadlift"
+      ],
       "pattern": "hinge",
       "family": "hinge",
       "equipment": [
@@ -7161,7 +7781,11 @@
       "slug": "reverse_crunch",
       "name_en": "Reverse crunch",
       "name_nl": "Omgekeerde crunch",
-      "aliases": [],
+      "aliases": [
+        "reverse crunches",
+        "lying knee tuck",
+        "bench reverse crunch"
+      ],
       "pattern": "core_flex",
       "family": "core",
       "equipment": [
@@ -7219,7 +7843,13 @@
       "slug": "reverse_curl_ez",
       "name_en": "Reverse curl",
       "name_nl": "Reverse curl met EZ-stang",
-      "aliases": [],
+      "aliases": [
+        "reverse-grip curl",
+        "overhand curl",
+        "pronated curl",
+        "EZ reverse curl",
+        "reverse barbell curl"
+      ],
       "pattern": "elbow_flex",
       "family": "curl",
       "equipment": [
@@ -7279,7 +7909,13 @@
       "slug": "reverse_lunge_db",
       "name_en": "Reverse lunge",
       "name_nl": "Achterwaartse lunge",
-      "aliases": [],
+      "aliases": [
+        "DB reverse lunge",
+        "dumbbell reverse lunge",
+        "backward lunge",
+        "step-back lunge",
+        "lunges"
+      ],
       "pattern": "lunge",
       "family": "squat",
       "equipment": [
@@ -7338,7 +7974,13 @@
       "slug": "reverse_pec_deck",
       "name_en": "Reverse pec deck",
       "name_nl": "Omgekeerde vlindermachine",
-      "aliases": [],
+      "aliases": [
+        "reverse fly machine",
+        "rear delt machine",
+        "rear delt fly machine",
+        "reverse butterfly",
+        "machine reverse fly"
+      ],
       "pattern": "rear_delt_fly",
       "family": "hpull",
       "equipment": [
@@ -7397,7 +8039,12 @@
       "slug": "reverse_wrist_curl_db",
       "name_en": "Reverse wrist curl",
       "name_nl": "Omgekeerde polscurl",
-      "aliases": [],
+      "aliases": [
+        "wrist extension",
+        "DB wrist extension",
+        "forearm extension",
+        "dumbbell reverse wrist curl"
+      ],
       "pattern": "wrist_ext",
       "family": "forearm",
       "equipment": [
@@ -7459,7 +8106,13 @@
       "name_nl": "Roeiergometer",
       "aliases": [
         "row",
-        "rower"
+        "rower",
+        "erg",
+        "ergometer",
+        "indoor rower",
+        "concept2",
+        "concept 2",
+        "cardio"
       ],
       "pattern": "conditioning",
       "family": "cardio",
@@ -7515,7 +8168,11 @@
       "slug": "russian_twist",
       "name_en": "Russian twist",
       "name_nl": "Russian twist",
-      "aliases": [],
+      "aliases": [
+        "russian twists",
+        "seated twist",
+        "oblique twist"
+      ],
       "pattern": "core_rotation",
       "family": "core",
       "equipment": [
@@ -7574,7 +8231,13 @@
       "slug": "scap_pull_bar",
       "name_en": "Scapular pull-up",
       "name_nl": "Scapulaire pull-up",
-      "aliases": [],
+      "aliases": [
+        "scap pull",
+        "scap pulls",
+        "scap shrug",
+        "hanging scap retraction",
+        "scapula pull-up"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -7635,7 +8298,13 @@
       "slug": "scap_push_up",
       "name_en": "Scapular push-up",
       "name_nl": "Scapulaire push-up",
-      "aliases": [],
+      "aliases": [
+        "scap push-up",
+        "scap pushup",
+        "scapular pushup",
+        "push-up plus",
+        "serratus push-up"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -7692,7 +8361,13 @@
       "name_en": "Seated cable row, neutral",
       "name_nl": "Roeien aan de kabel neutraal",
       "aliases": [
-        "cable row"
+        "cable row",
+        "seated row",
+        "low row",
+        "low cable row",
+        "V-bar row",
+        "close-grip cable row",
+        "triangle row"
       ],
       "pattern": "horiz_pull",
       "family": "hpull",
@@ -7756,7 +8431,12 @@
       "slug": "seated_cable_row_wide_pronated",
       "name_en": "Seated cable row, wide pronated",
       "name_nl": "Roeien aan de kabel breed bovenhands",
-      "aliases": [],
+      "aliases": [
+        "wide-grip cable row",
+        "wide cable row",
+        "overhand cable row",
+        "wide seated row"
+      ],
       "pattern": "horiz_pull",
       "family": "hpull",
       "equipment": [
@@ -7818,7 +8498,12 @@
       "slug": "seated_calf_raise",
       "name_en": "Seated calf raise",
       "name_nl": "Zittende kuitheffing",
-      "aliases": [],
+      "aliases": [
+        "seated calf machine",
+        "soleus raise",
+        "bent-knee calf raise",
+        "calves"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -7876,7 +8561,11 @@
       "slug": "seated_leg_curl",
       "name_en": "Seated leg curl",
       "name_nl": "Zittende leg curl",
-      "aliases": [],
+      "aliases": [
+        "seated hamstring curl",
+        "hamstring curl",
+        "seated ham curl"
+      ],
       "pattern": "knee_flex",
       "family": "legiso",
       "equipment": [
@@ -7935,7 +8624,11 @@
       "slug": "side_lying_hip_abduction",
       "name_en": "Side-lying hip abduction",
       "name_nl": "Zijliggend been heffen",
-      "aliases": [],
+      "aliases": [
+        "side leg raise",
+        "side-lying leg lift",
+        "glute med raise"
+      ],
       "pattern": "hip_abd",
       "family": "hip",
       "equipment": [
@@ -7992,7 +8685,12 @@
       "slug": "side_plank",
       "name_en": "Side plank",
       "name_nl": "Zijplank",
-      "aliases": [],
+      "aliases": [
+        "side planks",
+        "lateral plank",
+        "side bridge",
+        "oblique plank"
+      ],
       "pattern": "core_anti_rot",
       "family": "core",
       "equipment": [
@@ -8051,7 +8749,13 @@
       "slug": "single_arm_cable_pushdown",
       "name_en": "Single-arm cable pushdown",
       "name_nl": "Eenarmige pushdown",
-      "aliases": [],
+      "aliases": [
+        "one-arm pushdown",
+        "one-arm triceps pushdown",
+        "single-arm triceps pushdown",
+        "unilateral pushdown",
+        "single-arm tricep pulldown"
+      ],
       "pattern": "elbow_ext",
       "family": "ext",
       "equipment": [
@@ -8107,7 +8811,13 @@
       "slug": "single_arm_pulldown_cable",
       "name_en": "Single-arm cable pulldown",
       "name_nl": "Eenarmige pulldown",
-      "aliases": [],
+      "aliases": [
+        "one-arm pulldown",
+        "single-arm lat pulldown",
+        "one-arm lat pulldown",
+        "unilateral pulldown",
+        "kneeling single-arm pulldown"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -8166,7 +8876,13 @@
       "slug": "single_leg_calf_raise_db",
       "name_en": "Single-leg calf raise",
       "name_nl": "Eenbenige kuitheffing",
-      "aliases": [],
+      "aliases": [
+        "one-leg calf raise",
+        "DB calf raise",
+        "dumbbell calf raise",
+        "unilateral calf raise",
+        "calves"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -8224,7 +8940,11 @@
       "slug": "single_leg_extension",
       "name_en": "Single-leg extension",
       "name_nl": "Eenbenig beenstrekken",
-      "aliases": [],
+      "aliases": [
+        "single-leg leg extension",
+        "one-leg extension",
+        "unilateral leg extension"
+      ],
       "pattern": "knee_ext",
       "family": "legiso",
       "equipment": [
@@ -8280,7 +9000,13 @@
       "slug": "single_leg_rdl_db",
       "name_en": "Single-leg RDL",
       "name_nl": "Eenbenige RDL",
-      "aliases": [],
+      "aliases": [
+        "single-leg Romanian deadlift",
+        "SL RDL",
+        "SLRDL",
+        "one-leg RDL",
+        "single-leg deadlift"
+      ],
       "pattern": "hinge",
       "family": "hinge",
       "equipment": [
@@ -8338,7 +9064,13 @@
       "slug": "skull_crusher_ez",
       "name_en": "EZ-bar skull crusher",
       "name_nl": "Skull crusher met EZ-stang",
-      "aliases": [],
+      "aliases": [
+        "skullcrusher",
+        "skull crushers",
+        "lying triceps extension",
+        "EZ-bar triceps extension",
+        "nose breaker"
+      ],
       "pattern": "elbow_ext",
       "family": "ext",
       "equipment": [
@@ -8397,7 +9129,11 @@
       "slug": "smith_bench_press",
       "name_en": "Smith bench press",
       "name_nl": "Bankdrukken in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith machine bench press",
+        "Smith flat press",
+        "Smith chest press"
+      ],
       "pattern": "horiz_push",
       "family": "press",
       "equipment": [
@@ -8459,7 +9195,10 @@
       "slug": "smith_calf_raise",
       "name_en": "Smith calf raise",
       "name_nl": "Kuitheffing in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith machine calf raise",
+        "standing Smith calf raise"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -8517,7 +9256,11 @@
       "slug": "smith_incline_press",
       "name_en": "Smith incline press",
       "name_nl": "Schuin drukken in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith incline bench",
+        "incline Smith press",
+        "Smith machine incline press"
+      ],
       "pattern": "incline_push",
       "family": "press",
       "equipment": [
@@ -8578,7 +9321,12 @@
       "slug": "smith_shoulder_press",
       "name_en": "Smith shoulder press",
       "name_nl": "Schouderdrukken in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith OHP",
+        "Smith overhead press",
+        "Smith machine shoulder press",
+        "Smith military press"
+      ],
       "pattern": "vert_push",
       "family": "vpush",
       "equipment": [
@@ -8638,7 +9386,11 @@
       "slug": "smith_shrug",
       "name_en": "Smith shrug",
       "name_nl": "Schouderophalen in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith machine shrug",
+        "Smith trap shrug",
+        "traps"
+      ],
       "pattern": "shrug",
       "family": "trap",
       "equipment": [
@@ -8694,7 +9446,11 @@
       "slug": "smith_split_squat",
       "name_en": "Smith split squat",
       "name_nl": "Split squat in Smith",
-      "aliases": [],
+      "aliases": [
+        "Smith lunge",
+        "Smith static lunge",
+        "Smith machine split squat"
+      ],
       "pattern": "lunge",
       "family": "squat",
       "equipment": [
@@ -8753,7 +9509,9 @@
       "slug": "smith_squat",
       "name_en": "Smith machine squat",
       "name_nl": "Squat in Smith-machine",
-      "aliases": [],
+      "aliases": [
+        "Smith back squat"
+      ],
       "pattern": "squat",
       "family": "squat",
       "equipment": [
@@ -8814,7 +9572,12 @@
       "slug": "standing_calf_raise_machine",
       "name_en": "Standing calf raise",
       "name_nl": "Staande kuitheffing",
-      "aliases": [],
+      "aliases": [
+        "standing calf machine",
+        "calf raise machine",
+        "calf raises",
+        "calves"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -8872,7 +9635,12 @@
       "slug": "step_up_db",
       "name_en": "Dumbbell step-up",
       "name_nl": "Step-up met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "step-ups",
+        "box step-up",
+        "bench step-up",
+        "DB step-up"
+      ],
       "pattern": "lunge",
       "family": "squat",
       "equipment": [
@@ -8929,7 +9697,14 @@
       "slug": "straight_arm_pulldown",
       "name_en": "Straight-arm pulldown",
       "name_nl": "Pulldown met gestrekte armen",
-      "aliases": [],
+      "aliases": [
+        "straight-arm pushdown",
+        "stiff-arm pulldown",
+        "lat prayer",
+        "cable pullover",
+        "rope pullover",
+        "straight-arm lat pulldown"
+      ],
       "pattern": "straight_arm_pull",
       "family": "vpull",
       "equipment": [
@@ -8989,7 +9764,10 @@
       "name_en": "T-bar row",
       "name_nl": "T-bar row",
       "aliases": [
-        "landmine row"
+        "landmine row",
+        "tbar row",
+        "T-row",
+        "V-handle T-bar row"
       ],
       "pattern": "horiz_pull",
       "family": "hpull",
@@ -9055,7 +9833,12 @@
       "slug": "tibialis_raise",
       "name_en": "Tibialis raise",
       "name_nl": "Tibialis raise",
-      "aliases": [],
+      "aliases": [
+        "tib raise",
+        "toe raise",
+        "shin raise",
+        "tib bar"
+      ],
       "pattern": "calf",
       "family": "calf",
       "equipment": [
@@ -9111,7 +9894,11 @@
       "slug": "triceps_extension_machine",
       "name_en": "Triceps extension machine",
       "name_nl": "Triceps machine",
-      "aliases": [],
+      "aliases": [
+        "tricep machine",
+        "seated triceps extension",
+        "machine triceps extension"
+      ],
       "pattern": "elbow_ext",
       "family": "ext",
       "equipment": [
@@ -9169,7 +9956,14 @@
       "slug": "triceps_pushdown_bar",
       "name_en": "Triceps pushdown, bar",
       "name_nl": "Triceps pushdown met stang",
-      "aliases": [],
+      "aliases": [
+        "tricep pulldown",
+        "triceps pressdown",
+        "straight-bar pushdown",
+        "cable pushdown",
+        "bar pushdown",
+        "tricep pushdown"
+      ],
       "pattern": "elbow_ext",
       "family": "ext",
       "equipment": [
@@ -9227,7 +10021,13 @@
       "slug": "triceps_pushdown_rope",
       "name_en": "Triceps pushdown, rope",
       "name_nl": "Triceps pushdown met touw",
-      "aliases": [],
+      "aliases": [
+        "rope pushdown",
+        "rope pressdown",
+        "tricep rope pushdown",
+        "tricep pulldown",
+        "rope triceps extension"
+      ],
       "pattern": "elbow_ext",
       "family": "ext",
       "equipment": [
@@ -9287,7 +10087,10 @@
       "name_nl": "Triceps pushdown met V-stang",
       "aliases": [
         "V-bar pushdown",
-        "tricep pulldown"
+        "tricep pulldown",
+        "V-bar pressdown",
+        "V-handle pushdown",
+        "angled bar pushdown"
       ],
       "pattern": "elbow_ext",
       "family": "ext",
@@ -9346,7 +10149,12 @@
       "slug": "two_arm_dead_hang",
       "name_en": "Two-arm dead hang",
       "name_nl": "Dead hang aan twee armen",
-      "aliases": [],
+      "aliases": [
+        "deadhang",
+        "passive hang",
+        "bar hang",
+        "hanging"
+      ],
       "pattern": "hang",
       "family": "skill",
       "equipment": [
@@ -9403,7 +10211,10 @@
       "slug": "typewriter_pullup",
       "name_en": "Typewriter pull-up",
       "name_nl": "Typewriter pull-up",
-      "aliases": [],
+      "aliases": [
+        "typewriters",
+        "side-to-side pull-up"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -9465,7 +10276,12 @@
       "slug": "walking_lunge_db",
       "name_en": "Walking lunge",
       "name_nl": "Lopende lunge",
-      "aliases": [],
+      "aliases": [
+        "walking lunges",
+        "DB walking lunge",
+        "dumbbell lunges",
+        "lunges"
+      ],
       "pattern": "lunge",
       "family": "squat",
       "equipment": [
@@ -9524,7 +10340,12 @@
       "slug": "weighted_negative_pullup",
       "name_en": "Weighted negative pull-up (two arms)",
       "name_nl": "Gewogen negatief (twee armen)",
-      "aliases": [],
+      "aliases": [
+        "weighted negatives",
+        "weighted eccentric pull-up",
+        "eccentric pull-up",
+        "slow negative"
+      ],
       "pattern": "vert_pull",
       "family": "vpull",
       "equipment": [
@@ -9593,7 +10414,12 @@
       "slug": "wrist_curl_db",
       "name_en": "Dumbbell wrist curl",
       "name_nl": "Polscurl met dumbbells",
-      "aliases": [],
+      "aliases": [
+        "wrist curls",
+        "forearm curl",
+        "DB wrist curl",
+        "wrist flexion"
+      ],
       "pattern": "wrist_flex",
       "family": "forearm",
       "equipment": [
@@ -9651,7 +10477,9 @@
       "slug": "wrist_roller",
       "name_en": "Wrist roller",
       "name_nl": "Wrist roller",
-      "aliases": [],
+      "aliases": [
+        "forearm roller"
+      ],
       "pattern": "wrist_ext",
       "family": "forearm",
       "equipment": [

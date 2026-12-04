@@ -2466,8 +2466,10 @@ is loaded and what can replace it, and create custom exercises.
 
 * **Search**: matches English names and aliases, plus Dutch names when the phone's language is Dutch
   (D12; the placeholder then reads "Search exercises (EN / NL)"), case- and diacritic-insensitive
-  (`één` = `een`). Ranking: exact name, then name prefix, then word prefix, then alias, then
-  substring; ties by name. Results update 150 ms after the last keystroke. The query text is never
+  (`één` = `een`). Ranking: exact name, then name prefix, then word prefix, then exact alias, then
+  alias prefix or word prefix, then substring, then a loose substring (spaces, a lone "s" and a final
+  plural "s" ignored, so "pushups" finds "Push-up", D139), then all words; ties by name. Every
+  exercise has aliases for the other names it goes by (D139). Results update 150 ms after the last keystroke. The query text is never
   logged (only its length).
 * **Filters** (chips with menus): muscle group (the 18 groups of C9), equipment (barbell, dumbbell,
   machine, cable, bodyweight, assisted machine, belt), preference (Favorite, Like, Neutral, Dislike, Never), "Done" (default on, D114;
