@@ -123,6 +123,9 @@ data class ExerciseItem(
 
 enum class HoldPhase { READY, LEAD_IN, HOLDING, RESULT }
 
+/** D141: a tap on a row in "N done" opens Add/remove sets, makes the item current, or does nothing. */
+enum class DoneRowTap { SETS, FOCUS, NONE }
+
 /** The current-set card (UX 11.6): the slot being logged and the editable draft. */
 data class Card(
     val item: ExerciseItem,
@@ -2048,6 +2051,16 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         fun focusOf(items: List<ExerciseItem>, override: String?): String? =
             override?.takeIf { id -> items.any { it.se.id == id && (it.open || it.workingDone < it.planned) } }
                 ?: items.firstOrNull { it.open }?.se?.id
+
+        /**
+         * D141: what a tap on a row in "N done" does. A finished item with no planned sets left opens "Add/remove sets"
+         * ([focusOf] would not hold a focus on it); one ended early becomes current; a skipped one has no tap.
+         */
+        fun doneRowTap(item: ExerciseItem): DoneRowTap = when {
+            item.se.status == "skipped" -> DoneRowTap.NONE
+            item.open || item.workingDone < item.planned -> DoneRowTap.FOCUS
+            else -> DoneRowTap.SETS
+        }
 
         /** An item that is skipped or ended drops a list-tap focus on it, even with planned sets left. */
         fun releaseFocus(override: String?, endedId: String): String? = override?.takeIf { it != endedId }
