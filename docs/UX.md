@@ -1800,7 +1800,7 @@ tap.
 
 | Variant | Load row | Secondary line | Step | Notes |
 |---|---|---|---|---|
-| External (barbell, dumbbell, machine, cable) | `( - ) 60 kg ( + )` | plates per side for barbells ("20 + 5 per side"), "per hand" for a pair of dumbbells, "one dumbbell" on a unilateral row | loadable increment | Dumbbell loads are per hand |
+| External (barbell, dumbbell, machine, cable) | `( - ) 60 kg ( + )` | plates per side for barbells ("20 + 5 per side"), "per hand" for a pair of dumbbells (also a pair per side on a split squat or lunge, D142), "one dumbbell" on a one-arm row or a goblet squat | loadable increment | Dumbbell loads are per hand |
 | Bodyweight only | none; "BW" label with "+ add weight" text button | | | "+ add weight" turns the row into weighted bodyweight |
 | Weighted bodyweight (dip belt) | `( - ) BW + 22.5 kg ( + )` | plate breakdown on the belt "20 + 2.5" | next loadable belt combination | System load is never shown here; it is in Why (BW 70.7 + 22.5 = 93.2 kg) |
 | Assisted, pin (lb machine) | `( - ) harder  Pin 40 lb  easier ( + )` | "≈ 24.6 kg assist · one-arm load 46.1 kg" or for two-arm "effective 46.1 kg" (1 decimal, C54) | 5 lb | Lower pin = harder; arrow icon + text. Native lb shown, kg secondary (C2, D12) |
@@ -3734,8 +3734,9 @@ loadable sets, the next loadable value in each direction, assist kg and plate br
 
 * Values are formatted with section 5: native pin unit first, then "≈ 24.6 kg assist · one-arm load
   46.1 kg" (1 decimal, C54); "BW + 22.5 kg" with the belt breakdown "20 + 2.5 on belt"; "20 + 5 per
-  side" for barbells; "per hand" for a pair of dumbbells, "one dumbbell" on a unilateral row (`implement_count`
-  1). Breakdowns and kg values are `load` outputs (`breakdown`,
+  side" for barbells; "per hand" for a pair of dumbbells (`implement_count` 2, a pair per side on the lifts tagged
+  `two_dumbbells`, D142), "one dumbbell" on a one-arm row or a lift tagged `one_dumbbell` such as the goblet squat
+  (`implement_count` 1). Breakdowns and kg values are `load` outputs (`breakdown`,
   `assistKg`, `effectiveKg`), never computed in the UI.
 * Assisted machines label the stepper buttons by effect, "( - ) harder" and "easier ( + )" (6.1).
 * When the right side's reps are capped by the side rule (`ins.scap.matchLeft`, 11.7.2) the hint

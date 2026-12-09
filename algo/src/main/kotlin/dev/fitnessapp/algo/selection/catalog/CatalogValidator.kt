@@ -148,6 +148,14 @@ object CatalogValidator {
             if (v !in 0..3) err("DOM", "joint stress $j = $v out of 0-3")
         }
         for (t in e.tags) if (t !in D.RESERVED_TAGS) err("DOM", "tag $t is not a reserved tag")
+        // D142: the dumbbell-count tags only on external dumbbell lifts, and only where they change the default count.
+        val two = D.TWO_DUMBBELLS in e.tags
+        val one = D.ONE_DUMBBELL in e.tags
+        if ((two || one) && (e.equipment != listOf("dumbbell") || e.loadMode != "external")) {
+            err("DOM", "dumbbell-count tag on a lift that is not an external dumbbell lift")
+        }
+        if (two && e.laterality == "bilateral") err("DOM", "two_dumbbells on a bilateral lift (already a pair)")
+        if (one && e.laterality != "bilateral") err("DOM", "one_dumbbell on a one-sided lift (already one per side)")
         for (f in e.flagsOffered) if (f !in D.SET_FLAGS) err("DOM", "flag $f is not an E6 flag")
         for (a in e.aliases) if (a.isBlank() || a.length > 80) err("DOM", "alias '$a'")
 

@@ -1,5 +1,5 @@
 {
-  "catalog_version": "1.0.7",
+  "catalog_version": "1.0.8",
   "exercises": [
     {
       "slug": "ab_wheel_rollout",
@@ -992,7 +992,9 @@
         "knee": 2,
         "hip": 1
       },
-      "tags": [],
+      "tags": [
+        "two_dumbbells"
+      ],
       "flags_offered": [],
       "external_refs": {
         "fedb_id": "Split_Squat_with_Dumbbells"
@@ -3859,7 +3861,9 @@
         "knee": 1,
         "hip": 0
       },
-      "tags": [],
+      "tags": [
+        "one_dumbbell"
+      ],
       "flags_offered": [],
       "external_refs": {
         "fedb_id": "Goblet_Squat"
@@ -7958,7 +7962,9 @@
         "knee": 1,
         "hip": 0
       },
-      "tags": [],
+      "tags": [
+        "two_dumbbells"
+      ],
       "flags_offered": [],
       "external_refs": {
         "fedb_id": "Dumbbell_Rear_Lunge"
@@ -9049,7 +9055,9 @@
         "knee": 0,
         "hip": 0
       },
-      "tags": [],
+      "tags": [
+        "two_dumbbells"
+      ],
       "flags_offered": [],
       "external_refs": {},
       "evidence_note": "Single-leg RDL: glute max strong synergist (expert-opinion).",
@@ -9684,7 +9692,9 @@
         "knee": 1,
         "hip": 0
       },
-      "tags": [],
+      "tags": [
+        "two_dumbbells"
+      ],
       "flags_offered": [],
       "external_refs": {},
       "evidence_note": "Long-length glute work in split stances (expert-opinion, Plotkin 2023 context).",
@@ -10324,7 +10334,9 @@
         "knee": 2,
         "hip": 0
       },
-      "tags": [],
+      "tags": [
+        "two_dumbbells"
+      ],
       "flags_offered": [],
       "external_refs": {
         "fedb_id": "Dumbbell_Lunges"

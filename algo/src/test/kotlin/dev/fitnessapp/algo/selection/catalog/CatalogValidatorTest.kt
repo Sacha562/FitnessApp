@@ -21,7 +21,7 @@ class CatalogValidatorTest {
         requireNotNull(javaClass.getResource("/fitness/$path")) { "missing resource $path" }.readText(Charsets.UTF_8)
 
     private val taxonomy = Taxonomy.parse(resource("reference/muscle_groups.json"), resource("reference/muscle_regions.json"))
-    private val doc = CatalogDoc.parse(resource("catalog/catalog-1.0.7.json"))
+    private val doc = CatalogDoc.parse(resource("catalog/catalog-1.0.8.json"))
     private val catalog = Catalog(doc, taxonomy)
     private val stations: Set<String> = Json.parseToJsonElement(resource("reference/equipment_types.json"))
         .jsonObject.getValue("rows").jsonArray.map { it.jsonObject.getValue("key").jsonPrimitive.content }.toSet()
@@ -51,7 +51,7 @@ class CatalogValidatorTest {
         refs.size shouldBe 15
         val report = CatalogValidator.validate(catalog, stations, challengeLocalSlugs = local, requiredSlugs = local + refs)
         report.issues.map { it.toString() }.shouldBeEmpty()
-        doc.catalogVersion shouldBe "1.0.7"
+        doc.catalogVersion shouldBe "1.0.8"
     }
 
     @Test
@@ -72,6 +72,24 @@ class CatalogValidatorTest {
     fun `validatorRejectsUnknownRegion`() {
         val bad = doc.exercises.first { it.slug == "wrist_curl_db" }.copy(stimulus = mapOf("forearm_flexor" to 1.0))
         CatalogValidator.validateRow(catalog, bad, stations, seed = true).map { it.code } shouldContain "V2"
+    }
+
+    @Test
+    fun `D142 dumbbell-count tags sit on the right lifts and nowhere else`() {
+        doc.exercises.filter { it.dumbbellsHeld == 2 }.map { it.slug } shouldBe listOf(
+            "bulgarian_split_squat_db", "reverse_lunge_db", "single_leg_rdl_db", "step_up_db", "walking_lunge_db",
+        )
+        doc.exercises.filter { it.dumbbellsHeld == 1 }.map { it.slug } shouldBe listOf("goblet_squat_db")
+        doc.exercises.first { it.slug == "db_row_single_arm" }.dumbbellsHeld shouldBe null
+        val bench = doc.exercises.first { it.slug == "db_bench_press" }
+        CatalogValidator.validateRow(catalog, bench.copy(tags = listOf(CatalogDomains.TWO_DUMBBELLS)), stations, seed = true)
+            .map { it.code } shouldContain "DOM"
+        val row = doc.exercises.first { it.slug == "db_row_single_arm" }
+        CatalogValidator.validateRow(catalog, row.copy(tags = listOf(CatalogDomains.ONE_DUMBBELL)), stations, seed = true)
+            .map { it.code } shouldContain "DOM"
+        val barbell = doc.exercises.first { it.slug == "back_squat_barbell" }
+        CatalogValidator.validateRow(catalog, barbell.copy(tags = listOf(CatalogDomains.ONE_DUMBBELL)), stations, seed = true)
+            .map { it.code } shouldContain "DOM"
     }
 
     @Test

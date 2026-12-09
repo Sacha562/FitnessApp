@@ -45,7 +45,8 @@ object Numbers {
                 // D102: plates held in the hands (back extension) are not on a belt.
                 if (p.plateBreakdown.isEmpty()) null else p.plateBreakdown.joinToString(" + ") { num(it) } + if (held) " held" else " on belt"
             LoadMode.EXTERNAL -> when {
-                // A unilateral dumbbell row holds one dumbbell; "per hand" would read as a pair.
+                // One dumbbell (a one-arm row, a goblet squat, D142): "per hand" would read as a pair. A pair, also per
+                // side on a split squat or lunge (D142), shows the weight of each dumbbell.
                 p.implementCount == 1 -> "one dumbbell"
                 p.implementCount != null -> "per hand"
                 p.plateBreakdown.isNotEmpty() -> p.plateBreakdown.joinToString(" + ") { num(it) } + " per side"

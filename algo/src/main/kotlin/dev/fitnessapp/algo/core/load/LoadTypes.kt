@@ -29,6 +29,8 @@ data class ExerciseLoadAttrs(
     val implementBaseKg: Double?,
     val laterality: Laterality,
     val allowedLoadModes: List<LoadMode>,
+    /** Dumbbells held per row (D142: catalog tags `two_dumbbells` / `one_dumbbell`); null = 2 bilateral, else 1. */
+    val dumbbellsHeld: Int? = null,
 )
 
 /**

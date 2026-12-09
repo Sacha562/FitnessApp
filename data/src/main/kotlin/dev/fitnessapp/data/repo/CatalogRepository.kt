@@ -10,8 +10,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * The bundled catalog (`fitness/catalog/catalog-1.0.7.json`; migration 009 seeded 1.0.0, migrations 020,
- * 040, 041, 045, 065, 083 and 084 the 1.0.1 to 1.0.7 deltas) plus the user's custom exercises (M3.6, D27), which [CustomExerciseRepository] keeps current through
+ * The bundled catalog (`fitness/catalog/catalog-1.0.8.json`; migration 009 seeded 1.0.0, migrations 020,
+ * 040, 041, 045, 065, 083, 084 and 086 the 1.0.1 to 1.0.8 deltas) plus the user's custom exercises (M3.6, D27), which [CustomExerciseRepository] keeps current through
  * [setCustom]. Global exercise ids are UUIDv5 `exercise:<slug>` (C38), so the phone and the server agree
  * without a lookup; custom rows keep their stored UUIDv7. [doc] stays the bundled file (challenge definitions
  * resolve against it); [merged] is the document the engine reads.
@@ -70,7 +70,7 @@ class CatalogRepository(text: () -> String) {
 
     companion object {
         fun bundled(): CatalogRepository = CatalogRepository {
-            requireNotNull(CatalogRepository::class.java.getResource("/fitness/catalog/catalog-1.0.7.json")) {
+            requireNotNull(CatalogRepository::class.java.getResource("/fitness/catalog/catalog-1.0.8.json")) {
                 "bundled catalog missing"
             }.readText(Charsets.UTF_8)
         }
@@ -80,6 +80,7 @@ class CatalogRepository(text: () -> String) {
             implementBaseKg = e.implementBaseKg,
             laterality = Laterality.of(e.laterality),
             allowedLoadModes = e.allowedLoadModes.map(LoadMode::of),
+            dumbbellsHeld = e.dumbbellsHeld,
         )
 
         private fun fold(s: String): String =
