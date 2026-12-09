@@ -1687,7 +1687,7 @@ in place.
 
 | Row state | Marker | Text | Tap |
 |---|---|---|---|
-| Done | inside "N done"; check, muted | name + dots | makes it current |
+| Done | inside "N done"; check, muted | name + dots | opens Add/remove sets (D141); a higher count reopens it, makes it current and switches to the exercise view |
 | Current | `raised` row | name + dots, bold | switches to the exercise view |
 | Pending | none | name + dots | makes it current and switches to the exercise view (jump) |
 | Deferred | "later" tag | name + dots | makes it current and switches |
@@ -2149,7 +2149,7 @@ warning and the `rule_override` record, CHALLENGE_ENGINE section 8.5).
 **Add/remove sets** (exercise menu, C63, D132) opens a dialog with a stepper on the planned working sets (an
 L/R pair is one set), from the working sets done (at least 1) to 10. OK writes the count; an added set takes
 the targets of the last set, a count equal to the sets done ends the exercise as done, a higher count reopens a
-done exercise. It is logged as `override_applied {field: sets, from, to}`. Inside a challenge block the extra set is logged as a
+done exercise. A finished exercise opens this dialog from its row in "N done" (D141, 11.4). It is logged as `override_applied {field: sets, from, to}`. Inside a challenge block the extra set is logged as a
 deviation from the program; the challenge rules decide whether it affects the session's validity. It
 never changes the general engine's plan for other exercises.
 

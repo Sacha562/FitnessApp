@@ -52,6 +52,19 @@ class FocusReleaseTest {
     }
 
     @Test
+    fun `a fully finished item opens add-remove sets from the done list (D141)`() {
+        val done = item("a", 3, 3, "done")
+        LiveSessionViewModel.focusOf(listOf(done, item("b", 3, 0, "pending")), "a") shouldBe "b"
+        LiveSessionViewModel.doneRowTap(done) shouldBe DoneRowTap.SETS
+    }
+
+    @Test
+    fun `an item ended early becomes current from the done list and a skipped one has no tap`() {
+        LiveSessionViewModel.doneRowTap(item("a", 3, 2, "done")) shouldBe DoneRowTap.FOCUS
+        LiveSessionViewModel.doneRowTap(item("a", 3, 0, "skipped")) shouldBe DoneRowTap.NONE
+    }
+
+    @Test
     fun `ending another item keeps the tapped focus`() {
         LiveSessionViewModel.releaseFocus("a", "b") shouldBe "a"
         LiveSessionViewModel.releaseFocus(null, "b") shouldBe null

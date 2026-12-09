@@ -151,7 +151,8 @@ private sealed interface Sheet {
     data class Swap(val seId: String, val reason: String?, val trigger: String) : Sheet
     data class SwapSearch(val seId: String, val reason: String?) : Sheet
     data class End(val seId: String) : Sheet
-    data class Sets(val seId: String) : Sheet
+    /** [fromList]: opened from a finished row in "N done" (D141); a reopening count switches to the exercise view. */
+    data class Sets(val seId: String, val fromList: Boolean = false) : Sheet
     data object Finish : Sheet
     data object Pain : Sheet
     data object Keypad : Sheet
@@ -232,7 +233,8 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
             ) { page ->
                 if (page == 1) {
                     ScheduleList(
-                        ui, Modifier.fillMaxSize(), onFocus = { id -> vm.focus(id); showPage(0) }, onAdd = { sheet = Sheet.Add },
+                        ui, Modifier.fillMaxSize(), onFocus = { id -> vm.focus(id); showPage(0) },
+                        onSets = { id -> sheet = Sheet.Sets(id, fromList = true) }, onAdd = { sheet = Sheet.Add },
                         onReorder = { ids, moved -> vm.reorder(ids, moved, via = "drag") },
                         onAddOnSkip = { sheet = Sheet.AddOnSkip }, onAddOnFamily = { vm.setAddOnFamily(it) },
                     )
@@ -360,7 +362,11 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
             }
         }
         is Sheet.Sets -> ui.items.firstOrNull { it.se.id == s.seId }?.let { item ->
-            SetsDialog(item.planned, minOf(MAX_SETS, maxOf(1, item.workingDone)), onDismiss = { sheet = null }) { n -> sheet = null; vm.setSets(s.seId, n) }
+            SetsDialog(item.planned, minOf(MAX_SETS, maxOf(1, item.workingDone)), onDismiss = { sheet = null }) { n ->
+                sheet = null
+                vm.setSets(s.seId, n)
+                if (s.fromList && n > item.workingDone) showPage(0)
+            }
         }
         Sheet.RuleUndo -> AlertDialog(
             onDismissRequest = { sheet = null },
@@ -528,7 +534,7 @@ private fun EmptyAction(ui: LiveUi, onAdd: () -> Unit, onFinish: () -> Unit) {
  */
 @Composable
 private fun ScheduleList(
-    ui: LiveUi, modifier: Modifier, onFocus: (String) -> Unit, onAdd: () -> Unit, onReorder: (List<String>, String) -> Unit,
+    ui: LiveUi, modifier: Modifier, onFocus: (String) -> Unit, onSets: (String) -> Unit, onAdd: () -> Unit, onReorder: (List<String>, String) -> Unit,
     onAddOnSkip: () -> Unit, onAddOnFamily: (dev.fitnessapp.algo.planning.allocator.SessionType) -> Unit,
 ) {
     val list = rememberLazyListState()
@@ -600,7 +606,11 @@ private fun ScheduleList(
             }
             if (doneOpen) items(closed, key = { it.se.id }) { item ->
                 ScheduleRow(item, current = false, Modifier.animateItem(), enabled = drag.dragged == null,
-                    onClick = if (item.se.status == "skipped") null else { { onFocus(item.se.id) } })
+                    onClick = when (LiveSessionViewModel.doneRowTap(item)) {
+                        DoneRowTap.SETS -> { { onSets(item.se.id) } }
+                        DoneRowTap.FOCUS -> { { onFocus(item.se.id) } }
+                        DoneRowTap.NONE -> null
+                    })
             }
         }
         items(shown, key = { it.se.id }) { item ->
@@ -1043,7 +1053,7 @@ private fun SetsDialog(planned: Int, min: Int, onDismiss: () -> Unit, onSet: (In
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StepperRow(value = "$n " + if (n == 1) "set" else "sets", secondary = if (n == planned) "planned" else "planned $planned",
                     onMinus = { n = (n - 1).coerceAtLeast(min) }, onPlus = { n = (n + 1).coerceAtMost(MAX_SETS) })
-                if (min > 1 && n == min) Text("$min done: the exercise ends.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+                if (min > 1 && n == min && planned > min) Text("$min done: the exercise ends.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
             }
         },
         confirmButton = { TextButton(onClick = { onSet(n) }) { Text("OK") } },
