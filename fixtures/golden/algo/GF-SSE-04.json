@@ -151,7 +151,7 @@
                                 "m_kg": 112.51,
                                 "ci80_lo_kg": 108.25,
                                 "ci80_hi_kg": 116.93,
-                                "g_per_week": 0.00296669041617,
+                                "g_per_week": 0.00331571281808,
                                 "l_prior": 4.70293476243,
                                 "p_ll_prior": 0.001025,
                                 "huber_applied": false,
@@ -178,6 +178,6 @@
                 }
             ]
         },
-        "outputs_jcs_sha256": "b3b613dc87f0fe5006db506a64c521da3ac749917a93e849b868d25e3be101b4"
+        "outputs_jcs_sha256": "f0e6a1d861cfc35da6e32a76cade58f7b1c846bc3164a34cd08b2b8a1d47ba4b"
     }
 }

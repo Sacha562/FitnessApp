@@ -16,7 +16,8 @@ import java.time.Instant
 
 /** B6.4 drift rule (D123): two sessions in a row beyond `sse.drift_gate_sd` on the same side widen `P_LL`. */
 class SseDriftTest {
-    private val params = TestParams.defaults()
+    // The logged face pull states were computed under params 1.0.9 (before D149's faster trend).
+    private val params = TestParams.v109()
     private val sdDay = 0.035
 
     /** One face pull session of 2026-10/11 (user review, D123): the logged per-set `z` and `s` of its normal sets. */

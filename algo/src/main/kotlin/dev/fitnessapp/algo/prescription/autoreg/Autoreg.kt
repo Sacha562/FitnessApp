@@ -94,6 +94,7 @@ object Autoreg : DeclaresParams {
         ParamSpec.number("autoreg.hysteresis_rir", "RIR", 0.5, 3.0),
         ParamSpec.integer("autoreg.max_suggestions_per_exercise", "cards", 1.0, 3.0),
         ParamSpec.number("autoreg.raise_max_rel", "ratio", 0.01, 0.1),
+        ParamSpec.integer("autoreg.raise_min_steps", "steps", 0.0, 2.0),
         ParamSpec.integer("autoreg.raise_max_steps_strength", "steps", 1.0, 3.0),
         ParamSpec.integer("autoreg.reps_short", "reps", 1.0, 5.0),
         ParamSpec.number("autoreg.safety_drop_margin", "RIR", 0.5, 2.0),
@@ -221,12 +222,6 @@ object Autoreg : DeclaresParams {
         if (trigger == null) return keep.copy(rirNextCur = Grid.rep(rirCur.first()))
         trace += "autoreg.trigger.$trigger"
 
-        // B13.3: re-run RX-1 for the remaining sets at M_use * exp(delta_ex) and the actual F state.
-        val rerunInput = i.rx.copy(
-            sets = remaining.size, f1 = fNext, estimate = RxEstimate(Det.ln(mNew), 0.0), transferM = null, last = null,
-            flags = RxFlags(), restsS = remaining.map { it.restS ?: i.rx.restsS.last() },
-        )
-        val rerun = Rx.modelMode(rerunInput, params)
         // D97: the direction the trigger's evidence points (+1 the sets were easier than the model, -1 harder). A
         // proposal never moves against it; a safety drop after easier sets also needs the last set's own capacity
         // (B13.7's fresh-equivalent reps at its load) to predict the next set below q* - margin.
@@ -238,10 +233,24 @@ object Autoreg : DeclaresParams {
         val margin = params.double("autoreg.safety_drop_margin")
         val wLast = last.set.wSys
         val nFreshLast = last.nFresh
-        val rirObs = if (wLast != null && nFreshLast != null && nFreshLast > 0.0) {
-            predicted(wCur, wLast * (1.0 + (nFreshLast - 1.0) / k), k, targets, fNext, remaining, kc).first()
-        } else null
+        val mObs = if (wLast != null && nFreshLast != null && nFreshLast > 0.0) wLast * (1.0 + (nFreshLast - 1.0) / k) else null
+        val rirObs = mObs?.let { predicted(wCur, it, k, targets, fNext, remaining, kc).first() }
         val dev = rirCur.first() - s.qStar
+        // D147: when easier sets leave the model's next set above q* + the hysteresis (a raise is on the table), the
+        // proposal plans from the last set's own capacity if it is above the model's; a back-off set raised from it goes
+        // at most back to the heaviest load lifted for this item and side in the session. Lowering and safety drops stay D97's.
+        val fromLast = evidence > 0.0 && dev >= params.double("autoreg.hysteresis_rir") && mObs != null && mObs > mNew + EPS
+        val mProp = if (fromLast) mObs!! else mNew
+        if (fromLast) trace += "autoreg.capacity.last_set"
+        val liftedMax = i.logged.filter { it.set.setKind in WORKING }.mapNotNull { it.set.wSys }.maxOrNull()
+
+        // B13.3: re-run RX-1 for the remaining sets at M_use * exp(delta_ex) (D147: or the last set's capacity) and the
+        // actual F state.
+        val rerunInput = i.rx.copy(
+            sets = remaining.size, f1 = fNext, estimate = RxEstimate(Det.ln(mProp), 0.0), transferM = null, last = null,
+            flags = RxFlags(), restsS = remaining.map { it.restS ?: i.rx.restsS.last() },
+        )
+        val rerun = Rx.modelMode(rerunInput, params)
         val modelDanger = rirCur.first() < s.qStar - margin
         val safety = modelDanger && (evidence < 0.0 || rirObs == null || rirObs < s.qStar - margin)
         if (modelDanger && !safety) trace += "autoreg.safety.observed_ok"
@@ -252,7 +261,9 @@ object Autoreg : DeclaresParams {
         if (allowed) {
             val wRerun = rerun.sets.first().wSys!!
             var hi = wPlan * (1.0 + params.double("autoreg.delta_max"))
-            hi = minOf(hi, if (strength) harder(i.rx.loadables, wCur, params.int("autoreg.raise_max_steps_strength")) ?: wCur else wCur * (1.0 + params.double("autoreg.raise_max_rel")))
+            hi = minOf(hi, if (strength) harder(i.rx.loadables, wCur, params.int("autoreg.raise_max_steps_strength")) ?: wCur else raiseCap(i.rx.loadables, wCur, params))
+            // D147: a back-off set raised from the last set's capacity goes back up at most to today's heaviest load.
+            if (fromLast && liftedMax != null && wCur < liftedMax - EPS) hi = minOf(hi, liftedMax)
             val lo = if (safety) Double.NEGATIVE_INFINITY else wPlan * (1.0 + params.double("autoreg.delta_min"))
             wNew = when {
                 wRerun > wCur + EPS -> i.rx.loadables.filter { it > wCur + EPS && it <= minOf(wRerun, hi) + EPS }.maxOrNull() ?: wCur
@@ -271,7 +282,7 @@ object Autoreg : DeclaresParams {
         if (kotlin.math.abs(wNew - wCur) > EPS) {
             val atNew = Rx.modelMode(rerunInput.copy(loadables = listOf(wNew)), params)
             val sets = remaining.mapIndexed { n, r -> r.copy(targetReps = atNew.sets[n].targetReps, wSys = Grid.kg(wNew), rirPred = atNew.sets[n].rirPred) }
-            val rirNew = predicted(wNew, mNew, k, sets.map { it.targetReps ?: s.rHi }, fNext, remaining, kc)
+            val rirNew = predicted(wNew, mProp, k, sets.map { it.targetReps ?: s.rHi }, fNext, remaining, kc)
             trace += if (wNew > wCur) "autoreg.load.up" else if (safety) "autoreg.load.safety_drop" else "autoreg.load.down"
             return AutoregResult(deltaEx, deltas, trigger, SuggestionKind.LOAD, null, sets.withPred(rirNew), wCur, Grid.kg(wNew),
                 Grid.rep(rirCur.first()), Grid.rep(rirNew.first()), hyst, !i.ruleItem, trace)
@@ -383,6 +394,18 @@ object Autoreg : DeclaresParams {
         i.plan.sets.firstOrNull { it.setIndex == setIndex }?.restS ?: i.rx.restsS.getOrElse(setIndex - 1) { i.rx.restsS.last() }
 
     /** The loadable [steps] steps above [w] (B13.3: strength raises at most `nextHarder`). */
+    /**
+     * The highest load a non-strength raise may reach from [w] (B13.3): `w * (1 + autoreg.raise_max_rel)`, and at least
+     * `autoreg.raise_min_steps` loadable steps above [w] when the steps are coarser (D147; params before 1.0.10 have no
+     * such key: no step floor).
+     */
+    private fun raiseCap(loadables: List<Double>, w: Double, params: ParamView): Double {
+        val rel = w * (1.0 + params.double("autoreg.raise_max_rel"))
+        val steps = if (params.has("autoreg.raise_min_steps")) params.int("autoreg.raise_min_steps") else 0
+        val step = if (steps > 0) harder(loadables, w, steps) else null
+        return maxOf(rel, step ?: rel)
+    }
+
     private fun harder(loadables: List<Double>, w: Double, steps: Int): Double? =
         loadables.filter { it > w + EPS }.sorted().getOrNull(steps - 1) ?: loadables.filter { it > w + EPS }.maxOrNull()
 

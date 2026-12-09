@@ -1982,10 +1982,14 @@ The long-term update happens only in SSE-1 at session finish; `delta_ex` is a sa
 ### B13.3 Proposal (when the trigger fires)
 
 ```
-re-run RX-1 (B9.5 or B9.6) for the remaining sets with M_use * exp(delta_ex) and the actual F state
-rir_next(w) = predicted RIR of set j+1 at load w
+rir_next(w) = predicted RIR of set j+1 at load w (at M_use * exp(delta_ex) and the actual F state)
 evidence    = sign(Delta_j) for triggers (a), (b); -1 for (c); (d) +1 too_easy, -1 too_hard            (D97)
 rir_obs     = rir_next(w_cur) with M_obs = w_last * (1 + (n_fresh_last - 1) / k) (B13.7), same F and targets
+M_prop      = M_obs if evidence > 0 and rir_next(w_cur) - q* >= autoreg.hysteresis_rir and M_obs > M_use * exp(delta_ex)
+              (D147: a raise is on the table and the last set shows more than the model; trace
+              autoreg.capacity.last_set), else M_use * exp(delta_ex)
+re-run RX-1 (B9.5 or B9.6) for the remaining sets with M_prop and the actual F state; a load proposal's targets and
+              predicted RIR (rir_next_new) come from M_prop; RANGE reps-only proposals stay at M_use * exp(delta_ex)
 if rir_next(w_cur) < q* - autoreg.safety_drop_margin (1.0)
    and (evidence < 0 or rir_obs is null or rir_obs < q* - margin): load change allowed (safety drop, no -8 % floor)
                                                                (an easier set whose own capacity is fine: no safety
@@ -2001,7 +2005,11 @@ else:                                                          no load change; R
 bounds for a load change (relative to the planned load w_plan of the exercise):
    w_new <= w_plan * (1 + autoreg.delta_max)                          // +6 %
    w_new >= w_plan * (1 + autoreg.delta_min)                          // -8 %, except a safety drop
-   raise per suggestion: FIXED / strength goal at most nextHarder(W, w_cur); otherwise w_new <= w_cur * (1 + autoreg.raise_max_rel (0.05))
+   raise per suggestion: FIXED / strength goal at most nextHarder(W, w_cur); otherwise
+      w_new <= max(w_cur * (1 + autoreg.raise_max_rel (0.10)), the autoreg.raise_min_steps-th (1) loadable above w_cur)
+      (D147; params without autoreg.raise_min_steps: no step floor)
+   D147: with M_prop = M_obs and w_cur below the heaviest working load lifted for the item and side this session
+      (a back-off set), w_new <= that load
 direction (D97, except a safety drop): evidence > 0 -> w_new >= w_cur and RANGE reps >= the current target;
    evidence < 0 -> w_new <= w_cur and reps <= the current target (trace autoreg.against_evidence)
 if w_new == w_cur and no reps change: no card (a Keep outcome never renders)
@@ -2360,9 +2368,9 @@ enforcement flags, WE-S2 at WARN without enforcement for RULE items (D13, C45), 
 |-----|---------|--------|------|----------|--------|----------|
 | `sse.sd_day` | 0.035 | 0.01..0.10 | ln | strong | Grgic 2020 (1RM CV median 4.2 %) | M1, M2 coverage |
 | `sse.q_l` | 0.010 | 0.002..0.05 | ln per sqrt(week) | expert-opinion | load_prescription | M2 coverage, innovation variance |
-| `sse.q_g` | 0.001 | 0.0001..0.005 | ln per week per sqrt(week) | expert-opinion | load_prescription | trend residual autocorrelation |
-| `sse.rho` | 0.85 | 0.5..1.0 | per week | expert-opinion | load_prescription | forecast error at 2-4 weeks |
-| `sse.sg0` | 0.005 | 0.001..0.02 | ln per week | expert-opinion | load_prescription | cold-start trend error |
+| `sse.q_g` | 0.005 (D149; 0.001 before params 1.0.10) | 0.0001..0.005 | ln per week per sqrt(week) | expert-opinion | load_prescription | trend residual autocorrelation |
+| `sse.rho` | 0.95 (D149; 0.85 before params 1.0.10) | 0.5..1.0 | per week | expert-opinion | load_prescription | forecast error at 2-4 weeks |
+| `sse.sg0` | 0.02 (D149; 0.005 before params 1.0.10) | 0.001..0.02 | ln per week | expert-opinion | load_prescription | cold-start trend error |
 | `sse.grace_days` | 21 | 7..42 | days | moderate | C27; Bosquet 2013 (no meaningful loss up to 28 days) | first-exposure residual after gaps (M1 by gap) |
 | `sse.detrain_per_week` | 0.0075 | 0..0.03 | ln per week | expert-opinion | C27 | first-exposure residual after gaps > 21 days |
 | `sse.detrain_cap` | 0.1625 | 0.05..0.4 | ln | expert-opinion | C27 (cap 15 %: ln(1/0.85); 2026-10-08) | same |
@@ -2552,7 +2560,8 @@ enforcement flags, WE-S2 at WARN without enforcement for RULE items (D13, C45), 
 | `autoreg.safety_drop_margin` | 1.0 | 0.5..2 | RIR | expert-opinion | load_prescription AUTO-1 | M8 |
 | `autoreg.transfer` | 0.5 | 0..1 | - | expert-opinion | load_prescription | residual of later exercises |
 | `autoreg.transfer_min_agree` | 2 | 1..4 | exercises | expert-opinion | load_prescription | same |
-| `autoreg.raise_max_rel` | 0.05 | 0.01..0.1 | ratio | expert-opinion | load_prescription | M8 |
+| `autoreg.raise_max_rel` | 0.10 (D147; 0.05 before params 1.0.10) | 0.01..0.1 | ratio | expert-opinion | load_prescription | M8 |
+| `autoreg.raise_min_steps` | 1 (D147, params 1.0.10) | 0..2 | steps | expert-opinion | D147 | AUTO-1 raise acceptance on coarse stacks |
 | `autoreg.raise_max_steps_strength` | 1 | 1..3 | steps | expert-opinion | load_prescription | M8 |
 | `autoreg.fatigue_stop_floor` | 0.85 | 0.6..0.95 | ratio | expert-opinion | load_prescription | stop acceptance |
 | `autoreg.stop_consec_short` | 2 | 1..4 | sets | expert-opinion | load_prescription | same |

@@ -16,7 +16,8 @@ import java.time.Instant
 
 /** B6: the worked session (GF-SSE-01), detraining (GF-SSE-02), eligibility (GF-SSE-03), lower bounds (GF-SSE-04). */
 class SseTest {
-    private val params = TestParams.defaults()
+    // The B6.6 worked numbers are under params 1.0.9 (before D149's faster trend); the goldens follow the current params.
+    private val params = TestParams.v109()
     private val key = SideKey(WPU.exerciseId, "both")
     private val t0 = Instant.parse("2026-10-01T17:45:00Z")
     private val prior = SseState(TrendState(Det.ln(109.94), 0.003, 0.0009, 0.0, 0.005 * 0.005, t0, 10), 30.63)
