@@ -1,13 +1,13 @@
 {
     "persona": "elbow_pain_wk7",
     "proposals": "declined",
-    "definition": "oap@1.16.0",
-    "definition_jcs_sha256": "ff80cd2a54194c7a589827e747ddbace03b8aef2bfce46d8dc0a7d16a595df65",
+    "definition": "oap@1.17.0",
+    "definition_jcs_sha256": "eee44a27474c5fd8e68f9b6f13fc1ed445dddd352d2b7bfaf9cf8e9cd22f5a57",
     "engine_version": "1.36.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 492,
-    "audit_rows": 335,
-    "final_state_hash": "cf742a515c885216a8476af212c4df97a8b454fc6fd741e7cce48e0d117f0a2c",
+    "audit_rows": 389,
+    "final_state_hash": "490bd12a966d906b57143333363fcc761eccd2ab6ae6687261245eca4f36424f",
     "violations": [],
     "weeks": [
         {
@@ -156,6 +156,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -236,6 +239,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -315,6 +321,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -476,6 +485,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -539,6 +551,9 @@
             },
             "fired": {
                 "prog.C.pin.easy": {
+                    "no_effect": 1
+                },
+                "prog.pallof": {
                     "no_effect": 1
                 },
                 "prog.plank": {
@@ -682,6 +697,9 @@
                 },
                 "prog.B.wpu": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 2
                 },
                 "prog.plank": {
                     "applied": 1
@@ -854,6 +872,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -930,6 +951,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1008,6 +1032,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1084,6 +1111,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1245,6 +1275,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1321,6 +1354,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1399,6 +1435,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1475,6 +1514,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1636,6 +1678,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1712,6 +1757,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1790,6 +1838,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1866,6 +1917,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -2026,6 +2080,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1

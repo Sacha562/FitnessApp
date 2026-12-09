@@ -52,7 +52,7 @@ class RepsPastTargetTest {
         before.compareTo(BigDecimal("11.34")) shouldBe 0
         v(step, "pallofKg").compareTo(BigDecimal("13.61")) shouldBe 0
         step.audits.single { it.ruleId == "prog.pallof" }.explanation shouldBe
-            "Every Pallof set with 4 or more reps left (reps past 10 count): one stack step heavier next time."
+            "Every Pallof set done at a heavier load than planned: that load next time. Every set with 4 or more reps left (reps past 10 count): one stack step on top."
     }
 
     @Test
@@ -60,7 +60,7 @@ class RepsPastTargetTest {
         val s = normal()
         val before = (s.vars.getValue("pallofKg") as QV).v
         val step = EnrollmentFold.apply(OapFixture.def, params, s, pallofSession(pallof(10, listOf("3", "3", "3", "3"))))
-        outcomes(step, "prog.pallof") shouldBe emptyList()
+        (Outcome.APPLIED in outcomes(step, "prog.pallof")) shouldBe false
         v(step, "pallofKg").compareTo(before) shouldBe 0
     }
 
@@ -69,7 +69,7 @@ class RepsPastTargetTest {
         val s = normal()
         val before = (s.vars.getValue("pallofKg") as QV).v
         val step = EnrollmentFold.apply(OapFixture.def, params, s, pallofSession(pallof(12, listOf("2", "2", "2", "1"))))
-        outcomes(step, "prog.pallof") shouldBe emptyList()
+        (Outcome.APPLIED in outcomes(step, "prog.pallof")) shouldBe false
         v(step, "pallofKg").compareTo(before) shouldBe 0
     }
 
@@ -78,7 +78,7 @@ class RepsPastTargetTest {
         val s = normal()
         val before = (s.vars.getValue("pallofKg") as QV).v
         val step = EnrollmentFold.apply(OapFixture.def, params, s, pallofSession(pallof(14, listOf("3", "3", null, "3"))))
-        outcomes(step, "prog.pallof") shouldBe emptyList()
+        (Outcome.APPLIED in outcomes(step, "prog.pallof")) shouldBe false
         v(step, "pallofKg").compareTo(before) shouldBe 0
     }
 

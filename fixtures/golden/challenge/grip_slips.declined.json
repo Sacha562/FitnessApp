@@ -1,13 +1,13 @@
 {
     "persona": "grip_slips",
     "proposals": "declined",
-    "definition": "oap@1.16.0",
-    "definition_jcs_sha256": "ff80cd2a54194c7a589827e747ddbace03b8aef2bfce46d8dc0a7d16a595df65",
+    "definition": "oap@1.17.0",
+    "definition_jcs_sha256": "eee44a27474c5fd8e68f9b6f13fc1ed445dddd352d2b7bfaf9cf8e9cd22f5a57",
     "engine_version": "1.36.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 482,
-    "audit_rows": 362,
-    "final_state_hash": "2424861c748f65d903f512932bc7cc6e375d23200f2f425f511325d8e747a471",
+    "audit_rows": 422,
+    "final_state_hash": "92d17a7af090b17f73e8f254f7e0fd044763328f8b940c4a6012997b9bb949dc",
     "violations": [],
     "weeks": [
         {
@@ -163,6 +163,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -248,6 +251,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -331,6 +337,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -497,6 +506,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -578,6 +590,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -661,6 +676,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -742,6 +760,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -913,6 +934,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -992,6 +1016,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1075,6 +1102,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1156,6 +1186,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1326,6 +1359,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1408,6 +1444,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1486,6 +1525,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1566,6 +1608,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1736,6 +1781,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1817,6 +1865,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1900,6 +1951,9 @@
                 "prog.gripSlip.lock": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1981,6 +2035,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -2146,6 +2203,9 @@
                 },
                 "prog.gripSlip.lock": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1

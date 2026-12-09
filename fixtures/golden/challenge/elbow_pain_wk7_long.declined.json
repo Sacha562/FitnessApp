@@ -1,13 +1,13 @@
 {
     "persona": "elbow_pain_wk7_long",
     "proposals": "declined",
-    "definition": "oap@1.16.0",
-    "definition_jcs_sha256": "ff80cd2a54194c7a589827e747ddbace03b8aef2bfce46d8dc0a7d16a595df65",
+    "definition": "oap@1.17.0",
+    "definition_jcs_sha256": "eee44a27474c5fd8e68f9b6f13fc1ed445dddd352d2b7bfaf9cf8e9cd22f5a57",
     "engine_version": "1.36.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 497,
-    "audit_rows": 327,
-    "final_state_hash": "daf664ca4bcfdc0c166253d44c71ca71add303654bb4942c1a6110bd5df14f70",
+    "audit_rows": 378,
+    "final_state_hash": "589ef7cc1d43bb53c91f377c5dcb6a8a3be70891347ecf374f391544196266d6",
     "violations": [],
     "weeks": [
         {
@@ -156,6 +156,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -236,6 +239,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -315,6 +321,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -476,6 +485,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -539,6 +551,9 @@
             },
             "fired": {
                 "prog.C.pin.easy": {
+                    "no_effect": 1
+                },
+                "prog.pallof": {
                     "no_effect": 1
                 },
                 "prog.plank": {
@@ -811,6 +826,9 @@
                 "prog.B.wpu": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 2
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -894,6 +912,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -973,6 +994,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1049,6 +1073,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1214,6 +1241,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1290,6 +1320,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1368,6 +1401,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1444,6 +1480,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1605,6 +1644,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1681,6 +1723,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1759,6 +1804,9 @@
                 "prog.C.pin.easy": {
                     "no_effect": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -1835,6 +1883,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1995,6 +2046,9 @@
                 },
                 "prog.C.pin.easy": {
                     "no_effect": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "applied": 1
