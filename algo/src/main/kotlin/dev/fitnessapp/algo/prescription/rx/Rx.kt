@@ -218,8 +218,12 @@ object Rx : DeclaresParams {
         if (out.sets.any { it.wSys == null || it.targetReps == null }) return out
         val margin = params.double("autoreg.safety_drop_margin")
         val kc = Fatigue.constants(params)
+        // D144: a ladder that starts again has no climbing set, so set 1 backs off too.
+        val restart = out.mode == RxMode.DOUBLE && ("rx.double.start" in out.trace || "rx.double.mixed_loads" in out.trace)
+        val firstJ = if (restart) 0 else 1
         var f = input.f1
         var changed = false
+        var firstMoved = false
         val sets = out.sets.mapIndexed { j, set ->
             val capAt = { w: Double -> RepCurve.cap(w, m, input.k) * (1.0 - f) }
             val reaches = { w: Double -> capAt(w) - s.rLo >= s.qStar - margin - 1e-9 }
@@ -227,19 +231,22 @@ object Rx : DeclaresParams {
             var r = set.targetReps!!
             // DOUBLE: the ladder's own target under r_lo (the model may lag the ladder's evidence); MODEL: the prediction.
             val below = if (out.mode == RxMode.DOUBLE) r < s.rLo else !reaches(w)
-            if (j >= 1 && below) {
+            if (j >= firstJ && below) {
                 input.loadables.filter { it < w - EPS }.sortedDescending().firstOrNull(reaches)?.let { lighter ->
                     val c = capAt(lighter)
                     w = lighter
                     r = (s.rLo..s.rHi).minWith(compareBy<Int> { Grid.rep(kotlin.math.abs(c - it - s.qStar)) }.thenBy { it })
                     changed = true
+                    if (j == 0) firstMoved = true
                 }
             }
             val cap = capAt(w)
             if (j < out.sets.size - 1) f = Fatigue.step(f, r.toDouble(), cap, rest(input.restsS, j), kc)
             set.copy(wSys = Grid.kg(w), targetReps = r, rirPred = Grid.rep(cap - r))
         }
-        return if (changed) out.copy(sets = sets, trace = out.trace + "rx.backoff") else out
+        if (!changed) return out
+        val trace = out.trace + (if (firstMoved) listOf("rx.double.restart_backoff", "rx.backoff") else listOf("rx.backoff"))
+        return out.copy(sets = sets, trace = trace)
     }
 
     /** MODEL alone (B9.5) with the cap band, without the mode selection of B9.4 (fixtures GF-RX-01 to 04). */

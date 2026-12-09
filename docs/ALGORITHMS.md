@@ -1175,9 +1175,10 @@ because the decaying trend `g * rho^wk` is not additive over split intervals (M3
 
 **Cold start.** No state yet: if a transfer prior exists (`exercise_transfer_ratios` from an exercise with
 state), `L = ln(ratio * M_related)`, `P_LL = sse.transfer_sd^2` (0.15^2), `g = 0`, `P_gg = sg0^2`, and the
-session updates it normally. Otherwise the first eligible normal set initialises `L = z_1`,
-`P_LL = sse.cold_start_sd^2` (0.08^2), `g = 0`, `P_gg = sg0^2`, and the remaining sets of the session update
-it. The first exposure of a new or long-unused exercise is a calibration probe (C27, B9.8).
+session updates it normally. Otherwise the eligible normal set with the median `z` initialises `L = z_med`
+(an even count takes the lower middle; order by `z`, then set id), `P_LL = sse.cold_start_sd^2` (0.08^2), `g = 0`,
+`P_gg = sg0^2`, and the other sets of the session update it (trace `sse.cold_start.median_set`; D143, `sse@1.2.0`;
+before, the first normal set started it and one light or mis-entered first set gated the rest out). The first exposure of a new or long-unused exercise is a calibration probe (C27, B9.8).
 
 ### B6.5 Outputs
 
@@ -1530,7 +1531,9 @@ ladderStart(L): with a model: t_j = clamp(roundHalfDown(cap_j - q*), 1, r_hi) vi
                 without a model: t_j = r_lo for all j
 ladderStep(a):  t = a capped at top; find the first j >= 2 with t_j < t_{j-1}: t_j += 1;
                 if none and t_1 < top: t_1 += 1
-back-off (D129, MODEL and DOUBLE, RANGE): for j >= 2 in order, a set under the range at its load (DOUBLE: t_j < r_lo;
+back-off (D129, MODEL and DOUBLE, RANGE): for j >= 2 in order (D144: j >= 1 when DOUBLE started its ladder again,
+                traces rx.double.start and rx.double.mixed_loads; set 1 then adds rx.double.restart_backoff),
+                a set under the range at its load (DOUBLE: t_j < r_lo;
                 MODEL: cap_j - r_lo < q* - autoreg.safety_drop_margin) moves to the heaviest lighter loadable with
                 cap_j(w) - r_lo >= q* - autoreg.safety_drop_margin, reps in [r_lo, r_hi] closest to q* (ties: fewer);
                 none: unchanged. FAT-1 carries each set's load and reps into the next (trace rx.backoff).

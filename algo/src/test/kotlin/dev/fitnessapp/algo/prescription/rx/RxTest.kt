@@ -176,6 +176,48 @@ class RxTest {
         rx(listOf(20.0, 24.0, 20.0)).trace.first() shouldBe "rx.double.mixed_loads"
     }
 
+    /** The second user's left Bulgarian split squat of 9 December (one dumbbell, `M` 13.15 kg after the 8 kg misinput). */
+    private fun bssLeft(m: Double, pLL: Double, last: RxLast) = Rx.prescribe(
+        input(scheme(SchemeKind.RANGE, 8, 10, 2.0, strength = false), 3, 180.0,
+            (1..10).map { it.toDouble() } + (6..25).map { it * 2.0 }, m, 36.0, pLL = pLL, last = last),
+        params,
+    )
+
+    private val bssMixed = RxLast(16.0, listOf(10, 10, 10), listOf(3.0, 2.0, 2.0), targets = listOf(10, 7), loads = listOf(8.0, 16.0, 16.0))
+
+    @Test
+    fun `D144 a restarted ladder under the range at L_last backs off set 1 too`() {
+        val out = bssLeft(Det.exp(2.57640411156), 0.00482191022512, bssMixed)
+        out.mode shouldBe RxMode.DOUBLE
+        out.trace shouldBe listOf("rx.double.mixed_loads", "rx.double.restart_backoff", "rx.backoff")
+        // Before D144: 16 kg x 1 (predicted RIR -7.47), then 9 kg x 10 and x 9.
+        out.sets.all { it.wSys!! < 16.0 && it.targetReps!! in 8..10 && it.rirPred!! >= 0.0 } shouldBe true
+        out.sets.first().wSys shouldBe 10.0
+    }
+
+    @Test
+    fun `D144 a restart that reaches the range at L_last keeps set 1 there`() {
+        // The right side the same day (M 22.24 kg): 16 kg x 10, 10, 9, no back-off.
+        val out = bssLeft(Det.exp(3.1018458666), 0.00219618719865, bssMixed.copy(loads = listOf(16.0, 16.0, 16.0), probe = true))
+        out.trace shouldBe listOf("rx.double.start")
+        out.sets.map { it.wSys to it.targetReps } shouldBe listOf(16.0 to 10, 16.0 to 10, 16.0 to 9)
+    }
+
+    @Test
+    fun `D144 a climbing ladder keeps set 1 at L_last`() {
+        // D129's lateral raise: set 1 climbs at 24 kg even with the later sets lighter.
+        val s = scheme(SchemeKind.RANGE, 8, 10, 1.0, strength = false)
+        val pairs = (1..10).map { it * 2.0 } + (6..25).map { it * 4.0 }
+        val out = Rx.prescribe(
+            input(s, 4, 108.0, pairs, 29.19, 25.71, isolation = true,
+                last = RxLast(24.0, listOf(6, 10, 10), listOf(1.0, 2.0, 2.0), targets = listOf(6, 4), loads = listOf(24.0, 20.0, 20.0)),
+                flags = RxFlags(usedDoubleThisMeso = true)),
+            params,
+        )
+        out.sets.first().wSys shouldBe 24.0
+        ("rx.double.restart_backoff" in out.trace) shouldBe false
+    }
+
     @Test
     fun `GF-RX-09 a RULE item is copied, with predicted RIR and the model's shadow`() {
         val item = RuleItem(listOf(4, 4, 4, 4), wSys = 93.2, rirTarget = null, restS = 180.0)

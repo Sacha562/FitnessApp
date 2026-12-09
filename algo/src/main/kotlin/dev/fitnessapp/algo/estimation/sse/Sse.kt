@@ -263,15 +263,18 @@ object Sse : DeclaresParams {
             var start = prior
             var updateRows = normalRows
             if (start == null) {
-                val first = normalRows.firstOrNull()
-                if (first == null) {
+                if (normalRows.isEmpty()) {
                     trace += TraceStep("sse.cold_start.no_normal_set", key.exerciseId)
                     continue
                 }
+                // D143: the median set starts the state (lower middle, ties by set id), so one light or mis-entered
+                // set cannot anchor it and gate the agreeing sets out; the other sets update it.
+                val byZ = normalRows.sortedWith(compareBy<Triple<PreparedSet, Double, Double>> { it.second }.thenBy { it.first.set.id })
+                val median = byZ[(byZ.size - 1) / 2]
                 val sd = params.double("sse.cold_start_sd")
-                start = Trend.start(first.second, sd * sd, sessionStart, params)
-                updateRows = normalRows.drop(1)
-                trace += TraceStep("sse.cold_start.first_set", first.first.set.id)
+                start = Trend.start(median.second, sd * sd, sessionStart, params)
+                updateRows = normalRows.filter { it !== median }
+                trace += TraceStep("sse.cold_start.median_set", median.first.set.id)
             }
             val upd = Trend.update(
                 start,

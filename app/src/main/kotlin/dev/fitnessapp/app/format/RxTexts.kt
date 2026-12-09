@@ -20,6 +20,7 @@ object RxTexts {
             "rx.double.extend" in steps -> "Top of the range, and the next load step is too big a jump: the range extends a little."
             "rx.double.repeat" in steps -> "Not every target was met: the same targets again."
             "rx.probe" in steps || "rx.probe.pick_weight" in steps -> "A first set to measure where you are; the other sets follow from it."
+            "rx.double.restart_backoff" in steps -> "Your estimated strength puts last time's weight out of your range, so every set starts lighter and climbs from there."
             "rx.double.mixed_loads" in steps -> "Last time some sets were lighter, so the targets at this weight start again from your estimated strength."
             "rx.double.start" in steps -> "A new starting point at this weight: $climb"
             mode == "double" -> "Same weight: $climb"
