@@ -1224,15 +1224,23 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             }
             r.trigger == "reps_short" -> "${card.reps ?: 0} reps, short of the target."
             r.trigger == "reason" -> if (card.reason == "too_easy") "You marked the set too easy." else "You marked the set too hard."
-            d != null && d > 0 -> "About ${Numbers.num(d, 1)} more in reserve than predicted."
-            d != null -> "About ${Numbers.num(-d, 1)} less in reserve than predicted."
+            // D148: the prediction is the model's, never shown on the set card, so say whose it is.
+            d != null && d > 0 -> "Set ${r.deltas.size} went better than the model expected (about ${Numbers.num(d, 1)} more in reserve)."
+            d != null -> "Set ${r.deltas.size} was harder than the model expected (about ${Numbers.num(-d, 1)} less in reserve)."
             else -> "Today differs from the plan."
         }
+        // D148: a proposal below the load just lifted names the plan's load and the last set's, so the drop reads as the plan's.
+        val lastW = item.working.filter { it.side == v.side }.maxByOrNull { it.completed_at }?.effective_load_kg?.let { Scaled.toDouble(it, 2) }
+        val proposedW = r.wNew ?: r.wCur
+        val planLine = if (r.kind != SuggestionKind.STOP && lastW != null && r.wCur != null && proposedW != null && proposedW < lastW - LOAD_EPS_KG) {
+            "Plan: ${loadText(r.wCur!!)} · set ${r.deltas.size}: ${loadText(lastW)}"
+        } else null
+        val reasonText = listOfNotNull(reason, planLine).joinToString("\n")
         val why = WhyContent(
-            title = "Why this suggestion?", summary = reason,
+            title = "Why this suggestion?", summary = reasonText,
             numbers = buildList {
                 add("Readiness today  " + Numbers.num(r.deltaEx * 100, 1) + " %")
-                d?.let { add("Last set vs prediction  " + (if (it > 0) "+" else "") + Numbers.num(it, 1) + " in reserve") }
+                d?.let { add("Last set vs model  " + (if (it > 0) "+" else "") + Numbers.num(it, 1) + " in reserve") }
                 r.rirNextCur?.let { add("Next set at the current load  " + Numbers.num(it, 1) + " in reserve") }
                 h?.rirNextObs?.let { add("Same, from your last set  " + Numbers.num(it, 1) + " in reserve") }
                 r.rirNextNew?.let { add("Next set as suggested  " + Numbers.num(it, 1) + " in reserve") }
@@ -1243,7 +1251,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             trace = dev.fitnessapp.data.db.JsonText.canonical(dev.fitnessapp.algo.prescription.autoreg.AutoregJson.result(r)),
             recommendationId = id, codes = r.trace,
         )
-        val ui = SuggestionUi(item.se.id, v.side, id, r.kind!!, r.stopReason, title, reason, sets, AppClock.nowMs(), why)
+        val ui = SuggestionUi(item.se.id, v.side, id, r.kind!!, r.stopReason, title, reasonText, sets, AppClock.nowMs(), why)
         emit(
             "suggestion_shown", item.se.id,
             mapOf(

@@ -2039,9 +2039,12 @@ sets the next set's reps (B13.7, D129). The UI renders it inside the rest card:
 |      [ Apply ]        [ Keep ]      |
 ```
 
-* The second line gives the reason that set the proposal (D97): the trigger ("About 3.5 more in reserve
-  than predicted.", "8 reps, short of the target.", "You marked the set too easy.") or, for a safety drop,
-  the predicted next set ("At 20 kg the next set is predicted to reach failure; aim is 1 in reserve.").
+* The second line gives the reason that set the proposal (D97): the trigger ("Set 1 went better than the
+  model expected (about 3.5 more in reserve).", "8 reps, short of the target.", "You marked the set too easy.")
+  or, for a safety drop, the predicted next set ("At 20 kg the next set is predicted to reach failure; aim is
+  1 in reserve."). The ΔRIR is against the model, never shown on the set card, so the text names it (D148).
+  When the proposed load is below the load of the set just logged (a planned back-off set), a third line names
+  both: "Plan: 25 lb · set 1: 35 lb" (D148). The Why sheet's row reads "Last set vs model".
   A proposal never goes against its trigger: after easier sets no lighter load and no fewer reps.
 * Never auto-applied (D10, C16). "Keep" is the default: if the user logs the next set without
   tapping either button, that counts as Keep (`suggestion_kept {implicit: true}`).

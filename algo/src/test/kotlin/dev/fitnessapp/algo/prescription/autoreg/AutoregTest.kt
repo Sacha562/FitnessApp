@@ -133,11 +133,12 @@ class AutoregTest {
     }
 
     @Test
-    fun `a raise stays within +6 % of the planned load and +5 % per suggestion`() {
+    fun `a raise stays within +6 % of the planned load and +10 % or one step per suggestion (D147)`() {
         val plan = Rx.modelMode(legInput, params.fork())
         val r = run(legInput, plan, listOf(legSet(1, 10, 8.0), legSet(2, 10, 8.0)), pLL = 0.01)
         r.kind shouldBe SuggestionKind.LOAD
-        (r.wNew!! <= 125.0 * 1.05 + 1e-9) shouldBe true
+        (r.wNew!! <= 125.0 * 1.06 + 1e-9) shouldBe true
+        r.wNew shouldBe 130.0 // one 5 kg step, under both limits
     }
 
     @Test
@@ -362,5 +363,58 @@ class AutoregTest {
         next.setIndex shouldBe 3
         next.wSys shouldBe 20.0
         (next.targetReps!! in 8..10) shouldBe true
+    }
+
+    // D147: the user's face pull of 9 December (an OAP delegate:rx item): planned 35 lb x 17, then the D129 back-off
+    // 25 lb x 13 (M_use 22.2 kg); set 1 went 35 lb x 17 at RIR 2.
+    private val facePullDec = ExerciseFacts("face_pull_cable", CurveClass.UPPER_ISOLATION, 0.0, 0.0, sortedMapOf("rear_delts" to 1.0))
+    private val lbStack = (1..44).map { Math.round(it * 5 * 0.45359237 * 100.0) / 100.0 }
+    private val facePullInput = RxInput(
+        exerciseId = facePullDec.exerciseId, side = "both", isolation = true, highRisk = false, bodyweightOnly = false,
+        scheme = scheme(SchemeKind.RANGE, 12, 20, 2.0), sets = 2, restsS = listOf(30.0, 30.0), loadables = lbStack,
+        k = 29.7954642391, estimate = RxEstimate(3.1213, 0.00178),
+    )
+
+    private fun facePull9Dec(p: dev.fitnessapp.algo.core.params.ParamView, reps: Int = 17, rir: Double = 2.0): AutoregResult {
+        val base = Rx.modelMode(facePullInput, p.fork())
+        val plan = base.copy(
+            mode = RxMode.DOUBLE,
+            sets = listOf(base.sets[0].copy(targetReps = 17, wSys = 15.88), base.sets[1].copy(targetReps = 13, wSys = 11.34)),
+        )
+        val cal = RirCal.initial(p).copy(b = 0.757093059084)
+        val s1 = set("f1", "2026-12-09T17:08:05Z", 15.88, reps, rir, exercise = facePullDec.exerciseId, loadMode = LoadMode.EXTERNAL)
+        val logged = Sse.prepare(listOf(s1), sortedMapOf(facePullDec.exerciseId to facePullDec), cal, p)
+        return Autoreg.evaluate(AutoregInput(facePullInput, plan, logged), p.fork())
+    }
+
+    @Test
+    fun `after a much easier set the card plans from that set and climbs one pin (D147)`() {
+        val r = facePull9Dec(params)
+        r.trigger shouldBe "first_set"
+        r.deltas.single()!! shouldBe (6.89 plusOrMinus 0.01)
+        r.kind shouldBe SuggestionKind.LOAD
+        r.wCur shouldBe 11.34
+        r.wNew shouldBe 13.61
+        r.proposed.single().targetReps shouldBe 16
+        ("autoreg.capacity.last_set" in r.trace) shouldBe true
+        ("autoreg.load.up" in r.trace) shouldBe true
+        // The proposal's predicted RIR comes from the same capacity, near the aim (not the model's -2.5).
+        r.rirNextNew!! shouldBe (2.0 plusOrMinus 1.0)
+    }
+
+    @Test
+    fun `with 1_0_9's raise limit the last set's capacity alone keeps the back-off load (D147)`() {
+        // 5 % and no step floor: the 30 lb pin (+20 %) is out of reach, so the card only raises the reps.
+        val r = facePull9Dec(params.withNumbers(mapOf("autoreg.raise_max_rel" to 0.05, "autoreg.raise_min_steps" to 0.0)))
+        r.kind shouldBe SuggestionKind.REPS
+        r.wNew shouldBe 11.34
+        ("autoreg.load.bounded" in r.trace) shouldBe true
+    }
+
+    @Test
+    fun `a raise from the last set never goes above the heaviest load lifted today (D147)`() {
+        val r = facePull9Dec(params.withNumbers(mapOf("autoreg.raise_min_steps" to 2.0)), reps = 20, rir = 5.0)
+        r.kind shouldBe SuggestionKind.LOAD
+        (r.wNew!! <= 15.88) shouldBe true
     }
 }

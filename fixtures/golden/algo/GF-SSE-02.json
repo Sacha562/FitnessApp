@@ -30,7 +30,7 @@
                 {
                     "m_kg": 110.93,
                     "sd_ln": 0.0377491721764,
-                    "g_per_week": 0.001842375
+                    "g_per_week": 0.002572125
                 },
                 {
                     "m_kg": 107.66,
@@ -39,6 +39,6 @@
                 }
             ]
         },
-        "outputs_jcs_sha256": "736ae464b0bd3edbbe8e4cd351516e2280af0cf3c08a982e354ec67c3c5c1171"
+        "outputs_jcs_sha256": "e6ac512572eace8976d42f8472d5a0a63f26f02f3b4f90b4f579fef8d0173671"
     }
 }
