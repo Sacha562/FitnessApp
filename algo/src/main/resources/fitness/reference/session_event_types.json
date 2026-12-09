@@ -2198,6 +2198,21 @@
       "description": "Emitted by UX 20.4 (any screen; screen is the envelope column)",
       "active": true,
       "sort": 1610
+    },
+    {
+      "event_type": "challenge_definition_auto_update",
+      "category": "system",
+      "payload_keys": [
+        "enrollment_id",
+        "from_version",
+        "to_version",
+        "outcome",
+        "reason"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by CHALLENGE_ENGINE 4.12 (D145: an automatic definition update applied, deferred or left to a newer app)",
+      "active": true,
+      "sort": 1640
     }
   ]
 }

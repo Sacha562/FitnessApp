@@ -915,7 +915,7 @@ section 6.12) and never contain free text (C39). This section owns the payload f
 | `pause`, `resume` | Challenges tab | `reason_code` (DATA_MODEL 9.1.3); `resume` carries `gap_days` (whole days between pause date and resume date) |
 | `abandon` | Challenges tab | `reason_code?` |
 | `manual.override` | Challenge settings, "Correct a value" | `target` (state var or structural field), `value`, `reason_code` (required, DATA_MODEL 9.1.3); an optional note stays in the local History entry and is never part of the payload (C39) |
-| `definition.migrated` | Migration sheet (section 4.12) | `from_version`, `to_version`, `var_map` result, `preview_hash` |
+| `definition.migrated` | Migration sheet or the automatic update (section 4.12, D145) | `from_version`, `to_version`, `var_map` result, `preview_hash`, `source?` (`auto` or `user`) |
 
 Derived events (`phase.changed`, `block.started`, `mode.changed`) are never stored as inputs; they
 are produced during evaluation and appear only in `challenge_rule_events` (`derived_event_type`).
@@ -1111,8 +1111,12 @@ not folded as an event. The app writes it with the debug action `amend_import`; 
 3. On "Update", the app writes `definition.migrated {fromVersion, toVersion, varMap, previewHash}`.
    Events before it stay evaluated under the old version; events after it use the new version. A
    replay pins each range to its version.
-4. Patch versions that only change text may be applied without a preview (validator-proven no-op).
-5. A major version is never applied automatically.
+4. (D145, supersedes the earlier "text-only patches without a preview") Every update the engine can apply
+   applies itself: the app makes the preview of step 2 in the background and writes step 3's event with
+   `source: "auto"`.
+5. (D145, supersedes "a major version is never applied automatically") Majors apply like minors. Only a
+   version the engine cannot apply (a non-empty `varMap`, or an `engine` range that excludes this app)
+   waits, and the user is told that a newer app is needed.
 
 As built (D44, engine 1.6.0, `challenge.enrollment` 1.3.0):
 
@@ -1132,7 +1136,16 @@ As built (D44, engine 1.6.0, `challenge.enrollment` 1.3.0):
   items by key (added, removed, changed); rules by id (added, removed, changed JSON); new proposals by id.
   `preview_hash` is the JCS hash of both definition hashes, the state hash, `var_map` and those lists. The
   update is refused when the enrollment's state hash differs from the one the preview was made on.
-* Every update goes through the preview: steps 4 and 5 are not built yet.
+* Automatic updates (D145, `ChallengeRepository.autoUpdate`): at app start and after a sync pull that brought
+  `challenge_` rows, for each `active` or `paused` enrollment, after the tick catch-up (an enrollment waiting on
+  the absence prompt is skipped), and never while a workout session is in progress (the app runs the check again
+  when the session ends). The candidate is `updateFor`'s; a candidate whose migration has a non-empty `varMap`
+  is reported `needs_app` and stays on the manual path, and so is any published row of the same slug, newer than
+  the running version, whose `engine` range excludes `ENGINE_VERSION`. Otherwise the preview is materialized
+  for this and next ISO week's planned sessions exactly as the dashboard's dialog does, and `migrate` writes
+  `definition.migrated` with `source: "auto"` (the dialog writes `"user"`; older rows have no key and read as
+  `"user"`; the fold ignores the key). After an update the check repeats, so a chain of versions ends on the
+  newest. A preview that went stale between its making and the write is retried at the next trigger.
 
 ### 4.13 Snapshots
 

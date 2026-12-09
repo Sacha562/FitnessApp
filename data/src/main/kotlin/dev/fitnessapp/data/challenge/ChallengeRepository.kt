@@ -3,6 +3,7 @@ package dev.fitnessapp.data.challenge
 import androidx.room.withTransaction
 import dev.fitnessapp.algo.EngineVersion
 import dev.fitnessapp.algo.challenge.cds.CompiledDefinition
+import dev.fitnessapp.algo.challenge.cds.SemverRange
 import dev.fitnessapp.algo.challenge.eca.AuditRow
 import dev.fitnessapp.algo.challenge.eca.ChallengeNotification
 import dev.fitnessapp.algo.challenge.eca.Outcome
@@ -44,6 +45,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -82,6 +84,58 @@ class ChallengeOutcome(val folded: FoldedEnrollment, val notifications: List<Cha
 
 /** The tick catch-up of 4.6 across open enrollments. */
 class CatchUpResult(val absencePromptDue: List<String>, val notifications: List<ChallengeNotification>, val ticks: Int)
+
+/** What [ChallengeRepository.autoUpdate] did for one enrollment (CHALLENGE_ENGINE 4.12, D145). */
+sealed interface AutoUpdateResult {
+    val enrollmentId: String
+    val slug: String
+    val title: String
+    val fromVersion: String
+    val toVersion: String
+
+    /** The enrollment moved to [toVersion]; [notify] when it is `active` (a paused one updates silently). */
+    data class Applied(
+        override val enrollmentId: String,
+        override val slug: String,
+        override val title: String,
+        override val fromVersion: String,
+        override val toVersion: String,
+        val notify: Boolean,
+        val note: String?,
+        val newProposals: List<String>,
+        val outcome: ChallengeOutcome,
+    ) : AutoUpdateResult
+
+    /** Waits for the next trigger: `session_in_progress` or `absence_prompt`. */
+    data class Deferred(
+        override val enrollmentId: String,
+        override val slug: String,
+        override val title: String,
+        override val fromVersion: String,
+        override val toVersion: String,
+        val reason: String,
+    ) : AutoUpdateResult
+
+    /** A version this engine cannot apply: `var_map` (the manual Update path stays) or `engine_range`. */
+    data class NeedsApp(
+        override val enrollmentId: String,
+        override val slug: String,
+        override val title: String,
+        override val fromVersion: String,
+        override val toVersion: String,
+        val reason: String,
+    ) : AutoUpdateResult
+
+    /** The preview or the write failed (for example a preview gone stale); retried at the next trigger. */
+    data class Failed(
+        override val enrollmentId: String,
+        override val slug: String,
+        override val title: String,
+        override val fromVersion: String,
+        override val toVersion: String,
+        val errorClass: String,
+    ) : AutoUpdateResult
+}
 
 /**
  * Challenge storage on the phone (CHALLENGE_ENGINE 4, DATA_MODEL 9.4, 9.7, 11): appends input events to
@@ -269,7 +323,7 @@ class ChallengeRepository(
      * "Update" in the preview (4.12): writes `definition.migrated` to [to] with the preview's var values and hash; later
      * events fold under [to]. Refused when the enrollment changed after [preview] was made (its state hash differs).
      */
-    suspend fun migrate(enrollmentId: String, to: CompiledDefinition, preview: MigrationPreview): ChallengeOutcome = mutex.withLock {
+    suspend fun migrate(enrollmentId: String, to: CompiledDefinition, preview: MigrationPreview, source: String = SOURCE_USER): ChallengeOutcome = mutex.withLock {
         val now = Instant.ofEpochMilli(ctx.nowMs())
         val f = load(enrollmentId)
         check(StateJson.hash(f.state) == preview.stateHash && preview.fromVersion == f.def.version && preview.toVersion == to.version) {
@@ -278,7 +332,7 @@ class ChallengeRepository(
         val uid = ctx.requireUser()
         val e = ChallengeEvent(
             UUID.fromString(ctx.ids.next()), EventTypes.MIGRATED, now, now.atZone(ctx.zone()).toLocalDate(),
-            EventPayload.Migrated(f.def.version, to.version, to.jcsSha256, preview.varMap, preview.hash), facts.facts(f.def, f.state),
+            EventPayload.Migrated(f.def.version, to.version, to.jcsSha256, preview.varMap, preview.hash, source), facts.facts(f.def, f.state),
         )
         // Read back with the version it moves to (the row's definition_version).
         val row = eventRow(uid, enrollmentId, to, e, null)
@@ -302,6 +356,98 @@ class ChallengeRepository(
         }
         scheduler.request()
         ChallengeOutcome(next, step.notifications, step.warnings)
+    }
+
+    /**
+     * D145 (CHALLENGE_ENGINE 4.12): moves every `active` or `paused` enrollment to the newest version [updateFor] offers,
+     * without the user, repeating until none is left. The tick catch-up runs first; an enrollment waiting on the
+     * absence prompt, or any enrollment while a workout session is in progress ([sessionInProgress]), is deferred to
+     * the next trigger. A version whose migration has a non-empty `varMap`, or a newer published version whose engine
+     * range excludes this engine, is reported [AutoUpdateResult.NeedsApp]. [preview] makes the same preview as the
+     * Update dialog; the write is [migrate] with `source = "auto"`, so a preview that went stale is refused and retried.
+     */
+    suspend fun autoUpdate(
+        sessionInProgress: Boolean,
+        preview: suspend (FoldedEnrollment, CompiledDefinition) -> MigrationPreview,
+    ): List<AutoUpdateResult> {
+        if (ctx.userId() == null) return emptyList()
+        val prompts = catchUp().absencePromptDue.toSet()
+        val out = ArrayList<AutoUpdateResult>()
+        for (enr in open()) {
+            var steps = 0
+            while (steps++ < MAX_AUTO_UPDATE_STEPS) {
+                val f = folded(enr.id)
+                if (f.state.status != EnrollmentState.ACTIVE && f.state.status != EnrollmentState.PAUSED) break
+                val to = updateFor(enr.id)
+                if (to == null) {
+                    newerNeedingApp(f)?.let { out += it }
+                    break
+                }
+                suspend fun <T : AutoUpdateResult> logged(r: T): T = r.also { autoUpdateEvent(it) }
+                val title = to.doc.title["en"] ?: to.slug
+                val varMap = (EnrollmentFold.migrationOf(f.def, to)?.get("varMap") as? JsonObject).orEmpty()
+                if (varMap.isNotEmpty()) {
+                    out += logged(AutoUpdateResult.NeedsApp(enr.id, to.slug, title, f.def.version, to.version, "var_map"))
+                    break
+                }
+                val wait = when {
+                    sessionInProgress -> "session_in_progress"
+                    enr.id in prompts -> "absence_prompt"
+                    else -> null
+                }
+                if (wait != null) {
+                    out += logged(AutoUpdateResult.Deferred(enr.id, to.slug, title, f.def.version, to.version, wait))
+                    break
+                }
+                val result = runCatching {
+                    val p = preview(f, to)
+                    val o = migrate(enr.id, to, p, SOURCE_AUTO)
+                    val note = (to.doc.migrations[f.def.version] as? JsonObject)?.get("notes")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                    AutoUpdateResult.Applied(
+                        enr.id, to.slug, title, f.def.version, to.version, o.folded.state.status == EnrollmentState.ACTIVE, note, p.newProposals, o,
+                    )
+                }.getOrElse { e -> AutoUpdateResult.Failed(enr.id, to.slug, title, f.def.version, to.version, e::class.simpleName ?: "unknown") }
+                out += logged(result)
+                if (result !is AutoUpdateResult.Applied) break
+            }
+        }
+        return out
+    }
+
+    /** The newest published version of [f]'s slug, newer than the running one, that this engine cannot load (D145). */
+    private suspend fun newerNeedingApp(f: FoldedEnrollment): AutoUpdateResult.NeedsApp? {
+        val engine = SemVer.parse(EngineVersion.ENGINE_VERSION)
+        val running = SemVer.parse(f.def.version)
+        val row = db.challengeDefinitions().all()
+            .filter { it.status == "published" && it.slug == f.def.slug && SemVer.parse(it.version) > running }
+            .filter { r -> runCatching { SemverRange.parse(r.engine_range) }.getOrNull()?.contains(engine) != true }
+            .maxByOrNull { SemVer.parse(it.version) } ?: return null
+        return AutoUpdateResult.NeedsApp(f.enrollment.id, row.slug, row.title_en, f.def.version, row.version, "engine_range")
+            .also { autoUpdateEvent(it) }
+    }
+
+    /** Versions already reported this process, so a deferral or a needed app is logged once, not at every sync. */
+    private val reported = HashSet<String>()
+
+    private suspend fun autoUpdateEvent(r: AutoUpdateResult) {
+        val (outcome, reason) = when (r) {
+            is AutoUpdateResult.Applied -> "applied" to null
+            is AutoUpdateResult.Deferred -> "deferred" to r.reason
+            is AutoUpdateResult.NeedsApp -> "needs_app" to r.reason
+            is AutoUpdateResult.Failed -> "failed" to r.errorClass
+        }
+        if (r !is AutoUpdateResult.Applied && !reported.add("${r.enrollmentId}|${r.toVersion}|$outcome|$reason")) return
+        runCatching {
+            telemetry.write(
+                EventDraft(
+                    type = "challenge_definition_auto_update", entityType = "enrollment", entityId = r.enrollmentId,
+                    payload = listOfNotNull(
+                        "enrollment_id" to JsonPrimitive(r.enrollmentId), "from_version" to JsonPrimitive(r.fromVersion),
+                        "to_version" to JsonPrimitive(r.toVersion), "outcome" to JsonPrimitive(outcome), reason?.let { "reason" to JsonPrimitive(it) },
+                    ).toMap(),
+                ),
+            )
+        }
     }
 
     /**
@@ -539,8 +685,15 @@ class ChallengeRepository(
         )
     }
 
-    private companion object {
+    companion object {
         /** DATA_MODEL 9.7.2: `eval_error` length <= 500. */
-        const val MAX_EVAL_ERROR = 500
+        private const val MAX_EVAL_ERROR = 500
+
+        /** `definition.migrated.source` (D145). */
+        const val SOURCE_AUTO = "auto"
+        const val SOURCE_USER = "user"
+
+        /** A chain of versions longer than this is finished at the next trigger. */
+        private const val MAX_AUTO_UPDATE_STEPS = 20
     }
 }

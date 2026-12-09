@@ -123,7 +123,11 @@ class AppContainer(private val context: Context) {
             platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash,
         ) { pulled ->
             // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
-            if (pulled.keys.any { it.startsWith("challenge_") }) challenges.reconcile()
+            if (pulled.keys.any { it.startsWith("challenge_") }) {
+                challenges.reconcile()
+                // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
+                appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
+            }
         }
     }
 
@@ -168,6 +172,8 @@ class AppContainer(private val context: Context) {
     val challenges: ChallengeRepository by lazy {
         ChallengeRepository(db, outbox, telemetry, writeContext, syncScheduler, params, challengeLibrary, challengeFacts)
     }
+    /** D145: newer challenge definition versions apply themselves (CHALLENGE_ENGINE 4.12). */
+    val challengeAutoUpdater: dev.fitnessapp.app.ui.challenges.ChallengeAutoUpdater by lazy { dev.fitnessapp.app.ui.challenges.ChallengeAutoUpdater(this, context) }
     /** Home-habit reminders (ANDROID.md 17). */
     val reminders: dev.fitnessapp.app.reminders.ReminderScheduler by lazy { dev.fitnessapp.app.reminders.ReminderScheduler(this, context) }
     val challengeSessions: ChallengeSessionRepository by lazy {

@@ -78,6 +78,11 @@ class FitnessApplication : Application(), Configuration.Provider {
                 container.challenges.ensureBundled()
                 if (container.writeContext.userId() != null) container.challenges.catchUp()
             }
+            // D145: newer definition versions apply themselves; one deferred by a session goes in when it ends.
+            stepS("challenge_auto_update") {
+                container.challengeAutoUpdater.watchSessionEnd(container.appScope)
+                container.challengeAutoUpdater.run("app_start")
+            }
             // ANDROID.md 17: any challenge state change (a new event moves the enrollment row) recomputes the horizon.
             // ALGORITHMS A12 L8 (M3.2): every change of a finished session, its sets or the challenge events replays the
             // estimation layer; it holds a challenge session back until its completion event (CHALLENGE_ENGINE 3.9).

@@ -815,7 +815,7 @@ key unless it is already on top. An unknown or malformed route opens `TodayKey`.
 | `fitapp://today` | `TodayKey` |
 | `fitapp://habit/<habit_id>` | `HabitSessionKey(habitId)`: the home mini-session screen; the session (and the FGS) starts when the user taps Start there (11.3) |
 | `fitapp://challenge/<enrollment_id>/test` | `TestDayWizardKey(enrollmentId)` |
-| `fitapp://challenge/<enrollment_id>` | `ChallengeDetailKey(enrollmentId)`: the Challenges dashboard, used by `N-PROGRAM`, `N-SAFETY` and `N-CELEBRATE` (UX §3.4, §18; answers UX OI-32's route request) |
+| `fitapp://challenge/<enrollment_id>` | `ChallengeDetailKey(enrollmentId)`: the Challenges dashboard, used by `N-PROGRAM`, `N-PROGRAM-UPDATE`, `N-SAFETY` and `N-CELEBRATE` (UX §3.4, §18; answers UX OI-32's route request) |
 | `fitapp://you/data` | `SyncStatusKey` (You → Data and sync) |
 
 There are no external deep links (no OAuth, no web links), so no intent filters other than the launcher.
@@ -1647,7 +1647,7 @@ wall clock is taken as it is.
 | `session_ongoing` | "Active session" | LOW | none | none | PUBLIC | The FGS notification: session progress, rest countdown, actions (`N-SESSION`). Not MIN, so it can be promoted to a Live Update. |
 | `rest_done` | "Rest finished" | HIGH | none (app plays tone) | none (app vibrates) | PUBLIC | Retired (D46): was the heads-up at rest end (`N-REST-DONE`). No longer created on new installs, never deleted on existing ones; the id stays reserved. |
 | `habit_reminders` | "Reminders" | DEFAULT | system default | system default | PRIVATE | Home-habit reminders (`N-HABIT`, section 17) and the weigh-in reminder (`N-WEIGH`). |
-| `challenge` | "Challenge updates" | DEFAULT | system default | system default | PRIVATE | Test-day morning (`N-TEST-DAY`), program changes outside a session (`N-PROGRAM`), phase unlocked (`N-CELEBRATE`). |
+| `challenge` | "Challenge updates" | DEFAULT | system default | system default | PRIVATE | Test-day morning (`N-TEST-DAY`), program changes outside a session (`N-PROGRAM`), definition updates applied by themselves (`N-PROGRAM-UPDATE`, D145), phase unlocked (`N-CELEBRATE`). |
 | `safety` | "Safety alerts" | HIGH | system default | system default | PRIVATE | Challenge rule notifications of kind stop/warn, such as a pain-protocol exit or extension (`N-SAFETY`). |
 | `app_status` | "App status" | LOW | none | none | PRIVATE | Sync problems (`N-SYNC`), calendar write problems, session idle prompt (11.5), update available (`N-UPDATE`, D98). |
 
@@ -1679,6 +1679,7 @@ section only illustrate structure.
 | 3004 | Weigh-in reminder (and its alarm) |
 | 3005 | Update available (`N-UPDATE`, D98) |
 | 4001 / 4002 / 4003 | Test-day morning (and its alarm) / program change / phase unlocked |
+| 4004 | Definition update applied, or a newer app needed (`N-PROGRAM-UPDATE`, D145) |
 | 4101 | Safety alert |
 
 ### 13.3 Session notification content

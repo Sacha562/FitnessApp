@@ -131,6 +131,8 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
                 id?.let { push(AppKey.LiveSession(it)) }
             }
             Routes.Target.Update -> c.updates.checkNow()
+            // N-PROGRAM-UPDATE (D145): the challenge's dashboard.
+            is Routes.Target.Challenge -> push(AppKey.ChallengeDashboard((pending as Routes.Target.Challenge).enrollmentId))
             Routes.Target.Today -> {}
         }
         route.value = null

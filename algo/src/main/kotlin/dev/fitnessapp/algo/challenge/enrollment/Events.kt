@@ -88,6 +88,8 @@ sealed class EventPayload {
     /**
      * The definition update of 4.12: events after it fold under [toVersion]. [varMap] is the result written to the
      * state vars that the new version adds (computed when the update is made, so a refold never re-evaluates it).
+     * [source] is `auto` when the app applied the update by itself (D145) and `user` for the Update dialog; null on
+     * rows written before D145 (read as `user`). The fold ignores it.
      */
     data class Migrated(
         val fromVersion: String,
@@ -95,6 +97,7 @@ sealed class EventPayload {
         val toJcsSha256: String,
         val varMap: SortedMap<String, Value>,
         val previewHash: String,
+        val source: String? = null,
     ) : EventPayload()
 }
 
