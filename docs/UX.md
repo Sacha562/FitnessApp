@@ -2694,8 +2694,18 @@ exercise the new version adds, removes or changes (with the old and new prescrip
 added, removed or changed and any new proposals (off until decided), and the migration's note; "Update"
 writes `definition.migrated`, "Not now" closes it. If the enrollment changed after the preview was
 made, the update is refused with a message and the preview can be opened again. History shows
-"Program updated to version 1.5.0". As built (D44) every update goes through the preview: text-only
-patch auto-apply and the major-version rules are not built yet.
+"Program updated to version 1.5.0".
+
+Since D145 the update applies itself: at app start and after a sync that brought challenge rows, an
+`active` or `paused` enrollment takes the newest version Update would offer, majors included, never
+while a session is in progress (the check runs again when the session ends). The app makes the same
+preview in the background and writes `definition.migrated` with `source: "auto"`. History shows
+"Program updated to version 1.17.0 automatically". While the enrollment is `active`, `N-PROGRAM-UPDATE`
+says "One-arm pull-up updated to version 1.17.0" with the migration's note, and "1 new proposal waiting for your
+decision" when the version brings one (it is off until decided); a paused enrollment updates silently.
+The "Update available" entry and its preview stay for a version the app cannot apply by itself (a
+migration with a `varMap`); for that version and for one whose engine range excludes this app,
+`N-PROGRAM-UPDATE` says once "One-arm pull-up 1.17.0 needs a newer app version".
 
 A gate that is met shows a filled check and, the first time it is met, the expressive "gate
 achieved" moment (4.6). A phase change shows a full-width celebration card once ("Phase 2: less
@@ -3462,6 +3472,7 @@ do not create it.
 | `N-TEST-DAY` | `challenge` (DEFAULT) | 08:00 on a test day | "Test day today 13:00 · weigh in before warming up" | Open | Today (`fitapp://today`) |
 | `N-PROGRAM` | `challenge` (DEFAULT) | after a rule changes future loads outside a session (test recalculation, protocol exit), deduplicated per message per day (C21) | "New loads from Monday after your test" | Open | Challenges dashboard, History tab (`fitapp://challenge/<enrollment_id>`) |
 | `N-SAFETY` | `safety` (HIGH) | rule notifications of kind `stop` or `warn` (protocol day 14 exit or extension) | "Elbow protocol: 3 pain-free days needed before you go back. See a physio if it persists. Not medical advice." | Open | Challenges dashboard (`fitapp://challenge/<enrollment_id>`) |
+| `N-PROGRAM-UPDATE` | `challenge` (DEFAULT) | the enrollment took a newer definition version by itself while `active` (D145, 14.2); or, once per version, a newer version needs a newer app | "One-arm pull-up updated to version 1.17.0" · the migration's note, plus "1 new proposal waiting for your decision"; or "One-arm pull-up 1.17.0 needs a newer app version" · "Install the latest FitnessApp to get it" | Open | Challenges dashboard (`fitapp://challenge/<enrollment_id>`) |
 | `N-CELEBRATE` | `challenge` (DEFAULT) | phase gate passed | "Phase 2 unlocked: less help" | Open | Challenges dashboard (`fitapp://challenge/<enrollment_id>`) |
 | `N-EXPORT` | removed (D128) | never; one left on screen by an older version is cleared at app start | | | |
 | `N-SYNC` | `app_status` (LOW) | dead-letter rows, or no sync for 7 days | "3 changes could not be uploaded" | Open | You > Data and sync (`fitapp://you/data`) |
@@ -4457,7 +4468,7 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 | `exact_alarm_status`, `battery_optimization_status` | checked on onboarding and on each app start | none | `allowed` / `ignoring` |
 | `oem_settings_opened`, `oem_settings_confirmed` | phone-maker settings step (8.6) | none | `maker`, `intent_ok?` (only on opened) |
 | `timer_selftest` | the 20 s self-test completes (8.6) | none | `latency_ms`, `felt`, `screen_off`, `alarm_mode`, `passed`, `platform_config_hash` |
-| `notification_posted` | a notification of section 18 is posted (for scheduled reminders, when it is delivered) | none | `notification_id` (N-SESSION, N-IDLE, N-HABIT, N-WEIGH, N-TEST-DAY, N-PROGRAM, N-SAFETY, N-CELEBRATE, N-EXPORT, N-SYNC, N-UPDATE), `channel` (ANDROID 13.1 channel id), `latency_ms?` (scheduled reminders), `platform_config_hash?` (reminder deliveries) |
+| `notification_posted` | a notification of section 18 is posted (for scheduled reminders, when it is delivered) | none | `notification_id` (N-SESSION, N-IDLE, N-HABIT, N-WEIGH, N-TEST-DAY, N-PROGRAM, N-PROGRAM-UPDATE, N-SAFETY, N-CELEBRATE, N-EXPORT, N-SYNC, N-UPDATE), `channel` (ANDROID 13.1 channel id), `latency_ms?` (scheduled reminders), `platform_config_hash?` (reminder deliveries) |
 | `notification_action` | a notification action is tapped | none | `notification_id`, `channel`, `action` (minus_15, plus_15, skip, start, snooze, skip_today, finish, keep_open, weigh_in, export, open) |
 | `notification_opened` | a notification body is tapped | none | `notification_id`, `channel` |
 | `engine_error` | an engine module throws (7.5) | recommendation | `module_id`, `module_version`, `inputs_hash`, `error_class` |
@@ -4533,7 +4544,7 @@ section 9.8.1 registry; listed so the catalogue is complete): `sync_run`, `sync_
 `sync_dead_letter` (sync); `calendar_classified` (calendar); `session_idle_prompted` (lifecycle);
 `app_startup_failed`, `app_crash`, `fgs_started`, `fgs_stopped`, `fgs_restart_failed`,
 `notification_dismissed`, `notification_promotion_state`, `permission_state`, `reminder_scheduled`,
-`tick_catchup` (system); `platform_config_logged`, `params_override_rejected` (config). Reminder
+`tick_catchup`, `challenge_definition_auto_update` (system); `platform_config_logged`, `params_override_rejected` (config). Reminder
 deliveries and their actions are logged as `notification_posted` (with `latency_ms`) and
 `notification_action`. `permission_state` is the snapshot taken at each app start; `permission_result`
 (20.9) is the result of a request in onboarding.
@@ -4639,6 +4650,7 @@ screen sections and in section 20.
 | N-WEIGH | `bodyweight` (staleness), ui.prompts |
 | N-TEST-DAY | `challenge.plan` |
 | N-PROGRAM, N-SAFETY, N-CELEBRATE | `challenge.eca` rule notifications (deduplicated per message per day, C21), `safety` |
+| N-PROGRAM-UPDATE | `:data` `ChallengeRepository.autoUpdate` (CHALLENGE_ENGINE 4.12, D145) |
 | N-SYNC | `:data` (outbox, dead letters) |
 | N-UPDATE | `:app` UpdateManager / UpdateWorker (GitHub releases, D98) |
 

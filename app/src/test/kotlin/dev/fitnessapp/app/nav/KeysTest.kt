@@ -22,5 +22,8 @@ class KeysTest {
         Routes.parse("fitapp://update") shouldBe Routes.Target.Update
         Routes.parse("fitapp://session/current") shouldBe Routes.Target.CurrentSession
         Routes.parse("https://example.org") shouldBe Routes.Target.Today
+        // D145: N-PROGRAM-UPDATE opens the challenge's dashboard; anything but an enrollment id falls back to Today.
+        Routes.parse("fitapp://challenge/01a1644f-082d-7558-9faa-e8ad8f69ce30") shouldBe Routes.Target.Challenge("01a1644f-082d-7558-9faa-e8ad8f69ce30")
+        Routes.parse("fitapp://challenge/../you") shouldBe Routes.Target.Today
     }
 }

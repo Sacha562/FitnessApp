@@ -27,6 +27,8 @@ object Channels {
     const val ID_IDLE = 3003
     /** N-UPDATE (D98); 3004 is the weigh-in reminder. */
     const val ID_UPDATE = 3005
+    /** N-PROGRAM-UPDATE (D145): a challenge definition update applied by itself, or one needing a newer app. */
+    const val ID_PROGRAM_UPDATE = 4004
 
     /** Request codes of PendingIntents that are not notification ids (added to ANDROID.md 13.2 in M1b). */
     const val RC_SESSION_DISMISSED = 1003

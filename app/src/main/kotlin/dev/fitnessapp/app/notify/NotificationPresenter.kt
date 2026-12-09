@@ -211,6 +211,22 @@ class NotificationPresenter(
             .build(),
     )
 
+    /**
+     * N-PROGRAM-UPDATE (D145, UX 18): a challenge took a newer definition version by itself, or one needs a newer app;
+     * the tap opens the Challenges dashboard.
+     */
+    fun postProgramUpdate(enrollmentId: String, text: dev.fitnessapp.app.ui.challenges.ChallengeUpdateTexts.Text): Boolean = notify(
+        Channels.ID_PROGRAM_UPDATE,
+        NotificationCompat.Builder(context, Channels.CHALLENGE)
+            .setSmallIcon(R.drawable.ic_stat_session)
+            .setContentTitle(text.title)
+            .setContentText(text.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.body))
+            .setAutoCancel(true)
+            .setContentIntent(openIntent("fitapp://challenge/$enrollmentId", "N-PROGRAM-UPDATE", Channels.CHALLENGE, Channels.ID_PROGRAM_UPDATE))
+            .build(),
+    )
+
     fun cancelSession() = NotificationManagerCompat.from(context).cancel(Channels.ID_SESSION)
 
     /** Posts unless notifications are denied; returns whether it was posted. */

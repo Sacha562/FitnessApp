@@ -17,7 +17,6 @@ import dev.fitnessapp.algo.challenge.fitexpr.Value
 import dev.fitnessapp.algo.challenge.fitexpr.Values
 import dev.fitnessapp.algo.challenge.materialize.ItemChange
 import dev.fitnessapp.algo.challenge.materialize.MigrationPreview
-import dev.fitnessapp.algo.challenge.materialize.MigrationPreviews
 import dev.fitnessapp.algo.challenge.materialize.PlannedItem
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.app.AppContainer
@@ -278,7 +277,8 @@ class DashboardViewModel(private val c: AppContainer, val enrollmentId: String) 
             EventTypes.OVERRIDE -> "Value corrected"
             EventTypes.HABIT_COMPLETED -> null
             EventTypes.ATTEMPT -> "Attempt logged"
-            EventTypes.MIGRATED -> "Program updated to version ${p?.get("to_version")?.jsonPrimitive?.contentOrNull ?: "?"}"
+            EventTypes.MIGRATED -> "Program updated to version ${p?.get("to_version")?.jsonPrimitive?.contentOrNull ?: "?"}" +
+                if (p?.get("source")?.jsonPrimitive?.contentOrNull == dev.fitnessapp.data.challenge.ChallengeRepository.SOURCE_AUTO) " automatically" else ""
             else -> null
         }
     }
@@ -373,10 +373,7 @@ class DashboardViewModel(private val c: AppContainer, val enrollmentId: String) 
         c.challenges.catchUp(force = true)
         val f = c.challenges.folded(enrollmentId)
         val to = requireNotNull(c.challenges.updateFor(enrollmentId)) { "No update available" }
-        val facts = c.challengeFacts.facts(f.def, f.state)
-        val sessions = (0..1).flatMap { w -> ChallengeWeek.plan(c, f, facts, weekOffset = w).second.sessions.filter { it.source != "done" }.map { it.slot to it.date } }
-        val today = LocalDate.now(zone)
-        val p = MigrationPreviews.preview(f.def, to, c.params, f.state, facts, c.catalog.doc, sessions, today, AppContainer.CHANGEOVER_MIN)
+        val p = ChallengeUpdates.preview(c, f, to)
         pending = to to p
         val notes = (to.doc.migrations[f.def.version] as? kotlinx.serialization.json.JsonObject)?.get("notes")?.jsonPrimitive?.contentOrNull
         UpdatePreviewUi(

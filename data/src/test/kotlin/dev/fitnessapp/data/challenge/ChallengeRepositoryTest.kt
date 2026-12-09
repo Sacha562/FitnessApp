@@ -55,6 +55,7 @@ class ChallengeRepositoryTest {
     private lateinit var repo: ChallengeRepository
     private lateinit var ctx: WriteContext
     private lateinit var make: () -> ChallengeRepository
+    private lateinit var library: ChallengeLibrary
     private val zone = ZoneId.of("Europe/Amsterdam")
     private val params = ParamView.fromParamsFile(resource("params/default-params-1.0.2.json"))
 
@@ -77,7 +78,7 @@ class ChallengeRepositoryTest {
         val scheduler = SyncScheduler({ error("sync disabled in this test") }, SyncConfig(), enabled = false)
         val equipment = EquipmentRepository(db, outbox, telemetry, ctx, scheduler)
         val catalog = CatalogRepository.bundled()
-        val library = ChallengeLibrary(params, 5, ::resource)
+        library = ChallengeLibrary(params, 5, ::resource)
         make = {
             ChallengeRepository(
                 db, outbox, telemetry, ctx, scheduler, params, library,
@@ -266,5 +267,102 @@ class ChallengeRepositoryTest {
         now += 86_400_000
         repo.catchUp()
         runCatching { repo.migrate(f.enrollment.id, to, preview) }.exceptionOrNull()?.message shouldBe "the enrollment changed after the preview"
+    }
+
+    // ------------------------------------------------------------------------------------------ D145 automatic update
+
+    /** The Update dialog's preview without the week plan (the app passes this and next week's planned sessions). */
+    private val bare: suspend (FoldedEnrollment, dev.fitnessapp.algo.challenge.cds.CompiledDefinition) -> dev.fitnessapp.algo.challenge.materialize.MigrationPreview =
+        { f, to -> MigrationPreviews.preview(f.def, to, params, f.state, f.state.lastFacts!!, null, emptyList(), LocalDate.parse("2026-10-20"), 5) }
+
+    /** The newest bundled OAP version (another branch may add one). */
+    private suspend fun newest(): String = db.challengeDefinitions().all().maxBy { SemVer.parse(it.version) }.version
+
+    /** A newer OAP version built from the newest bundled one, with [migration] from [from] (stored as a pulled row). */
+    private suspend fun publish(version: String, from: String, migration: String) {
+        val text = resource("challenges/oap.challenge.v1.json")
+        val doc = Json.parseToJsonElement(text).jsonObject
+        val migrations = doc.getValue("migrations").jsonObject + (from to Json.parseToJsonElement(migration))
+        val patched = kotlinx.serialization.json.JsonObject(doc + mapOf("version" to kotlinx.serialization.json.JsonPrimitive(version), "migrations" to kotlinx.serialization.json.JsonObject(migrations)))
+        val out = patched.toString()
+        db.challengeDefinitions().upsert(library.row(out, library.load(out).orThrow(), "server"))
+    }
+
+    @Test
+    fun `a newer version applies itself, marked auto, and tells an active enrollment (D145)`() = blocking {
+        val f = start("1.4.0")
+        now += 60_000
+        val results = repo.autoUpdate(sessionInProgress = false, bare)
+        val applied = results.single() as AutoUpdateResult.Applied
+        (applied.fromVersion to applied.toVersion) shouldBe ("1.4.0" to newest())
+        applied.notify shouldBe true
+        applied.title shouldBe "One-arm pull-up"
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe newest()
+        val row = db.challengeEvents().forEnrollment(f.enrollment.id).last()
+        row.event_type shouldBe EventTypes.MIGRATED
+        Json.parseToJsonElement(row.payload).jsonObject["source"].toString() shouldBe "\"auto\""
+        // Read back, the payload keeps its source; a fresh repository folds to the same state.
+        (EventCodec.decode(applied.outcome.folded.def, UUID.fromString(row.id), row.event_type, Instant.ofEpochMilli(row.occurred_at), LocalDate.parse(row.local_date), Json.parseToJsonElement(row.payload).jsonObject, null).payload as EventPayload.Migrated).source shouldBe "auto"
+        StateJson.hash(make().folded(f.enrollment.id).state) shouldBe db.enrollments().get(f.enrollment.id)!!.state_hash
+        // Nothing newer is left.
+        repo.autoUpdate(sessionInProgress = false, bare) shouldBe emptyList()
+    }
+
+    @Test
+    fun `an update waits while a workout session is in progress (D145)`() = blocking {
+        val f = start("1.4.0")
+        val r = repo.autoUpdate(sessionInProgress = true, bare).single() as AutoUpdateResult.Deferred
+        (r.toVersion to r.reason) shouldBe (newest() to "session_in_progress")
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe "1.4.0"
+        // Once the session is over, it goes in.
+        (repo.autoUpdate(sessionInProgress = false, bare).single() as AutoUpdateResult.Applied).toVersion shouldBe newest()
+    }
+
+    @Test
+    fun `a paused enrollment updates without a notification (D145)`() = blocking {
+        val f = start("1.4.0")
+        now += 60_000
+        repo.record(f.enrollment.id, ChallengeEventDraft(EventTypes.PAUSE, EventPayload.Pause("other"), Instant.ofEpochMilli(now), LocalDate.parse("2026-10-20")))
+        now += 60_000
+        val r = repo.autoUpdate(sessionInProgress = false, bare).single() as AutoUpdateResult.Applied
+        r.notify shouldBe false
+        r.outcome.folded.state.status shouldBe EnrollmentState.PAUSED
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe newest()
+    }
+
+    @Test
+    fun `a version with a varMap stays on the manual path and needs a newer app (D145)`() = blocking {
+        val f = start()
+        val running = f.def.version
+        publish("1.90.0", running, """{"varMap": {"pallofKg": "pallofKg"}, "defaults": {}, "notes": "test"}""")
+        repo.updateFor(f.enrollment.id)!!.version shouldBe "1.90.0"
+        val r = repo.autoUpdate(sessionInProgress = false, bare).single() as AutoUpdateResult.NeedsApp
+        (r.toVersion to r.reason) shouldBe ("1.90.0" to "var_map")
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe running
+    }
+
+    @Test
+    fun `a newer version outside this engine's range is reported, after the versions that apply (D145)`() = blocking {
+        val f = start("1.4.0")
+        val top = newest()
+        val newestRow = db.challengeDefinitions().all().single { it.version == top }
+        db.challengeDefinitions().upsert(newestRow.copy(id = ChallengeLibrary.idOf("oap", "9.0.0").toString(), version = "9.0.0", engine_range = ">=99.0.0 <100.0.0", source = "server"))
+        now += 60_000
+        val results = repo.autoUpdate(sessionInProgress = false, bare)
+        results.map { it::class.simpleName to it.toVersion } shouldBe listOf("Applied" to top, "NeedsApp" to "9.0.0")
+        (results.last() as AutoUpdateResult.NeedsApp).reason shouldBe "engine_range"
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe top
+    }
+
+    @Test
+    fun `a chain of versions is followed to the newest (D145)`() = blocking {
+        val f = start()
+        publish("1.90.0", f.def.version, """{"varMap": {}, "defaults": {}, "notes": "step one"}""")
+        publish("1.91.0", "1.90.0", """{"varMap": {}, "defaults": {}, "notes": "step two"}""")
+        now += 60_000
+        val results = repo.autoUpdate(sessionInProgress = false, bare)
+        results.map { (it as AutoUpdateResult.Applied).toVersion } shouldBe listOf("1.90.0", "1.91.0")
+        (results.last() as AutoUpdateResult.Applied).note shouldBe "step two"
+        db.enrollments().get(f.enrollment.id)!!.definition_version shouldBe "1.91.0"
     }
 }

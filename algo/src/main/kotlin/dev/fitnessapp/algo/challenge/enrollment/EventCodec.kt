@@ -80,11 +80,13 @@ object EventCodec {
             is EventPayload.ManualOverride -> mapOf(
                 "target" to JsonPrimitive(p.target), "value" to ValueJson.encode(p.value), "reason_code" to JsonPrimitive(p.reasonCode),
             )
-            is EventPayload.Migrated -> mapOf(
+            is EventPayload.Migrated -> listOfNotNull(
                 "from_version" to JsonPrimitive(p.fromVersion), "to_version" to JsonPrimitive(p.toVersion),
                 "to_jcs_sha256" to JsonPrimitive(p.toJcsSha256), "var_map" to JsonObject(p.varMap.mapValues { ValueJson.encode(it.value) }.toSortedMap()),
                 "preview_hash" to JsonPrimitive(p.previewHash),
-            )
+                // D145: absent on rows written before it, so their encoding does not change.
+                p.source?.let { "source" to JsonPrimitive(it) },
+            ).toMap()
         }
         val facts = e.engineFacts?.let { "engine_facts" to facts(it) }
         return obj(body + listOfNotNull(facts))
@@ -220,6 +222,7 @@ object EventCodec {
             EventTypes.MIGRATED -> EventPayload.Migrated(
                 p.s("from_version"), p.s("to_version"), p.s("to_jcs_sha256"),
                 TreeMap(p.o("var_map").mapValues { (k, v) -> ValueJson.decode(def.stateVarByName[k]?.type ?: Type.AnyT, v) }), p.s("preview_hash"),
+                p.so("source"),
             )
             else -> EventPayload.Empty
         }
