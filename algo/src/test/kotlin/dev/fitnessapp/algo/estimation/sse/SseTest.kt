@@ -136,14 +136,36 @@ class SseTest {
     }
 
     @Test
-    fun `cold start from the first normal set, then the rest update it`() {
+    fun `cold start from the median normal set, then the rest update it`() {
         val r = run(sessionA(), priors = emptyMap())
         val st = r.next.getValue(key)
         st.trend.nObs shouldBe 4
         r.sets.first().residual.shouldBeNull()
         r.states.single().lPrior.shouldBeNull()
-        r.trace.map { it.code } shouldBe listOf("sse.cold_start.first_set")
+        // z by set: a0 112.98, a1 112.55, a2 115.66, a3 113.69 kg -> sorted a1, a0, a3, a2; the lower middle is a0.
+        r.trace.map { it.code to it.entity } shouldBe listOf("sse.cold_start.median_set" to "a0")
         (Det.exp(st.trend.l) in 112.0..115.0) shouldBe true
+    }
+
+    @Test
+    fun `D143 one light first set does not anchor the cold start`() {
+        // The second user's 20 November split squat in miniature: a light first set, then agreeing heavy sets.
+        val start = Instant.parse("2026-10-08T17:45:00Z")
+        val light = set("l", start.plusSeconds(120L).toString(), 50.0, 5, 3.0)
+        val r = run(listOf(light) + sessionA(), priors = emptyMap())
+        val st = r.next.getValue(key)
+        st.trend.nObs shouldBe 5
+        r.trace.first().code shouldBe "sse.cold_start.median_set"
+        (r.trace.first().entity in setOf("a0", "a1", "a2", "a3")) shouldBe true
+        // The light set alone implies about 58 kg; the heavy sets about 113 kg. The state follows the heavy sets.
+        (Det.exp(st.trend.l) > 100.0) shouldBe true
+    }
+
+    @Test
+    fun `a single set starts the state at that set`() {
+        val r = run(sessionA().take(1), priors = emptyMap())
+        r.trace.map { it.code to it.entity } shouldBe listOf("sse.cold_start.median_set" to "a0")
+        r.next.getValue(key).trend.l shouldBe (Det.ln(r.sets.single().e1rmKg) plusOrMinus 0.0002)
     }
 
     @Test
