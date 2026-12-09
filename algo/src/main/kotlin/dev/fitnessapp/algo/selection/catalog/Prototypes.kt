@@ -50,6 +50,9 @@ object Prototypes {
         val hold = d.timed
         val tags = proto.tags.filter { it !in DROPPED_TAGS }.toMutableSet()
         if (laterality == "bilateral") tags -= UNILATERAL_TAGS else tags += "unilateral"
+        // D142: the prototype's dumbbell count stays only where it still applies to the copy.
+        if (d.equipmentClass != "dumbbell" || laterality != "bilateral") tags -= CatalogDomains.ONE_DUMBBELL
+        if (d.equipmentClass != "dumbbell" || laterality == "bilateral") tags -= CatalogDomains.TWO_DUMBBELLS
         return proto.copy(
             slug = d.slug,
             nameEn = d.nameEn.trim(),

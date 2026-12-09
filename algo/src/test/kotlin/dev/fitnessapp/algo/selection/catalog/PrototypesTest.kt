@@ -15,7 +15,7 @@ class PrototypesTest {
         requireNotNull(javaClass.getResource("/fitness/$path")) { "missing resource $path" }.readText(Charsets.UTF_8)
 
     private val taxonomy = Taxonomy.parse(resource("reference/muscle_groups.json"), resource("reference/muscle_regions.json"))
-    private val doc = CatalogDoc.parse(resource("catalog/catalog-1.0.7.json"))
+    private val doc = CatalogDoc.parse(resource("catalog/catalog-1.0.8.json"))
     private val catalog = Catalog(doc, taxonomy)
     private val stations: Set<String> = Json.parseToJsonElement(resource("reference/equipment_types.json"))
         .jsonObject.getValue("rows").jsonArray.map { it.jsonObject.getValue("key").jsonPrimitive.content }.toSet()
@@ -47,6 +47,18 @@ class PrototypesTest {
             }
         }
         problems.shouldBeEmpty()
+    }
+
+    @Test
+    fun `D142 a copy keeps the dumbbell count only while it still applies`() {
+        val split = table.getValue("lunge" to "dumbbell")
+        split.dumbbellsHeld shouldBe 2
+        Prototypes.copy(split, draft(split, "dumbbell", true, false), doc.catalogVersion).dumbbellsHeld shouldBe 2
+        Prototypes.copy(split, draft(split, "dumbbell", false, false), doc.catalogVersion).dumbbellsHeld shouldBe null
+        val goblet = table.getValue("squat" to "dumbbell")
+        goblet.dumbbellsHeld shouldBe 1
+        Prototypes.copy(goblet, draft(goblet, "dumbbell", false, false), doc.catalogVersion).dumbbellsHeld shouldBe 1
+        Prototypes.copy(goblet, draft(goblet, "dumbbell", true, false), doc.catalogVersion).dumbbellsHeld shouldBe null
     }
 
     @Test

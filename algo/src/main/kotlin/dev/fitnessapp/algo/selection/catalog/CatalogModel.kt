@@ -68,6 +68,17 @@ data class CatalogExercise(
     fun js(joint: String): Int = jointStress[joint] ?: 0
 
     /**
+     * Dumbbells held per logged row (D142, B2.6): 2 with the `two_dumbbells` tag, 1 with `one_dumbbell`, else null and
+     * LOAD-1 derives it from the laterality (2 bilateral, 1 per side).
+     */
+    val dumbbellsHeld: Int?
+        get() = when {
+            CatalogDomains.TWO_DUMBBELLS in tags -> 2
+            CatalogDomains.ONE_DUMBBELL in tags -> 1
+            else -> null
+        }
+
+    /**
      * Whether D10's safety rules (WE-S1, WE-S5, the RIR floor) apply in load mode [mode]: every `high_risk` lift, except
      * that a dip is high-risk only when loaded (D80: D10 names "loaded dips"; a bodyweight dip may go to RIR 0).
      */
@@ -134,11 +145,17 @@ object CatalogDomains {
     val RESERVED_TAGS = listOf(
         "challenge", "prehab", "skill", "core", "hang", "home", "pull_heavy", "grip_heavy", "elbow_flexor_heavy",
         "supinated_curl", "unilateral", "unilateral_pull", "heavy_unilateral", "eccentric", "elbow_stress_high",
-        "axial_heavy", "overhead_press_heavy", "unstrapped_deadlift", "no_grip", HELD_LOAD,
+        "axial_heavy", "overhead_press_heavy", "unstrapped_deadlift", "no_grip", HELD_LOAD, TWO_DUMBBELLS, ONE_DUMBBELL,
     )
 
     /** D102: the added load of a bodyweight-plus-external exercise is held plates (a back extension), not the dip belt. */
     const val HELD_LOAD: String = "held_load"
+
+    /** D142: a unilateral or alternating dumbbell lift done with a dumbbell in each hand (split squat, lunge). */
+    const val TWO_DUMBBELLS: String = "two_dumbbells"
+
+    /** D142: a bilateral dumbbell lift done with one dumbbell held in both hands (goblet squat). */
+    const val ONE_DUMBBELL: String = "one_dumbbell"
     val COEFF_LEVELS = listOf(0.25, 0.5, 0.75, 1.0)
 
     /** CAT-1 V3: a non-exempt exercise needs one region at this coefficient or above (C10). */

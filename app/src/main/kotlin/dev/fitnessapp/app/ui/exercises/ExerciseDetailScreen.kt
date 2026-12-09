@@ -287,6 +287,11 @@ private fun loadingLine(e: CatalogExercise, station: (String) -> String): String
             add(if (dev.fitnessapp.algo.selection.catalog.CatalogDomains.HELD_LOAD in e.tags) "can be loaded with held plates (at most 2)" else "can be loaded with the dip belt")
         }
         if ("assisted_machine" in e.allowedLoadModes && mode != LoadMode.ASSISTED_MACHINE) add("can be assisted")
+        // D142: the lifts whose dumbbell count differs from the laterality default.
+        when (e.dumbbellsHeld) {
+            2 -> add("a dumbbell in each hand, weight per hand")
+            1 -> add("one dumbbell held in both hands")
+        }
         if (e.requiresStation.isNotEmpty()) add("needs " + e.requiresStation.joinToString(", ", transform = station))
     }
     return (listOf(base) + extra).joinToString("; ")

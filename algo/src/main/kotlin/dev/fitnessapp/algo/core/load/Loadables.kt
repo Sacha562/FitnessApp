@@ -103,7 +103,9 @@ object Loadables {
     }
 
     private fun dumbbells(s: LoadScheme.Dumbbells, ctx: Context, params: ParamView): List<LoadPoint> {
-        val count = if (ctx.exercise.laterality == Laterality.BILATERAL) 2 else 1
+        // B2.6, D142: a pair for bilateral lifts and one per side row, unless the catalog says otherwise (a split squat
+        // holds a pair per side, a goblet squat one dumbbell in both hands).
+        val count = ctx.exercise.dumbbellsHeld ?: if (ctx.exercise.laterality == Laterality.BILATERAL) 2 else 1
         val u = LoadModel.unitKg(s.unit, params)!!
         return s.values.map { v ->
             val per = Grid.kg(v * u)

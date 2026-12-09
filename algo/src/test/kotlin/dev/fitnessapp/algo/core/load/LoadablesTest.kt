@@ -92,6 +92,22 @@ class LoadablesTest {
     }
 
     @Test
+    fun `D142 a split squat holds a pair per side and a goblet squat one dumbbell`() {
+        val db = LoadScheme.Dumbbells("kg", listOf(5.0, 8.0))
+        val split = ExerciseLoadAttrs(0.0, 0.0, Laterality.UNILATERAL, listOf(LoadMode.EXTERNAL), dumbbellsHeld = 2)
+        val s = Loadables.enumerate(db, Loadables.Context(split, null), params)
+        s.map { it.implementCount } shouldBe listOf(2, 2)
+        s.map { it.nativeValue } shouldBe listOf(5.0, 8.0)
+        s.map { it.perImplementKg } shouldBe listOf(5.0, 8.0)
+        s.map { it.addedKg } shouldBe listOf(10.0, 16.0)
+        s.map { it.wSys } shouldBe listOf(10.0, 16.0)
+        val goblet = ExerciseLoadAttrs(0.0, 0.0, Laterality.BILATERAL, listOf(LoadMode.EXTERNAL), dumbbellsHeld = 1)
+        val g = Loadables.enumerate(db, Loadables.Context(goblet, null), params)
+        g.map { it.implementCount } shouldBe listOf(1, 1)
+        g.map { it.addedKg } shouldBe listOf(5.0, 8.0)
+    }
+
+    @Test
     fun `lb dumbbells keep added equal to count x per-hand kg`() {
         val db = LoadScheme.Dumbbells("lb", listOf(25.0, 35.0))
         val bench = ExerciseLoadAttrs(0.0, 0.0, Laterality.BILATERAL, listOf(LoadMode.EXTERNAL))

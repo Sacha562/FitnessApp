@@ -710,7 +710,7 @@ Every set is sorted ascending by `w_sys`, de-duplicated on the KG grid with tole
 | `plates` (barbell) | total including the bar, e.g. "60 kg" | `added_kg = bar_kg + 2 * sum(pairs)`, `implement_base_kg = 0` | pairs per plate size `p_i` = `floor(count_i / 2)`; all totals `bar_kg + 2 * sum(j_i * p_i)` with `0 <= j_i <= pairs_i`. Default inventory while unconfirmed: bar 20, plates 25/20/15/10/5/2.5/1.25 x 20 each (unlimited, params 1.0.1) (`load.default_plate_inventory`, unverified, F7) |
 | `plates` (Smith, plate-loaded leg press) | plates only, e.g. "140 kg" | `added_kg = 2 * sum(pairs)`, `implement_base_kg` = the scheme's `base_kg` (the machine's own moving mass, D68), else the exercise's `implement_base_kg` (Smith bar or sled) | as above without the bar; if both are unknown (null; F7 asks), `w_sys` is undefined and RX-1 uses DOUBLE on the native value (B9.6) |
 | `belt` | added kg, e.g. "BW + 22.5 kg" | `added_kg` = sum of the chosen plates (plus a dumbbell) | all multisets of the belt inventory with at most `max_items` items and sum <= `max_kg`; if `dumbbells_on_belt`, also `d + s` for each dumbbell value `d` and multiset `s` with at most `max_items - 1` items. Defaults `max_kg` 60, `max_items` 4 (expert-opinion, editable in the checklist) |
-| `dumbbells` | per hand, e.g. "22.5 kg" | `added_kg = implement_count * v` | the inventory list `values`; `implement_count` = 2 for bilateral lifts, 1 for each unilateral or alternating side row (B2.6) |
+| `dumbbells` | per hand, e.g. "22.5 kg" | `added_kg = implement_count * v` | the inventory list `values`; `implement_count` = 2 for bilateral lifts, 1 for each unilateral or alternating side row, unless a catalog tag says otherwise (B2.6, D142) |
 | `stack` | the stack label in its unit | `added_kg = (v + addon) * unit_kg * ratio` | `v = start + i * step`, `i = 0..floor((max - start) / step)`; at most one add-on from `add_on_steps` per set (add-ons are mutually exclusive). For `unit = level` the stack may carry `level_kg` (C43), and then `unit_kg(level) = level_kg`; a level stack **without** `level_kg` is ordinal: `w_sys` is undefined, RX-1 uses DOUBLE on the level and SSE-1 skips it (C43) |
 | `pin_assist` | the pin in lb, e.g. "Pin 40 lb" | `assist_kg = assistKg(pin)` | pins from `min` to `max` in `step`; `max = null` (not yet asked) uses `load.pin_max_unknown_native` (100 lb) |
 | `bodyweight` | "BW" | 0 | `{0}` |
@@ -745,6 +745,12 @@ gap. The gap between the continuous ideal and the chosen loadable is still logge
 - Dumbbell values are always **per hand** in the UI and in `input_value`; `implement_count` is 2 for
   bilateral lifts (DB bench: `added_kg = 2v`, `w_sys = 2v`) and 1 per side row for unilateral or
   alternating lifts (`w_sys = v` per side). Volume load for reviews follows `added_kg` (DATA_MODEL 9.6.4).
+- Two catalog tags override that default (D142, `load` 1.2.0): `two_dumbbells` on a unilateral or alternating lift
+  held with a dumbbell in each hand (Bulgarian split squat, reverse and walking lunge, step-up, single-leg RDL)
+  gives `implement_count` 2 per side row (`w_sys = 2v` per side); `one_dumbbell` on a bilateral lift held with one
+  dumbbell in both hands (goblet squat) gives `implement_count` 1 (`w_sys = v`). The inventory stays per hand, so a
+  pair moves the per-side load in steps of twice the rack step. Without either tag the default holds, and custom
+  exercises keep a copied tag only while it still applies (dumbbell equipment, matching laterality).
 - The pin applies to both sides by default (one pin per set, UX 11.7.1); a per-side pin is stored per row.
 
 ### B2.7 One scale across modes
