@@ -1,13 +1,13 @@
 {
     "persona": "missed_weeks",
     "proposals": "approved",
-    "definition": "oap@1.16.0",
-    "definition_jcs_sha256": "ff80cd2a54194c7a589827e747ddbace03b8aef2bfce46d8dc0a7d16a595df65",
+    "definition": "oap@1.17.0",
+    "definition_jcs_sha256": "eee44a27474c5fd8e68f9b6f13fc1ed445dddd352d2b7bfaf9cf8e9cd22f5a57",
     "engine_version": "1.36.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 420,
-    "audit_rows": 300,
-    "final_state_hash": "12fde22fdcdbc3dca2dd55c1a493f561f1d6ae1ac127d5214f4b06af72387c44",
+    "audit_rows": 346,
+    "final_state_hash": "f6e6b4d610fb917ca57b863dbe58d0ac4bf86cd2efb19cb33e3bfdb57f3184cb",
     "violations": [],
     "weeks": [
         {
@@ -168,6 +168,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "applied": 1
                 },
@@ -312,6 +315,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -401,6 +407,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -486,6 +495,9 @@
                 },
                 "prog.C.pin.easy": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "no_effect": 1
@@ -664,6 +676,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -732,6 +747,9 @@
             "fired": {
                 "prog.C.pin.easy": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 1
                 },
                 "prog.plank": {
                     "no_effect": 1
@@ -872,6 +890,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -959,6 +980,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -1044,6 +1068,9 @@
                 },
                 "prog.C.pin.easy": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "no_effect": 1
@@ -1271,6 +1298,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -1357,6 +1387,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -1442,6 +1475,9 @@
                 },
                 "prog.C.pin.easy": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "no_effect": 1
@@ -1709,6 +1745,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.wpu.A": {
                     "applied": 1
                 },
@@ -1798,6 +1837,9 @@
                 "prog.C.pin.easy": {
                     "applied": 1
                 },
+                "prog.pallof": {
+                    "no_effect": 3
+                },
                 "prog.plank": {
                     "no_effect": 1
                 },
@@ -1883,6 +1925,9 @@
                 },
                 "prog.C.pin.easy": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "no_effect": 1
@@ -1972,6 +2017,9 @@
                 },
                 "prog.finger": {
                     "applied": 1
+                },
+                "prog.pallof": {
+                    "no_effect": 3
                 },
                 "prog.plank": {
                     "no_effect": 1
