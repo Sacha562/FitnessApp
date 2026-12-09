@@ -2435,6 +2435,9 @@ A release for other people is a GitHub release of `Sacha562/FitnessApp`:
 3. Tag the commit `v0.<milestone>.<versionCode>` (for example `v0.0.163`), push the tag, and create
    the release with `gh release create <tag> FitnessApp-<versionName>.apk --notes-file <notes>`. Never
    mark it a draft or pre-release if the app should offer it, and attach exactly one `.apk`.
+4. Notes (D150): start with `## What's new`, one short line per change in everyday words (no decision ids,
+   module names or internal terms), then `## Install or update` and `## Verify` (APK and certificate
+   SHA-256, version). The app's prompt shows only the first section.
 
 The app (`dev.fitnessapp.app.update`) reads `https://api.github.com/repos/<UPDATE_REPO>/releases/latest`
 unauthenticated (60 requests per hour per IP, far above one per day). `BuildConfig.UPDATE_REPO` holds

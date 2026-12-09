@@ -80,6 +80,16 @@ class ReleasesTest {
     }
 
     @Test
+    fun `D150 the prompt shows only the first section of the notes`() {
+        val md = "## What's new\n\n- Tap a finished exercise to add sets.\n\n## Install or update\n\n- Download the APK.\n\n## Verify\n\n- SHA-256: `ab`\n"
+        Releases.plainNotes(Releases.firstSection(md)) shouldBe "• Tap a finished exercise to add sets."
+        Releases.firstSection("Just a line.\n- two") shouldBe "Just a line.\n- two"
+        Releases.firstSection("\n## Only\n\n```\n# not a heading\n```\nend") shouldBe "\n```\n# not a heading\n```\nend"
+        val r = Releases.parseLatest(body(notes = "## What's new\\n\\n- One\\n\\n## Verify\\n\\n- hash"))!!
+        r.notes shouldBe "• One"
+    }
+
+    @Test
     fun `cached apk names carry their version code`() {
         Releases.cachedCode("FitnessApp-170.apk") shouldBe 170
         Releases.cachedCode("FitnessApp-170.apk.part") shouldBe 170

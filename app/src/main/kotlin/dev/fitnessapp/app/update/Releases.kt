@@ -14,7 +14,7 @@ data class Release(
     val versionName: String,
     /** The tag's last number: the release build's `versionCode` (ANDROID.md 5.5). */
     val versionCode: Int,
-    /** The release notes as plain text (markdown markers removed). */
+    /** The release notes' first section ("What's new") as plain text, markdown markers removed (D150). */
     val notes: String,
     val apkUrl: String,
     val apkName: String,
@@ -50,7 +50,7 @@ object Releases {
             tag = tag,
             versionName = tag.removePrefix("v"),
             versionCode = code,
-            notes = plainNotes(o.str("body").orEmpty()),
+            notes = plainNotes(firstSection(o.str("body").orEmpty())),
             apkUrl = asset.str("browser_download_url")!!,
             apkName = asset.str("name")!!,
             apkSize = (asset["size"] as? JsonPrimitive)?.longOrNull ?: 0L,
@@ -63,6 +63,24 @@ object Releases {
 
     /** Version code of a downloaded `FitnessApp-<code>.apk` (or `.part`), null for other names. */
     fun cachedCode(fileName: String): Int? = Regex("""^FitnessApp-(\d+)\.apk(\.part)?$""").matchEntire(fileName)?.groupValues?.get(1)?.toIntOrNull()
+
+    /**
+     * The first section of release notes markdown, without its heading (D150): the update prompt shows what changed,
+     * not the install and verification sections meant for the GitHub page. Notes without headings stay whole.
+     */
+    fun firstSection(markdown: String): String {
+        val heading = Regex("""^#{1,6}\s+""")
+        val lines = markdown.replace("\r\n", "\n").split('\n').dropWhile { it.isBlank() }
+        val body = if (lines.isNotEmpty() && heading.containsMatchIn(lines[0])) lines.drop(1) else lines
+        var fence = false
+        val out = mutableListOf<String>()
+        for (l in body) {
+            if (l.trimStart().startsWith("```")) fence = !fence
+            if (!fence && heading.containsMatchIn(l)) break
+            out += l
+        }
+        return out.joinToString("\n")
+    }
 
     /**
      * Release notes markdown as plain text for the prompt: code blocks dropped, headings, emphasis and backticks

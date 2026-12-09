@@ -3169,7 +3169,7 @@ builds check only when asked.
 
 * **Prompt.** A release whose version code (the last number of its tag `v0.<m>.<versionCode>`) is
   above the installed one opens the dialog "Update available": "Version 0.0.170 is out. You have
-  0.0.163. Download: 4.8 MB.", the release notes as plain text in a scrollable block, and the buttons
+  0.0.163. Download: 4.8 MB.", the release notes' "What's new" section as plain text in a scrollable block (D150: the install and verify sections stay on the GitHub page), and the buttons
   "Update" and "Later". It appears only on the main tabs, never over a live session, test day or
   summary. "Later" closes it until a check finds the release again (the next day at the earliest).
 * **Download.** "Update" shows "Downloading… 45%" with a progress bar and Cancel. The APK is checked
