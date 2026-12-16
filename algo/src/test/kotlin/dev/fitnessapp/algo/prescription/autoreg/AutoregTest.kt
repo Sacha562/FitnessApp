@@ -283,6 +283,44 @@ class AutoregTest {
         r.stopReason.shouldBeNull()
     }
 
+    /**
+     * Reverse wrist curl of 2026-12-11 (D157): DOUBLE 2 x 6 kg x 16 then a back-off 2 x 5 kg x 13, 12-20 at q* 3, rest
+     * 30 s, M_use 19.51, k 26.56; dumbbell pairs in 2 kg steps of the total.
+     */
+    private val wristCurl = ExerciseFacts("reverse_wrist_curl", CurveClass.UPPER_ISOLATION, 0.0, 0.0, sortedMapOf("forearms" to 1.0))
+    private val wcInput = RxInput(
+        exerciseId = wristCurl.exerciseId, side = "both", isolation = true, highRisk = false, bodyweightOnly = false,
+        scheme = scheme(SchemeKind.RANGE, 12, 20, 3.0), sets = 2, restsS = listOf(30.0),
+        loadables = (1..10).map { it * 2.0 } + (6..25).map { it * 4.0 }, k = 26.5646987125,
+        estimate = RxEstimate(Det.ln(19.51), 0.00314671199843),
+    )
+    private val wcPlan = Rx.modelMode(wcInput, params.fork()).let { m ->
+        m.copy(mode = RxMode.DOUBLE, sets = m.sets.mapIndexed { n, s -> s.copy(wSys = listOf(12.0, 10.0)[n], targetReps = listOf(16, 13)[n]) })
+    }
+
+    private fun wcRun(w: Double, reps: Int, rir: Double) = Autoreg.evaluate(
+        AutoregInput(wcInput, wcPlan, Sse.prepare(listOf(set("w1", "2026-12-11T12:23:04Z", w, reps, rir, exercise = wristCurl.exerciseId,
+            loadMode = LoadMode.EXTERNAL)), FACTS + (wristCurl.exerciseId to wristCurl), RirCal.initial(params), params)),
+        params.fork(),
+    )
+
+    @Test
+    fun `the planned back-off load counts for the fatigue stop floor (D157)`() {
+        // 12 kg x 16 at RIR 1, as the model expected. Before D157 the floor was 0.85 x 12 kg = 10.2 kg, so the planned
+        // 10 kg back-off was never tried and no load from 12 kg up reaches 12 reps: a fatigue stop.
+        val r = wcRun(12.0, 16, 1.0)
+        r.stopReason.shouldBeNull()
+        (r.kind != SuggestionKind.STOP) shouldBe true
+    }
+
+    @Test
+    fun `a set far short of its plan still advises a fatigue stop with the back-off load in the floor (D157)`() {
+        // 12 kg x 9 at RIR 0: even the planned 10 kg leaves well under 12 reps.
+        val r = wcRun(12.0, 9, 0.0)
+        r.kind shouldBe SuggestionKind.STOP
+        r.stopReason shouldBe "fatigue"
+    }
+
     private fun prepared(sets: List<LoggedSet>) = Sse.prepare(sets, FACTS, RirCal.initial(params), params).filter { it.set.setKind != "warmup" }
 
     private fun restInput(vararg sets: LoggedSet, rule: Boolean = false) = AutoregInput(
