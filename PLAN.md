@@ -67,7 +67,7 @@ Full list with reasoning: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 |---|---|
 | Platform | Native **Kotlin + Jetpack Compose**, Material 3. Built from the command line on your PC (JDK 21 + Android SDK command-line tools, no Android Studio), installed over Wi-Fi with adb. |
 | Phone | **Xiaomi / OnePlus / Oppo class**: aggressive battery management, so the rest timer gets every reliability measure. |
-| Users | **Only you** (allowlist), but everything is built generically so a friend can be added later with one row. |
+| Users | **Anyone can register** in the app on the dedicated fitness project (D151), behind a kill switch that returns it to allowlist-only access; the app also works **without an account**, local-only (D152). Everything is built generically, so nothing assumes the user is you. |
 | OAP program | **The app becomes the source of truth.** Current state is imported at cutover; Todoist session tasks are retired (after you confirm); the artifact becomes a frozen reference. |
 | Extra training | **Separate legs/push sessions are allowed** on challenge gap days, never the day before session B or a test day. Optional add-on blocks after C and A. Default max 4 gym visits/week. |
 | Muscle goals | **You set them in the app** (presets: legs only, no legs, pull focus with push+legs maintained, balanced, custom). |
@@ -82,7 +82,7 @@ Full list with reasoning: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 | Android Auto Backup | **Off**; Supabase sync and the monthly export are the backups. |
 | Calendar | **Read + auto-write.** Challenge sessions and test days for this and next week are written automatically, with a marker so the app only ever edits its own events. General sessions are written when you accept them. |
 | Language | **English, decimal point.** Dutch calendar titles are still recognised. |
-| Database | New schema `fitness` in the shared (Free plan) project; you add it to the Data API's exposed schemas; I apply each migration through the Supabase MCP after you have seen it. |
+| Database | New schema `fitness` in the shared (Free plan) project; you add it to the Data API's exposed schemas; I apply each migration through the Supabase MCP after you have seen it. Fitness then moves to a dedicated Supabase project of its own (D151; `supabase/bootstrap/README.md`), and the shared project keeps its fitness schemas as a read-only archive. |
 
 ---
 
@@ -169,6 +169,10 @@ OAP thresholds, many app "facts"), the constant is marked weak/expert-opinion an
          │  Supabase MCP (read views, apply reviewed migrations, write params)
    Claude Code on your PC  ──  :sim (simulation + replay CLI, same :algo code)
 ```
+
+The diagram shows the shared project, where fitness lived from M0. D151 moves fitness to a dedicated Supabase
+project (`mgentnlkiyjgfntheipt`) with the same three schemas and no chess app beside them, where anyone can create
+an account in the app; `supabase/bootstrap/README.md` describes how that project is built.
 
 Key properties:
 
@@ -824,7 +828,8 @@ the OnePlus battery guidance applies; the application id `dev.fitnessapp` is con
 - Editing the challenge schedule (preferred days and times) and the habit times: moved out of setup by D35 and not
   built yet; needed before or at the cutover (M2b.6).
 - Health Connect, widget, GitHub Actions + Obtainium (M6).
-- Adding your friend as a user (allowlist row + onboarding pass).
+- Adding your friend as a user (allowlist row + onboarding pass): superseded by D151, because anyone can now create
+  an account in the app on the dedicated project.
 
 ---
 

@@ -2,6 +2,7 @@ package dev.fitnessapp.data.account
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -154,6 +155,60 @@ class AccountStoreTest {
         store.userId().shouldBeNull()
         store.pendingAdoption().shouldBeNull()
         store.sweepFrom().shouldBeNull()
+    }
+
+    @Test
+    fun `an erase forgets the account and stays recorded until it ends`() {
+        store.remember(new, "n@b.c", current)
+        store.beginWipe()
+        store.wipePending() shouldBe true
+        store.mode() shouldBe AccountMode.NONE
+        store.userId().shouldBeNull()
+        store.syncsWith(current) shouldBe false
+        // Survives a process death (a new store over the same preferences).
+        AccountStore(app, legacy).wipePending() shouldBe true
+
+        store.endWipe()
+        store.wipePending() shouldBe false
+        store.mode() shouldBe AccountMode.NONE
+    }
+
+    @Test
+    fun `no account can start while an erase is pending`() {
+        store.beginWipe()
+        shouldThrow<IllegalStateException> { store.startLocal() }
+        store.remember(new, "n@b.c", current)
+        store.mode() shouldBe AccountMode.NONE
+        store.userId().shouldBeNull()
+        // forget() (the auth sign-out's) keeps the record; only the erase itself ends it.
+        store.forget()
+        store.wipePending() shouldBe true
+        store.endWipe()
+        store.startLocal()
+        store.mode() shouldBe AccountMode.LOCAL
+    }
+
+    @Test
+    fun `beginning an erase also drops a recorded move and a sweep`() {
+        store.startLocal()
+        store.beginAdoption(new, null, current)
+        store.completeAdoption()
+        store.beginAdoption("0c0c0c0c-0000-4000-8000-000000000003", null, current)
+        store.beginWipe()
+        store.pendingAdoption().shouldBeNull()
+        store.sweepFrom().shouldBeNull()
+    }
+
+    @Test
+    fun `only a local-only or moved account needs a move`() {
+        store.needsMove(current) shouldBe false
+        store.startLocal()
+        store.needsMove(current) shouldBe true
+        store.forget()
+        store.remember(old, "a@b.c", legacy)
+        store.needsMove(current) shouldBe true
+        // An account on the build's server needs no move, whether or not the build syncs (the sandbox does not, F27).
+        store.needsMove(legacy) shouldBe false
     }
 
     @Test

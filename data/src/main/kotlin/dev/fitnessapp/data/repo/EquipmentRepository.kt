@@ -135,7 +135,12 @@ class EquipmentRepository(
                 load_scheme = scheme, calibration_rev = (old?.calibration_rev ?: 1) + if (calibrationChanged) 1 else 0,
                 calibration_source = d.calibrationSource, confirmed_at = old?.confirmed_at,
             )
-            val unchanged = old != null && old == kept.copy(client_updated_at = old.client_updated_at, server_updated_at = old.server_updated_at)
+            // Only the columns the checklist decides: the stamps (device, app version, times) of a row pulled from
+            // another phone, written by an older build or by a migration do not make it "changed".
+            val unchanged = old != null && old.deleted_at == null && old.user_id == kept.user_id &&
+                old.gym_id == kept.gym_id && old.label == kept.label && old.available == kept.available &&
+                old.scheme_type == kept.scheme_type && old.load_scheme == kept.load_scheme &&
+                old.calibration_source == kept.calibration_source
             if (unchanged && (!confirmed || old.confirmed_at != null)) continue
             val row = if (confirmed) kept.copy(confirmed_at = now) else kept
             db.gymEquipment().upsert(row)

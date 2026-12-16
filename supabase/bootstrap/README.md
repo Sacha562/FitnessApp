@@ -39,8 +39,8 @@ version prefix of each file is the shared project's version), minus the files of
 `supabase/bootstrap/` take the place of the original they replace. Every file was applied in one MCP call on the shared
 project, so each fits one call here too. Files 7 to 12 build the params set in a `draft` row that file 12 activates,
 and files 35 to 39 and 41 to 46 stage the OAP definition text that the last part of each group checks and publishes:
-those groups must run complete and in order. Migration 093 is still in `supabase/migrations/pending/` at the time of
-writing; if it has been applied to the shared project and renamed by then, use its renamed file in place 111.
+those groups must run complete and in order. Migration 093 was applied to the shared project on 2026-12-16 (version
+`20261216170407`); place 111 names its renamed file.
 
 | # | File | `apply_migration` name |
 |---|------|------------------------|
@@ -154,7 +154,27 @@ writing; if it has been applied to the shared project and renamed by then, use i
 | 108 | `supabase/migrations/20261209182437_fitness_090_definition_auto_update_event.sql` | `fitness_090_definition_auto_update_event` |
 | 109 | `supabase/migrations/20261209182629_fitness_091_oap_v1_17_0.sql` | `fitness_091_oap_v1_17_0` |
 | 110 | `supabase/migrations/20261209190459_fitness_092_params_1_0_10_autoreg_1_5_0.sql` | `fitness_092_params_1_0_10_autoreg_1_5_0` |
-| 111 | `supabase/migrations/pending/fitness_093_open_registration.sql` | `fitness_093_open_registration` |
+| 111 | `supabase/migrations/20261216170407_fitness_093_open_registration.sql` | `fitness_093_open_registration` |
+
+### How the bootstrap of 2026-12-16 was applied
+
+On 2026-12-16 migrations 1 to 110 of the list above were applied through the dashboard SQL editor of the new project,
+one migration per run, and not through `apply_migration`: the MCP connector to the new project was not available yet,
+and sending 1.15 MB of SQL through tool calls was impractical. Two rules came out of that run, and anyone who uses the
+editor route again must follow them:
+
+- Every run holds exactly one migration. `now()` is the time at which the server received the client's message, so
+  several migrations pasted into one run share the same `now()`. `fitness_private.tg_sync_row` then treats a later
+  migration's update of a global exercise row as a stale write (its `client_updated_at` equals the stored one) and keeps
+  the stored row without an error; the 045 reference file then fails its own assertion.
+- The editor turns pasted LF line endings into CRLF, which changes function bodies and multi-line literals. Set the
+  editor's model to LF before running a migration.
+
+Afterwards the schema signature (`schema_signature.sql`) and a content fingerprint of every global row matched the
+shared project exactly, apart from timestamps. Because the dashboard route does not write
+`supabase_migrations.schema_migrations`, `list_migrations` on the new project starts with the first migration applied
+through the MCP; the authoritative registry of applied migrations stays DATA_MODEL 13.2. Migration 093 (place 111) is
+applied through the MCP.
 
 ## 3. Migrations that the new project skips, and why
 
@@ -199,8 +219,8 @@ to exist, and both apply cleanly in the rehearsal.
    ```
 
    Closing it again is the same statement with `open = false`; that is the kill switch. While it is closed only
-   allowlisted accounts reach any fitness row (DATA_MODEL 5.4), and the app shows its "not enabled" screen to everyone
-   else.
+   allowlisted accounts reach any fitness row (DATA_MODEL 5.4), and the app shows its no-access screen (UX 8.3) to
+   everyone else.
 
 2. **Expose the `fitness` schema.** In the dashboard, Project Settings, Data API: the Data API stays enabled and
    `fitness` is added to the exposed schemas next to `public` and `graphql_public` (F2, C25). `fitness_private` and
@@ -214,7 +234,9 @@ to exist, and both apply cleanly in the rehearsal.
 
 4. **Keys for the app builds.** Claude reads the project URL and the publishable key (`sb_publishable_...`) with the
    MCP `get_project_url` and `get_publishable_keys` and writes them to `local.properties` (`supabase.url`,
-   `supabase.publishableKey`) together with `signup.enabled=true`, without printing the key in chat. No secret or
+   `supabase.publishableKey`) together with `signup.enabled=true`, without printing the key in chat. It also removes
+   `turnstile.siteKey` and `turnstile.baseUrl` from `local.properties` for builds against the new project, because that
+   project has no CAPTCHA (D151) and the Turnstile sheet runs whenever a build has a site key (ANDROID 10.1). No secret or
    service-role key is ever used by the app.
 
 5. **Allowlist the owner's new account (and the second user's).** With the switch open nobody needs an allowlist row
@@ -228,10 +250,11 @@ to exist, and both apply cleanly in the rehearsal.
    exists. Unlike 003 and 062 on the shared project these rows are not migrations, because the ids exist only on the
    new project.
 
-6. **Advisors.** Run `get_advisors` for `security` and `performance`. Expected: no ERROR or WARN finding in the three
-   fitness schemas (RLS is on for every `fitness` table, every function has `search_path = ''`, nothing is granted to
-   `anon`); `unused_index` INFO notices on the new, empty tables are normal, and auth-level notices such as leaked
-   password protection concern the project's auth settings, not the schema.
+6. **Advisors.** Run `get_advisors` for `security` and `performance`. Expected: no finding in the three fitness
+   schemas except the exceptions that DATA_MODEL 17.3 allows: a security-definer lint on `fitness_private.is_allowed()`,
+   and `unused_index` INFO notices on new indexes, which are normal on the new, empty tables (RLS is on for every
+   `fitness` table, every function has `search_path = ''`, nothing is granted to `anon`). Auth-level notices such as
+   leaked password protection concern the project's auth settings, not the schema.
 
 ## 5. Verify
 
@@ -267,7 +290,8 @@ Then run `supabase/bootstrap/schema_signature.sql` on the new project and on the
 one md5 per schema, table (columns, constraints, indexes, policies, triggers, grants and RLS flags), view and function.
 On 2026-12-16 the local fresh replay and the shared project differed in exactly two rows, both from 093:
 `fitness_private.is_allowed()` (new body) and `fitness_private.registration` (new table). Once 093 is applied to the
-shared project the two signatures must be identical. Any other differing row names the object to inspect.
+shared project the two signatures must be identical; on 2026-12-16, after 093 on both projects, they were (76 rows,
+the same hash). Any other differing row names the object to inspect.
 
 Finally, the end-to-end check with the app: a build with the new URL, key and `signup.enabled=true` creates an account,
 passes the access probe (ANDROID 10.4: one row of `muscle_groups`), upserts its profile and syncs.

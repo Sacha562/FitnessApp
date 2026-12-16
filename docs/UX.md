@@ -638,7 +638,7 @@ Offline is the normal case in the gym. Everything works offline except:
 
 | Needs network | Offline behaviour |
 |---|---|
-| First sign-in and the allowlist check | "You need internet for the first sign-in." Retry button. |
+| First sign-in or account creation, and the access check (8.3) | The form shows "No internet. The first sign-in needs a connection." (sign-up: "No internet. Creating an account needs a connection.") and the user tries again; when the access check cannot reach the server, the "No connection" screen offers "Try again" (and "Sign out" when nothing waits for upload, 8.3). "Use without an account" (D152) needs no network. |
 | Pulling newer params, catalog or challenge definitions | Bundled defaults (default params, ~150-exercise catalog, OAP definition) are used; the app pins the params version per session (critique gap). |
 | Upload | Queued in the outbox. |
 
@@ -687,8 +687,8 @@ is false. Tapping opens the matching onboarding permission step.
 | Calendar write failed | Week (Plan it), challenge write-back | Snackbar "Couldn't add to calendar" + "Retry" | Event `calendar_write_failed` |
 | Alarm could not be scheduled | Live Session | Rest card shows "Alarm unavailable: keep the app open" in advisory colour | Event `rest_alarm_failed` |
 | Database write failed (disk full) | Anywhere | Red banner "Phone storage is full. New sets cannot be saved." | Event cannot be stored; shown only |
-| Allowlist rejected | Onboarding | See 8.3 | Sign out |
-| Sign-in failed | Onboarding | Inline field error | Retry |
+| No access (the account is not allowlisted while registration is closed) | Onboarding | See 8.3 | Check again, sign out, or use the app without an account |
+| Sign-in or sign-up failed | Onboarding | Inline field error | Retry |
 | Session restored after the app was killed | Live Session | Info snackbar "Session restored. Rest timer kept running." | none needed |
 
 ---
@@ -763,6 +763,13 @@ fitness schemas is decided on the server after the sign-in (8.3).
   with an app update). The line under the button says what that means. Emits `local_mode_started {}`.
 * Back on the sign-up or sign-in form returns to this screen (also with the back arrow at the top of
   the form); back on this screen leaves the app.
+* The phone has no account on this screen, and the account each choice starts begins empty (D155). Before
+  "Use without an account", or a sign-in or sign-up, gives the phone its account, the app erases what is
+  still on the phone: a sign-out erase that did not finish, a row an unfinished background job wrote after
+  the erase, or the data of a sign-out from before D155, which kept it. Nothing shows for it; if the erase
+  fails the choice does not go ahead and its screen shows "Couldn't remove this phone's data. Try again."
+  (on "Use without an account": "Couldn't start the app without an account. Try again."), and the phone
+  stays without an account.
 
 **Sign up (`onboarding.signup`, D151).**
 
@@ -849,7 +856,7 @@ fitness schemas is decided on the server after the sign-in (8.3).
   session out and shows the password form again. Accounts without a TOTP factor never see this step. The
   code makes the session `aal2`; a password-only session is deleted by the server whenever the user
   verifies MFA in another app of the shared project.
-* There is no "forgot password" link and no password reset (D151, Open issue OI-10).
+* There is no "forgot password" link and no password reset (D151, OI-10).
 * Emits: `onboarding_step_completed {step: signin, duration_ms}`, `signin_failed {error_class}` (no
   email in any payload).
 * Fed by: Supabase auth (`:data`).
@@ -898,6 +905,20 @@ allowlist counts. If the account has no access:
 * "Use without an account" signs out in the same way and then starts local mode (D152) and onboarding,
   as on the welcome screen.
 * Emits: `allowlist_rejected {}` (no email; the user id is in the envelope).
+
+**Other blocking screens before onboarding.** Two more screens use the same layout, each with the masked
+account:
+
+* "Server needs an update" ("The app can't use the server yet. Try again later.") when the server does
+  not expose the fitness schema, with "Check again".
+* "No connection" (the server error, or "The first sign-in needs internet.") when the access check could
+  not reach the server and the phone holds no profile yet, with "Try again".
+
+Both add "Sign out" below the retry only when nothing waits for upload and no dead letter is left: the
+rule of Settings' sign-out (15.12), which empties the phone (D155) and must never drop a change that is
+not uploaded. Whether to show it is decided when the screen opens (and again on every retry). "Sign out"
+erases the phone and opens the welcome screen, as in Settings; there is no confirmation dialog, because
+the account has not been used on this phone beyond the sign-in.
 
 ### 8.4 About and disclaimer (`onboarding.about`)
 
@@ -3359,6 +3380,11 @@ moved text of 15.12) and "Create account or sign in", which opens the move flow 
 the Recovery section are hidden. The export stays, with the line "The export is your only copy outside
 this phone."
 
+**Sandbox build (F27).** A build without sync has accounts that need no move. Its sync tile says "Sync is
+off in this build" and "Your changes stay on this phone." without a button; the move flow is never offered
+there. Which tile shows follows the account (local-only or moved), not whether the phone syncs (ANDROID
+9.9).
+
 ### 15.12 Account (`you.account`)
 
 The Account tile on Settings depends on the account mode (D152, D153, D155):
@@ -3367,10 +3393,18 @@ The Account tile on Settings depends on the account mode (D152, D153, D155):
   changes wait for upload or a dead letter is left: a dialog "Not uploaded yet" says "Some changes
   aren't uploaded yet and would be lost. Sync first." with "Sync now" and "Cancel". Otherwise a
   confirmation dialog asks "Sign out?": "Your data will be removed from this phone. It is kept in your
-  account and comes back when you sign in again.", with "Sign out" and "Cancel". Signing out erases
-  the phone's fitness data (every Room table and the per-account preferences; device preferences such
-  as the device id stay, D155), ends the session and opens the welcome screen (8.2). The next account,
-  or a local-only start, begins empty, and signing in again restores the data from the server.
+  account and comes back when you sign in again.", with "Sign out" and "Cancel". Signing out shows
+  "Signing out…" while it erases the phone's fitness data (every Room table and the per-account
+  preferences; device preferences stay, and the phone gets a new device id so that signing in again
+  brings back everything this phone uploaded, D155), then ends the session and opens the welcome screen
+  (8.2). The next account, or a local-only start, begins empty, and signing in again restores the data
+  from the server.
+* **Sign-out that did not finish.** If the phone's data cannot be erased, the screen stays on "Signing out
+  didn't finish" with "Your data is safe in your account. The app finishes removing it from this phone
+  when you try again, or the next time it opens.", the error line "Couldn't remove this phone's data. Try
+  again." and "Try again". The account is already gone from the phone at that point, so the screen never
+  returns to the app; "Try again" runs the whole erase again, and so does the next start if the app is
+  closed or dies mid-way.
 * **No account (local-only, D152).** "No account" with "Your data stays on this phone only." and
   "Create account or sign in".
 * **Moved (D153).** "Not backed up" with "The app moved to a new server. Create an account there, or
@@ -4700,6 +4734,7 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 | `equipment_confirmed` | Confirm equipment (8.7, 15.5) | gym_equipment | `profile_version`, `changed_from_default[]` (keys only) |
 | `equipment_changed` | an equipment value is edited | gym_equipment | `key`, `from`, `to` |
 | `equipment_calibration_changed` | a calibration field of a machine changes (DATA_MODEL 9.3.3) | gym_equipment | `gym_equipment_id`, `from_scheme`, `to_scheme`, `from_rev`, `to_rev` |
+| `gym_preset_applied` | a bundled gym preset is applied: "I train at Basic-Fit" (8.7) or "Use the Basic-Fit setup" (15.5) (D154) | none | `preset` (basic-fit), `preset_version`, `own_belt` |
 | `rep_preference_changed` | set and rep preference saved (8.8, 15.4, exercise detail) | none | `scope` (global, class_compound, class_isolation, exercise), `exercise_id`?, `field` (sets, rep_range, rir, scheme, rest), `from`, `to`, `warning_rule_ids[]`, `preset_id`? (hypertrophy, strength; D50) |
 | `goal_changed` | a muscle goal or focus changes (8.9, 15.4) | none | `group`, `from`, `to`, `focus_from`, `focus_to`, `via` (preset, manual), `preset_id`? |
 | `preference_changed` | 5-state preference changed (13.4) | exercise | `exercise_id`, `from`, `to`, `surface` (detail, list, session) |
@@ -4718,6 +4753,7 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 | `signup_failed` | sign-up error (8.2, D151), written only when the phone has a user id (in practice the move flow of 15.12) | none | `error_class` (offline, captcha, already_registered, weak_password, invalid_email, signup_disabled, rate_limited, server) |
 | `local_mode_started` | "Use without an account" on the welcome or the no-access screen (8.2, 8.3, D152) | none | (empty; the new local user id is in the envelope) |
 | `allowlist_rejected` | the account has no access (8.3) | none | (empty; the user id is in the envelope) |
+| `account_adopted` | the phone's rows moved into a new account in the move flow (15.12), or a move left unfinished completes at the next app start (DATA_MODEL 11.14, D153) | none | `from_mode` (local, moved), `rows`, `rederived` |
 | `permission_requested` | a runtime permission or settings page is requested | none | `permission` (notifications, exact_alarm, activity_recognition, calendar_read, calendar_write, battery_optimization, promoted_notifications) |
 | `permission_result` | the result returns (8.6) | none | `permission`, `granted`, `can_ask_again` |
 | `exact_alarm_status`, `battery_optimization_status` | checked on onboarding and on each app start | none | `allowed` / `ignoring` |
@@ -4839,7 +4875,8 @@ screen sections and in section 20.
 
 | Screen id | Reads (engine, snapshot kind) | ui modules, controllers | Writes or triggers | Layers |
 |---|---|---|---|---|
-| `onboarding.signin`, `onboarding.rejected` | Supabase auth, access probe (a read on a seeded reference table, ANDROID 10.4; `:data`) | TelemetryWriter | session token; nothing else until allowlisted | none |
+| `onboarding.welcome` | none | TelemetryWriter | "Use without an account": a local user id and an empty profile (D152) | none |
+| `onboarding.signup`, `onboarding.signin`, `onboarding.rejected` | Supabase auth, access probe (a read on a seeded reference table, ANDROID 10.4; `:data`) | TelemetryWriter | session token; nothing else until the access check passes | none |
 | `onboarding.about` | none | | disclaimer acknowledgement (profile) | none |
 | `onboarding.profile` | `bodyweight` | | profile, first `bw` observation | L0 |
 | `onboarding.permissions` | none (platform checks) | RestTimerController (self-test) | permission state, OEM confirmation, self-test result | none |
@@ -5951,7 +5988,7 @@ and marked "Resolved by ...".
 | OI-07 | Resolved by C63 | Test-day entries use "Record"; a 3RM is stored with RIR 0. | As in 14.9 (`rir_source = protocol`). | — |
 | OI-08 | Resolved by C54 | Platform controller constants outside the params JSON. | `PlatformConfig` (ANDROID section 25, including the hold-timer and display keys of 25.5); telemetry, accessibility and interaction constants of this document are also outside `params_hash`. | — |
 | OI-09 | Resolved by F25 | Language of calendar titles the app writes. | Challenge events use the definition's title template (Dutch for OAP, switchable at setup); general sessions English labels; descriptions English (8.10, 10.4, 14.8). | — |
-| OI-10 | Open | No "forgot password" in v1 (accounts are managed by the owner of the shared Supabase project). | None in v1 (8.2). | User confirmation. |
+| OI-10 | Resolved by D151 | No "forgot password" in v1. | No password reset in the app by decision (D151); on the dedicated project the owner resets a password from the Supabase dashboard (8.2). | — |
 | OI-11 | Resolved by CHALLENGE_ENGINE §8.5 | What logging against a hard rule means for a challenge ("Log a session anyway", "Add anyway"). | A warning and a `rule_override` record; any further consequence is decided by the definition's rules (9.3, 11.12). | — |
 | OI-12 | Resolved by C64 | Pain severity mapping Mild 2 / Moderate 5 / Sharp 8. | `ui.prompts.pain_severity_map` (16.2, 19.4). | — |
 | OI-13 | Resolved by CHALLENGE_ENGINE §3.7 | Meaning of "Shortest lowering". | The minimum lowering time of the set in `ecc_s_actual` (11.7.5). | — |

@@ -328,7 +328,7 @@ automatically) and by the `:app` calendar writer for general sessions accepted w
 | `allowlist` | Calendar ids to read. Default (D11, `profiles.calendar_scope = primary_only`): the primary calendar only (`IS_PRIMARY = 1` on a `com.google` account; fallback `OWNER_ACCOUNT == ACCOUNT_NAME`). With `selected`, the user's chosen calendars. |
 | `ignoreCalendarNamePatterns` | `profiles.calendar_ignore_name_patterns`, default `(?i)todoist` (D11): the Todoist calendar is ignored even if the user adds it to the allowlist. |
 | `ignoreAllDay` | `profiles.calendar_ignore_all_day`, default `true` (D11). |
-| `gymLocationKeywords` | `gyms.location_keywords` of the user's gyms, normalised; default `["basic-fit", "basicfit", "basic fit", "ierse pond"]`. |
+| `gymLocationKeywords` | `gyms.location_keywords` of the user's default gym, normalised. There is no built-in fallback list: a gym without location keywords gives no location evidence (D154). |
 | `challengeCalendarConfigs` | For each active enrollment, from its definition's `calendar` section: per-slot title patterns (OAP C: `\bsessie c\b\|\bsession c\b\|volume en techniek\|volume and technique`), `slotAliases` (OAP `[B, TEST]`), and the enrollment's ISO-week slot capacity (`schedule.slotsPerWeek` for the week's mode). Patterns are data, never code (C20). |
 | `overrides` | Per-event user corrections (DATA_MODEL `calendar_events.override_kind/override_slot`), keyed by `instance_key` (one instance) or `series_key` (whole series): `{kind, payload}`, or `adopt` (D11: an unmarked event becomes app-managed). |
 | `catalogNames` | Exercise names and aliases in English and Dutch (D12) for the description feature. |

@@ -79,12 +79,12 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
     val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(c) } })
     val state by vm.state.collectAsState()
     when (state.gate) {
-        Gate.STARTING, Gate.CHECKING, Gate.SIGNING_OUT -> LoadingScreen(
-            when (state.gate) {
-                Gate.CHECKING -> "Checking your account…"
-                Gate.SIGNING_OUT -> "Signing out…"
-                else -> ""
-            },
+        Gate.STARTING, Gate.CHECKING -> LoadingScreen(if (state.gate == Gate.CHECKING) "Checking your account…" else "")
+        // D155: a failed erase keeps this screen with "Try again"; the account is already forgotten.
+        Gate.SIGNING_OUT -> if (state.signOutError == null) LoadingScreen("Signing out…") else GateMessageScreen(
+            "Signing out didn't finish",
+            "Your data is safe in your account. The app finishes removing it from this phone when you try again, or the next time it opens.",
+            null, "Try again", vm::retrySignOut, null, {}, error = state.signOutError,
         )
         Gate.WELCOME -> WelcomeScreen(state.busy, state.error, vm::openSignUp, vm::openSignIn, vm::useWithoutAccount)
         Gate.SIGN_IN -> {
@@ -104,13 +104,16 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
             "This account can't use the app right now",
             "Registration is closed at the moment. Check again later, or use the app without an account.",
             state.email, "Check again", vm::check, "Sign out", vm::signOutRejected,
-            tertiary = "Use without an account", onTertiary = vm::useWithoutAccountRejected, error = state.signOutError,
+            tertiary = "Use without an account", onTertiary = vm::useWithoutAccountRejected,
         )
+        // UX 8.3: "Sign out" (which empties the phone, D155) only when nothing waits for upload and no dead letter is left.
         Gate.SCHEMA_NOT_EXPOSED -> GateMessageScreen(
-            "Server needs an update", "The app can't use the server yet. Try again later.", state.email, "Check again", vm::check, null, {},
+            "Server needs an update", "The app can't use the server yet. Try again later.", state.email, "Check again", vm::check,
+            "Sign out".takeIf { state.mayLeave }, vm::signOut,
         )
         Gate.OFFLINE -> GateMessageScreen(
-            "No connection", state.error ?: "The first sign-in needs internet.", state.email, "Try again", vm::check, null, {},
+            "No connection", state.error ?: "The first sign-in needs internet.", state.email, "Try again", vm::check,
+            "Sign out".takeIf { state.mayLeave }, vm::signOut,
         )
         Gate.ONBOARDING -> OnboardingScreen(c, vm::onboardingDone)
         Gate.READY -> Box(Modifier.fillMaxSize()) {
@@ -259,7 +262,10 @@ private fun MainNav(
             }
             entry<AppKey.Summary> { k -> SummaryRoute(c, k.sessionId, onDone = { pop() }) }
             entry<AppKey.DataSync> {
-                DataSyncRoute(c, onBack = { pop() }, onSignIn = { openSignIn() }, syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove)
+                DataSyncRoute(
+                    c, onBack = { pop() }, onSignIn = { openSignIn() }, syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove,
+                    movable = mode == AccountMode.LOCAL || moved,
+                )
             }
             entry<AppKey.SignIn> {
                 val s by appVm.state.collectAsState()

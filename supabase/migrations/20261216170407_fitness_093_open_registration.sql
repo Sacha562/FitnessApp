@@ -69,7 +69,7 @@ values
    'Emitted by AccountMover (D153: the phone''s rows moved into a new account on the build''s server)', true, 1670),
   ('gym_preset_applied', 'config', array['preset', 'preset_version', 'own_belt']::text[], '1.0.0',
    'Emitted by UX 8.7 (D154: a bundled gym preset applied through the checklist save)', true, 1680)
-on conflict (event_type) do nothing;
+on conflict (event_type) do update set active = true where not fitness.session_event_types.active; -- re-applying after the manual rollback (header) re-activates them
 
 do $$
 begin

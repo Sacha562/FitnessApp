@@ -8,6 +8,7 @@ import dev.fitnessapp.app.platform.GuardedClock
 import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.selection.catalog.Catalog
 import dev.fitnessapp.algo.selection.catalog.Taxonomy
+import dev.fitnessapp.data.account.AccountAdoption
 import dev.fitnessapp.data.account.AccountStore
 import dev.fitnessapp.app.notify.NotificationPresenter
 import dev.fitnessapp.app.platform.DeviceState
@@ -130,15 +131,21 @@ class AppContainer(private val context: Context) {
         SyncEngine(
             db, PostgrestSyncRemote(supabase), syncTables(db), outbox, telemetry, { deviceIdentity.deviceId() },
             platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash, active = { syncActive() },
-        ) { pulled ->
-            // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
-            if (pulled.keys.any { it.startsWith("challenge_") }) {
-                challenges.reconcile()
-                // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
-                appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
-            }
-        }
+            afterPull = { pulled ->
+                // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
+                if (pulled.keys.any { it.startsWith("challenge_") }) {
+                    challenges.reconcile()
+                    // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
+                    appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
+                }
+            },
+            // D153: rows a late writer wrote with the id of a finished move upload under the new id.
+            beforePush = { accountAdoption.sweep(account) },
+        )
     }
+
+    /** D153: moves rows from one user id to another (the move into an account and its sweeps). */
+    val accountAdoption: AccountAdoption by lazy { AccountAdoption(db) { clock.now().toEpochMilli() } }
 
     val catalog: CatalogRepository by lazy { CatalogRepository.bundled() }
 
@@ -233,7 +240,7 @@ class AppContainer(private val context: Context) {
     /** D153: moves this phone's rows into the signed-in account on this build's server. */
     val accountMover: dev.fitnessapp.app.account.AccountMover by lazy { dev.fitnessapp.app.account.AccountMover(this) }
 
-    /** D155: erases the phone's fitness data after a sign-out. */
+    /** D155: erases the phone's fitness data at sign-out, and what is left on the phone before it gets an account. */
     val localWiper: dev.fitnessapp.app.account.LocalDataWiper by lazy { dev.fitnessapp.app.account.LocalDataWiper(this) }
     /** The calendar (ANDROID 16): reading, classification and the write-back to the test calendar (D39). */
     val calendar: dev.fitnessapp.app.calendar.CalendarSync by lazy { dev.fitnessapp.app.calendar.CalendarSync(this) }

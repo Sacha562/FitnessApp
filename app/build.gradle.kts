@@ -5,7 +5,7 @@ plugins {
     id("fitness.android.application")
 }
 
-// local.properties (git-ignored): sdk.dir, supabase.url, supabase.publishableKey, turnstile.siteKey,
+// local.properties (git-ignored): sdk.dir, supabase.url, supabase.publishableKey, signup.enabled (D151), turnstile.siteKey,
 // turnstile.baseUrl (ANDROID.md 5.3, 10.1).
 val localProps = Properties().apply {
     val text = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull

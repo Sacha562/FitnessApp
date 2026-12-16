@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -53,9 +56,19 @@ import kotlinx.coroutines.launch
 /** The M1a onboarding steps (UX 8.1); set/rep, goals, calendars and the challenge offer follow later milestones. */
 private enum class Step(val title: String) { ABOUT("About"), PROFILE("Profile"), RELIABILITY("Reliability"), EQUIPMENT("Your gym"), DONE("Done") }
 
-/** Resumable: the step index is saved after each completed step (UX 8.1). */
+/**
+ * Resumable: the step index is saved after each completed step (UX 8.1). The steps' view models (the gym checklist)
+ * live in a store of their own that is cleared when onboarding leaves the screen, not in the Activity's: an
+ * Activity-scoped one loaded the previous account's gym after a sign-out and a new account (D155). Like the entries of
+ * the main navigation, the store survives a configuration change.
+ */
 @Composable
 fun OnboardingScreen(c: AppContainer, onDone: () -> Unit) {
+    CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) { OnboardingSteps(c, onDone) }
+}
+
+@Composable
+private fun OnboardingSteps(c: AppContainer, onDone: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("onboarding", Context.MODE_PRIVATE) }
     var stepIndex by rememberSaveable { mutableIntStateOf(prefs.getInt("step", 0).coerceIn(0, Step.entries.size - 1)) }

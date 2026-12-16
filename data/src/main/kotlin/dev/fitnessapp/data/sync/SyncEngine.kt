@@ -60,6 +60,12 @@ class SyncEngine(
     private val active: () -> Boolean = { true },
     /** Called after every run that pulled rows, with the counts per table (the challenge refold, 4.11). */
     private val afterPull: suspend (Map<String, Int>) -> Unit = {},
+    /**
+     * Runs before the push of every run of a syncing account: the sweep of a finished move (D153,
+     * [dev.fitnessapp.data.account.AccountAdoption.sweep]), so a late writer's row with the old user id is moved and
+     * uploaded instead of being dead-lettered as `owner_mismatch`. A failure is ignored: the app start sweeps again.
+     */
+    private val beforePush: suspend () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = _state
@@ -101,6 +107,11 @@ class SyncEngine(
         }
         _state.value = SyncState.Running
         val started = nowMs()
+        try {
+            beforePush()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
         val before = db.outbox().depth()
         val oldest = db.outbox().oldestEnqueuedAt()
         val stats = RunStats()

@@ -212,7 +212,8 @@ class CalendarSync(private val c: AppContainer) {
             now = now, zone = zone, allowlist = readIds.toSet(),
             ignoreCalendarNamePatterns = profile?.calendar_ignore_name_patterns ?: listOf("(?i)todoist"),
             ignoreAllDay = profile?.calendar_ignore_all_day ?: true,
-            gymLocationKeywords = gym?.location_keywords.orEmpty().ifEmpty { DEFAULT_GYM_KEYWORDS },
+            // D154: only the gym's own keywords; a gym without keywords gives no location evidence.
+            gymLocationKeywords = gym?.location_keywords.orEmpty(),
             enrollments = views, overrides = repo.overrides(c.settings.calendarSeriesOverrides),
             catalogNames = c.catalog.doc.exercises.flatMap { listOfNotNull(it.nameEn, it.nameNl) + it.aliases },
         )
@@ -734,7 +735,6 @@ class CalendarSync(private val c: AppContainer) {
         const val HUMAN_LINE ="Planned by FitnessApp. If you move this event, the app keeps your new time."
         private val TODOIST = Regex("(?i)todoist")
         private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-        private val DEFAULT_GYM_KEYWORDS = listOf("basic-fit", "basicfit", "basic fit", "ierse pond")
         private const val MINUTES_PER_DAY = 24 * 60
 
         /**

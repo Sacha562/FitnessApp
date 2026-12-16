@@ -196,4 +196,20 @@ class EquipmentRepositoryPresetTest {
         equipment.equipment() shouldBe rows
         queued() shouldBe outbox // nothing queued again
     }
+
+    @Test
+    fun `rows stamped by another phone, an older build or a migration still count as unchanged`() = blocking {
+        equipment.applyPreset(equipment.basicFit, emptyList())
+        // As pulled from another device: same content, other device id, app version and times.
+        val pulled = equipment.equipment().map {
+            it.copy(device_id = "ffffffff-ffff-ffff-ffff-ffffffffffff", app_version = "migration", client_updated_at = it.client_updated_at - 5_000)
+        }
+        pulled.forEach { db.gymEquipment().upsert(it) }
+        now += 3_600_000
+
+        equipment.applyPreset(equipment.basicFit, emptyList())
+        equipment.saveChecklist(equipment.basicFit.gym, equipment.basicFit.equipment, confirmed = true)
+
+        equipment.equipment().sortedBy { it.id } shouldBe pulled.sortedBy { it.id }
+    }
 }

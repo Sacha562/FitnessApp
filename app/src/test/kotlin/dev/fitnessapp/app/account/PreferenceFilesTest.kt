@@ -7,7 +7,8 @@ import java.io.File
 
 /**
  * D155: every SharedPreferences file of the app is decided for the sign-out erase (DATA_MODEL 11.10): cleared with
- * the account, kept as a property of the phone, or handled apart. A new file fails here until it is added to one list.
+ * the account, kept as a property of the phone (`device_identity` stays, though the erase rotates the device id in it
+ * and keeps the LWW clock), or handled apart. A new file fails here until it is added to one list.
  */
 class PreferenceFilesTest {
     private val roots = listOf("src/main/kotlin", "src/debug/kotlin", "../data/src/main/kotlin").map(::File)

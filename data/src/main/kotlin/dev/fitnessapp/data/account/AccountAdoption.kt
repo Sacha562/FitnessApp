@@ -84,6 +84,18 @@ class AccountAdoption(private val db: FitnessDatabase, private val nowMs: () -> 
         }
     }
 
+    /**
+     * D153: while [account] keeps the id of a finished move ([AccountStore.sweepFrom]), moves the rows a late writer
+     * still wrote with it into the account. The sync run calls it before every push, so such a row uploads under the
+     * new id instead of being dead-lettered as `owner_mismatch` until the next app start's sweep. When no row carries
+     * the old id it costs one count per table.
+     */
+    suspend fun sweep(account: AccountStore): Result {
+        val from = account.sweepFrom() ?: return NOTHING
+        val to = account.userId() ?: return NOTHING
+        return adopt(from, to)
+    }
+
     /** A table whose id is derived from the user id and the [keys] columns of the row. */
     private class Derived(
         val table: String,

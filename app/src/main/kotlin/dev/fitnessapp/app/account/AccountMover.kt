@@ -162,7 +162,7 @@ class AccountMover internal constructor(private val d: Deps) {
     private class ContainerDeps(private val c: AppContainer) : Deps {
         override val account: AccountStore get() = c.account
         override val serverUrl: String get() = c.serverUrl
-        override val adoption: AccountAdoption by lazy { AccountAdoption(c.db) { c.clock.now().toEpochMilli() } }
+        override val adoption: AccountAdoption get() = c.accountAdoption
 
         override suspend fun signedInUser(): SignedInUser? {
             runCatching { c.supabase.auth.awaitInitialization() }

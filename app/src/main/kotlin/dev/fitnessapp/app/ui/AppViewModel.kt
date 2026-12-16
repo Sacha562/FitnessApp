@@ -89,7 +89,8 @@ internal fun classifyMfaError(e: Throwable): Pair<String, String> {
 
 /**
  * Which top-level flow the app shows (UX 8.1): the welcome screen and its forms (D151, D152), the access check and
- * its rejection, onboarding or the main app. [SIGNING_OUT] covers the erase of D155.
+ * its rejection, onboarding or the main app. [SIGNING_OUT] covers the erase of D155, and stays with an error and
+ * "Try again" when the erase failed.
  */
 enum class Gate { STARTING, WELCOME, SIGN_IN, SIGN_UP, CHECKING, NOT_ALLOWED, SCHEMA_NOT_EXPOSED, OFFLINE, ONBOARDING, READY, SIGNING_OUT }
 
@@ -141,9 +142,20 @@ data class AppState(
     val formEmail: String = "",
     /** The open step of the move flow (D153), null while it is closed. */
     val move: MoveStep? = null,
-    /** Sign-out could not erase the phone's data (D155); shown on the account tile. */
+    /** Sign-out could not erase the phone's data (D155); shown on the signing-out screen with "Try again". */
     val signOutError: String? = null,
+    /**
+     * The "Server needs an update" and "No connection" screens may offer "Sign out" (UX 8.3): nothing waits for upload
+     * and no dead letter is left, the rule of Settings' sign-out, which erases the phone (D155).
+     */
+    val mayLeave: Boolean = false,
 )
+
+/** UX 8.2: "Use without an account" failed. */
+internal const val LOCAL_START_ERROR = "Couldn't start the app without an account. Try again."
+
+/** UX 8.2 / 15.12: the phone's data could not be erased (D155); the signing-out screen offers "Try again". */
+internal const val SIGN_OUT_ERROR = "Couldn't remove this phone's data. Try again."
 
 /**
  * The gate (UX 8.1-8.3). Without an account the welcome screen offers "Create account" (D151, when the build allows
@@ -232,10 +244,27 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         confirmFirst = { e -> _state.update { it.copy(gate = Gate.SIGN_IN, notice = CONFIRM_EMAIL_NOTICE, formEmail = e) } },
     ) { rememberSignedIn(email) }
 
-    /** The auth user becomes the phone's account, then the access check and onboarding run (UX 8.2-8.3). */
+    /**
+     * The auth user becomes the phone's account, then the access check and onboarding run (UX 8.2-8.3). A phone
+     * without an account first erases what is left on it (D155), so the account starts empty.
+     */
     private suspend fun rememberSignedIn(email: String) {
         val u = c.supabase.auth.currentUserOrNull() ?: return
-        if (!mayRemember(c.account.mode(), c.account.serverMoved(c.serverUrl))) return
+        if (!mayRemember(c.account.mode(), c.account.serverMoved(c.serverUrl))) {
+            // The phone already holds rows of a local-only or moved account; they reach an account only by the move.
+            runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
+            _state.update { it.copy(error = "This phone already holds data. Close the app, open it again and set up the account in Settings.") }
+            return
+        }
+        if (c.account.mode() == AccountMode.NONE) {
+            try {
+                c.localWiper.clearLeftovers()
+            } catch (e: Exception) {
+                runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
+                _state.update { it.copy(error = SIGN_OUT_ERROR) }
+                return
+            }
+        }
         c.account.remember(u.id, u.email, c.serverUrl)
         refreshAccount()
         _state.update { it.copy(email = u.email ?: email.trim(), notice = null) }
@@ -253,14 +282,19 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             try {
                 startLocal()
             } catch (e: Exception) {
-                _state.update { it.copy(error = "Couldn't start the app without an account. Try again.") }
+                // The welcome screen stays, so the phone must not keep the local account startLocal may have stored.
+                runCatching { c.account.forget() }
+                refreshAccount()
+                _state.update { it.copy(error = LOCAL_START_ERROR) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
         }
     }
 
+    /** A phone without an account first erases what is left on it (D155), then gets its local id. */
     private suspend fun startLocal() {
+        c.localWiper.clearLeftovers()
         c.account.startLocal()
         val p = c.profiles.ensure()
         runCatching { c.fgsEvent("local_mode_started", emptyMap()) }
@@ -428,9 +462,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                     // The row cannot be pushed (RLS rejects an account without access); it stays local as a record.
                     runCatching { c.fgsEvent("allowlist_rejected", emptyMap()) }
                 }
-                AccessCheck.Result.SchemaNotExposed -> _state.update { it.copy(gate = Gate.SCHEMA_NOT_EXPOSED) }
+                AccessCheck.Result.SchemaNotExposed -> {
+                    val leave = mayLeave()
+                    _state.update { it.copy(gate = Gate.SCHEMA_NOT_EXPOSED, mayLeave = leave) }
+                }
                 is AccessCheck.Result.Failed -> {
                     val p = c.profiles.get()
+                    val leave = mayLeave()
                     _state.update {
                         it.copy(
                             gate = when {
@@ -439,6 +477,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                                 else -> Gate.OFFLINE
                             },
                             error = "Server unreachable (${r.errorClass}). Try again when you have a connection.",
+                            mayLeave = leave,
                         )
                     }
                 }
@@ -451,9 +490,13 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     /** Sign-out is blocked while unsynced or dead-lettered rows exist (DATA_MODEL 11.10). */
     suspend fun canSignOut(): Boolean = c.db.outbox().depth() == 0 && c.sync.deadLetters().isEmpty()
 
+    private suspend fun mayLeave(): Boolean = runCatching { canSignOut() }.getOrDefault(false)
+
     /**
-     * Settings sign-out (D155), after the upload check and the confirmation: the phone's fitness data is erased, the
-     * session ends and the welcome screen opens. Signing in again restores the data from the server.
+     * Settings sign-out (D155), after the upload check and the confirmation, and "Sign out" on the "Server needs an
+     * update" and "No connection" screens (UX 8.3), which offer it only when the same check passes: the phone's
+     * fitness data is erased, the session ends and the welcome screen opens. Signing in again restores the data from
+     * the server.
      */
     fun signOut() {
         viewModelScope.launch {
@@ -475,27 +518,43 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
      * [signOutRejected], then local mode starts (D152).
      */
     fun useWithoutAccountRejected() {
-        viewModelScope.launch {
-            if (!leaveAccount(welcome = false)) return@launch
-            try {
-                startLocal()
-            } catch (e: Exception) {
-                _state.value = AppState(gate = Gate.WELCOME, error = "Couldn't start the app without an account. Try again.")
-            }
+        viewModelScope.launch { leaveThenLocal() }
+    }
+
+    private suspend fun leaveThenLocal() {
+        if (!leaveAccount(welcome = false, thenLocal = true)) return
+        try {
+            startLocal()
+        } catch (e: Exception) {
+            runCatching { c.account.forget() }
+            _state.value = AppState(gate = Gate.WELCOME, error = LOCAL_START_ERROR)
         }
+    }
+
+    /** What "Try again" on the signing-out screen continues with: local mode after the erase (UX 8.3), or the welcome screen. */
+    private var retryThenLocal = false
+
+    /**
+     * "Try again" after a failed erase (D155): the erase runs again from the start. The account is already forgotten
+     * and the erase recorded, so the app start would finish it as well.
+     */
+    fun retrySignOut() {
+        if (_state.value.gate != Gate.SIGNING_OUT || _state.value.signOutError == null) return
+        viewModelScope.launch { if (retryThenLocal) leaveThenLocal() else leaveAccount() }
     }
 
     /**
      * Ends the account (D155): erase the phone's fitness data, end the session, forget the account, then the welcome
-     * screen unless [welcome] is false. On a failed erase nothing else happens: the old screen returns with an error.
+     * screen unless [welcome] is false. A failed erase keeps the signing-out screen with the error and "Try again"
+     * ([retrySignOut]): the account is forgotten by then, so no screen of it can return.
      */
-    private suspend fun leaveAccount(welcome: Boolean = true): Boolean {
-        val before = _state.value.gate
+    private suspend fun leaveAccount(welcome: Boolean = true, thenLocal: Boolean = false): Boolean {
         _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = null) }
         try {
             c.localWiper.wipe()
         } catch (e: Exception) {
-            _state.update { it.copy(gate = before, signOutError = "Couldn't remove this phone's data. Try again.") }
+            retryThenLocal = thenLocal
+            _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = SIGN_OUT_ERROR) }
             return false
         }
         runCatching { c.supabase.auth.signOut() }
@@ -509,9 +568,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     // ---- D153: move a local-only or moved phone's data into an account on this build's server ----
 
-    /** Settings or the Today banner opens the move flow; only a local-only or moved phone has one. */
+    /**
+     * Settings or the Today banner opens the move flow; only a local-only or moved phone has one. Decided by the
+     * account, not by whether the phone syncs: a build without sync (the sandbox, F27) has accounts that need no move.
+     */
     fun openMove() {
-        if (c.syncActive() || c.account.mode() == AccountMode.NONE) return
+        if (!c.account.needsMove(c.serverUrl)) return
         _state.update { it.copy(move = MoveStep.CHOOSE, error = null, notice = null, formEmail = c.account.email().orEmpty()) }
     }
 
@@ -540,7 +602,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         val step = _state.value.move ?: return
         if (step == MoveStep.MOVING) return
         _state.update { it.copy(move = null, error = null, notice = null) }
-        if (step != MoveStep.DONE && !c.syncActive()) {
+        if (step != MoveStep.DONE && c.account.needsMove(c.serverUrl)) {
             viewModelScope.launch {
                 if (c.supabase.auth.currentSessionOrNull() != null) {
                     runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }

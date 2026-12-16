@@ -161,7 +161,6 @@ fun YouRoute(
                     TonalButton("Sign out", {
                         scope.launch { if (appVm.canSignOut()) confirmSignOut = true else signOutBlocked = true }
                     })
-                    app.signOutError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Fit.Safety) }
                 }
             }
         }
@@ -236,13 +235,15 @@ private fun SubScreen(title: String, onBack: () -> Unit, bottom: (@Composable ()
 
 /**
  * You > Data and sync (UX 15.11, ANDROID.md 9.7 and 20.4, D17); the export is on demand only (D128). A phone that does
- * not sync ([syncing] false: local-only, D152, or moved, D153) shows "Not synced" and the way to an account instead
- * of the sync state, "Sync now", the retries and the recovery.
+ * not sync ([syncing] false) shows that instead of the sync state, "Sync now", the retries and the recovery: with the
+ * way to an account when its rows must move first ([movable]: local-only, D152, or moved, D153), or "Sync is off in
+ * this build" for an account in a build without sync (the sandbox, F27).
  */
 @Composable
 fun DataSyncRoute(
     c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {},
     syncing: Boolean = c.syncActive(), moved: Boolean = false, onSetUpAccount: () -> Unit = {},
+    movable: Boolean = c.account.needsMove(c.serverUrl),
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -276,7 +277,11 @@ fun DataSyncRoute(
     var confirmRepush by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     SubScreen("Data and sync", onBack) {
-        if (!syncing) Tile(spacing = 8.dp) {
+        if (!syncing && !movable) Tile(spacing = 8.dp) {
+            TileLabel("Sync")
+            Text("Sync is off in this build", style = MaterialTheme.typography.titleLarge)
+            Text("Your changes stay on this phone.", style = MaterialTheme.typography.bodyMedium)
+        } else if (!syncing) Tile(spacing = 8.dp) {
             TileLabel("Sync")
             Text(if (moved) "Not synced: no account on the new server" else "Not synced: no account", style = MaterialTheme.typography.titleLarge)
             Text(

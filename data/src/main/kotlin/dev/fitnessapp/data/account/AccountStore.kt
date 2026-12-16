@@ -19,6 +19,10 @@ data class PendingAdoption(val fromUserId: String, val toUserId: String, val ema
  *
  * Uploads and sync run only while [syncsWith] the build's server URL (D152): a `SERVER` account whose server is
  * not the build's ("moved", D153) behaves like a local one until its data moves into an account on the new server.
+ *
+ * The sign-out erase (D155) forgets the account and sets a marker in one commit ([beginWipe]) and removes the marker
+ * when the phone is empty ([endWipe]). While the marker is set the phone has no account, and neither [startLocal] nor
+ * [remember] can give it one: the erase finishes first (at the next app start if the app died mid-way).
  */
 class AccountStore(context: Context, private val legacyServerUrl: String) {
     private val prefs = context.applicationContext.getSharedPreferences("account", Context.MODE_PRIVATE)
@@ -28,7 +32,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
     fun email(): String? = prefs.getString(KEY_EMAIL, null)
 
     fun mode(): AccountMode = when {
-        userId() == null -> AccountMode.NONE
+        userId() == null || wipePending() -> AccountMode.NONE
         prefs.getString(KEY_MODE, null) == MODE_LOCAL -> AccountMode.LOCAL
         else -> AccountMode.SERVER
     }
@@ -41,6 +45,13 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
     /** A signed-in account whose server is not [currentUrl] (D153): its data must move to an account there. */
     fun serverMoved(currentUrl: String): Boolean = mode() == AccountMode.SERVER && serverUrl() != normalize(currentUrl)
 
+    /**
+     * The phone's rows must move into an account on [currentUrl] before they can sync (D153): a `LOCAL` phone, or a
+     * `SERVER` account whose server moved. Not the same as "does not sync": a build without sync (the sandbox, F27)
+     * has a normal account that needs no move.
+     */
+    fun needsMove(currentUrl: String): Boolean = mode() == AccountMode.LOCAL || serverMoved(currentUrl)
+
     /** Rows may be queued, pushed and pulled (D152): a `SERVER` account on [currentUrl]. */
     fun syncsWith(currentUrl: String): Boolean = mode() == AccountMode.SERVER && serverUrl() == normalize(currentUrl)
 
@@ -51,6 +62,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
      */
     @Synchronized
     fun remember(userId: String, email: String?, serverUrl: String) {
+        if (wipePending()) return // D155: the erase finishes before the phone gets an account
         val url = normalize(serverUrl)
         if (userId == userId() && email == email() && mode() == AccountMode.SERVER && prefs.getString(KEY_SERVER_URL, null) == url) return
         if (userId != userId() && (mode() == AccountMode.LOCAL || serverMoved(url))) return
@@ -62,9 +74,10 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         edit.commit()
     }
 
-    /** "Use without an account" (D152): a new random local user id; returns it. */
+    /** "Use without an account" (D152): a new random local user id; returns it. Refused while an erase is pending (D155). */
     @Synchronized
     fun startLocal(): String {
+        check(!wipePending()) { "erase pending" }
         val id = UUID.randomUUID().toString()
         prefs.edit().clear().putString(KEY_USER_ID, id).putString(KEY_MODE, MODE_LOCAL).commit()
         return id
@@ -120,9 +133,29 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         prefs.edit().remove(KEY_ADOPT_FROM).remove(KEY_ADOPT_TO).remove(KEY_ADOPT_EMAIL).remove(KEY_ADOPT_URL).commit()
     }
 
+    /** Forgets the account, a recorded move and a sweep. An unfinished erase (D155) stays recorded. */
     @Synchronized
     fun forget() {
-        prefs.edit().clear().commit()
+        val wiping = wipePending()
+        prefs.edit().clear().apply { if (wiping) putBoolean(KEY_WIPE_PENDING, true) }.commit()
+    }
+
+    /**
+     * D155: the sign-out erase begins. Forgets the account (with any recorded move or sweep) and records the erase, in
+     * one commit, so no moment exists where the account is gone but the erase is not recorded, or the reverse.
+     */
+    @Synchronized
+    fun beginWipe() {
+        prefs.edit().clear().putBoolean(KEY_WIPE_PENDING, true).commit()
+    }
+
+    /** An erase began and did not finish (D155); the next app start finishes it before anything else. */
+    fun wipePending(): Boolean = prefs.getBoolean(KEY_WIPE_PENDING, false)
+
+    /** D155: the phone is empty; the erase is no longer recorded. */
+    @Synchronized
+    fun endWipe() {
+        prefs.edit().remove(KEY_WIPE_PENDING).commit()
     }
 
     private companion object {
@@ -135,6 +168,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         const val KEY_ADOPT_EMAIL = "adopt_email"
         const val KEY_ADOPT_URL = "adopt_url"
         const val KEY_SWEEP_FROM = "sweep_from"
+        const val KEY_WIPE_PENDING = "wipe_pending"
         const val MODE_LOCAL = "local"
         const val MODE_SERVER = "server"
 

@@ -23,6 +23,11 @@ entry, before changing dependent docs or code.
   A data migration that writes rows of a synced table sets `device_id` to the migration device
   (`ffffffff-ffff-ffff-ffff-ffffffffffff`) and `client_updated_at = now()`: the pull skips a phone's own device id,
   so otherwise the change never reaches that phone. `MigrationDeviceStampTest` (`:sim`) enforces it.
+- **Since D151 the app's server is the dedicated project `mgentnlkiyjgfntheipt`** (Supabase MCP connector
+  "Supabase 2"; bootstrap and checks in `supabase/bootstrap/README.md`). The shared project stays as the old phones'
+  server until they have moved. Apply every new fitness migration to both projects, with the same file, and keep the
+  rules above on both (no grant to `anon`, no trigger on `auth.users`, only the fitness schemas). Open registration is
+  the switch `fitness_private.registration.open` (open on the dedicated project, closed on the shared one).
 - **Calendar writes** only touch events carrying the app's marker line, unless the user adopts one.
 - Safety rules (pain protocol, no failure on weighted/one-arm pulls or loaded dips, load-jump caps,
   challenge hard constraints) are never overridden by user preferences or tuning.

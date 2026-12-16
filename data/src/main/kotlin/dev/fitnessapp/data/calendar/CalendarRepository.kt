@@ -137,7 +137,8 @@ class CalendarRepository(
                 }
             }
             for (e in db.calendarEvents().between(Week.localDate(Instant.ofEpochMilli(windowFromMs), zone).toString(), Week.localDate(Instant.ofEpochMilli(windowToMs), zone).toString())) {
-                if (e.instance_key in byKey || e.missing_since != null || e.source_device_id != ctx.device.deviceId()) continue
+                // Only this phone's calendar can tell an event is gone; its rows from before a new device id count (D155).
+                if (e.instance_key in byKey || e.missing_since != null || !ctx.device.isThisDevice(e.source_device_id)) continue
                 upsert(e.copy(missing_since = now, client_updated_at = ctx.nextClientMs()))
                 wrote = true
             }
