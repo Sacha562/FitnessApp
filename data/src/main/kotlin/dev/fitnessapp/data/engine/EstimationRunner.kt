@@ -208,10 +208,16 @@ class EstimationRunner(
         return out
     }
 
-    private fun stateId(userId: String, s: ModelStateRow): String =
-        Ids.fitness("exercise_model_state:$userId:${s.model}:${s.exerciseId ?: "-"}:${s.side}:${s.classKey ?: "-"}").toString()
+    private fun stateId(userId: String, s: ModelStateRow): String = stateId(userId, s.model, s.exerciseId, s.side, s.classKey)
 
-    private companion object {
-        val KINDS = listOf("estimation.sse", "estimation.rcm", "estimation.hold", "estimation.rircal")
+    companion object {
+        private val KINDS = listOf("estimation.sse", "estimation.rcm", "estimation.hold", "estimation.rircal")
+
+        /**
+         * UUIDv5 `exercise_model_state:<uid>:<model>:<exercise_id or ->:<side>:<class_key or ->` (DATA_MODEL 9.8.2); the
+         * D153 move derives it again.
+         */
+        internal fun stateId(userId: String, model: String, exerciseId: String?, side: String, classKey: String?): String =
+            Ids.fitness("exercise_model_state:$userId:$model:${exerciseId ?: "-"}:$side:${classKey ?: "-"}").toString()
     }
 }

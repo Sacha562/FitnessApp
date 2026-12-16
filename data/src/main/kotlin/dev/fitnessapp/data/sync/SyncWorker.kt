@@ -37,7 +37,11 @@ class SyncWorker(
     }
 }
 
-/** Enqueues the sync work of ANDROID.md 7.8 / 9.3; never syncs in the sandbox build (F27). */
+/**
+ * Enqueues the sync work of ANDROID.md 7.8 / 9.3; never syncs in the sandbox build (F27) or for a phone without a
+ * syncing account (D152). The first request of a process while sync is enabled also makes sure the periodic run exists,
+ * so an account that starts syncing mid-process (a sign-in, a move into an account, D153) gets it without a restart.
+ */
 class SyncScheduler(
     /** Resolved on first use, so a disabled scheduler (sandbox, tests) never touches WorkManager. */
     private val workManagerProvider: () -> WorkManager,
@@ -51,9 +55,13 @@ class SyncScheduler(
     private val workManager: WorkManager by lazy(workManagerProvider)
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
+    @Volatile
+    private var periodicEnsured = false
+
     /** After a committed local write (debounced) or with zero delay for foreground / "Sync now". */
     fun request(trigger: String = "write", immediate: Boolean = false) {
         if (!enabled) return
+        if (!periodicEnsured) ensurePeriodic()
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
             .setConstraints(constraints)
             .setInitialDelay(if (immediate) 0L else config.debounceS.toLong(), TimeUnit.SECONDS)
@@ -77,12 +85,23 @@ class SyncScheduler(
 
     fun ensurePeriodic() {
         if (!enabled) return
+        periodicEnsured = true
         val req = PeriodicWorkRequestBuilder<SyncWorker>(config.periodicH.toLong(), TimeUnit.HOURS, 1, TimeUnit.HOURS)
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, config.backoffInitialS.toLong(), TimeUnit.SECONDS)
             .setInputData(workDataOf(SyncWorker.KEY_TRIGGER to "periodic"))
             .build()
         workManager.enqueueUniquePeriodicWork(WORK_PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
+    }
+
+    /**
+     * Cancels every sync work already enqueued (D152): the app start calls it while the phone has no syncing account
+     * (local-only, moved or signed out), and the sign-out erase (D155) before it empties the database. A run that is
+     * already executing stops at its next check of the account.
+     */
+    fun cancelAll() {
+        periodicEnsured = false
+        for (name in listOf(WORK_SYNC, WORK_EXPEDITED, WORK_PERIODIC)) workManager.cancelUniqueWork(name)
     }
 
     companion object {

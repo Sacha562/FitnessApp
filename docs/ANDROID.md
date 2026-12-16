@@ -1056,6 +1056,8 @@ Soft delete is an update that sets `deleted_at`; there is no hard delete of sync
 - Pull: per table, rows with `server_updated_at >= cursor − 120 s`, ordered by `(server_updated_at, id)`,
   page size `sync.pullPageRows` (500, below PostgREST `max_rows` 1000). The 120 s overlap is canonical
   (C23) and covers commit-order skew of `now()`.
+- Sync runs only while the phone's account syncs with this build's server (`AppContainer.syncActive()`,
+  D152); a local-only, moved or signed-out phone queues nothing and never reaches the server (9.9).
 
 ### 9.2 Push algorithm
 
@@ -1093,6 +1095,11 @@ filter.
 Events written by the sync worker itself (`sync_run`, `sync_error`) are enqueued with `triggerSync =
 false` and only when the run pushed or pulled something or failed. Otherwise every sync would create a
 new event that requires another sync.
+
+Every trigger goes through `SyncScheduler`, which enqueues nothing while the account does not sync (9.9).
+The first request of a process while sync is on also makes sure `sync-periodic` exists, so an account that
+starts syncing mid-process (a sign-in, or a move into an account, D153) gets the periodic run without a
+restart.
 
 ### 9.4 Backoff and retry
 
@@ -1175,6 +1182,33 @@ totals (`pushed`, `pulled`), per-table counts (`pushed_by_table`, `pulled_by_tab
 is written once per row moved to `dead_letter`. Payloads never contain row contents. These events tune
 the constants in 25.4 and detect a paused project, grant mistakes and clock skew (`client_updated_at`
 vs `server_updated_at`).
+
+### 9.9 Sync only for an account that syncs (D152, D153)
+
+`AppContainer.syncActive()` is `SYNC_ENABLED && account.syncsWith(serverUrl)`: the build syncs at all (not
+the sandbox flavour, F27), and the phone holds a `server` account whose stored server URL is the build's
+(DATA_MODEL 11.2). It is false for a local-only phone (D152), for a moved phone whose account belongs to
+another server until its data moves (D153), and for a phone without an account (after a sign-out, D155).
+Three places check it, so no path around it exists:
+
+- `OutboxWriter` queues nothing while it is false. The domain write itself still commits; a later move
+  into an account queues every row at once (DATA_MODEL 11.14).
+- `SyncScheduler` enqueues no `sync`, `sync-expedited` or `sync-periodic` work while it is false.
+- `SyncEngine.run` returns `STOPPED` with state `Idle` before it touches the auth client or the server.
+  A run already in flight checks the predicate again before each push batch and inside every transaction
+  that stores pulled rows or a pull cursor, and stops with `STOPPED` as soon as it is false. The sign-out
+  erase forgets the account before it empties the tables, so a pull in flight cannot put the previous
+  account's rows or cursors back.
+
+Work enqueued earlier can still sit in WorkManager (a phone that was signed in before a sign-out, or a
+build that moved to a new server). The app start therefore cancels the unique works `sync`,
+`sync-expedited` and `sync-periodic` (`SyncScheduler.cancelAll()`) whenever `syncActive()` is false, right
+after a recorded move has been resumed and before any other startup step. The sign-out erase cancels them
+as well. The daily maintenance posts N-SYNC ("changes not uploaded") only while the account syncs: a
+local-only phone queues nothing, and a moved phone may still hold the old server's queue until the move
+clears it. The other background work does not depend on the account: the update check is about the app,
+and the calendar refresh, the reminder horizon and the challenge tick synthesis write with the stored
+user id, which a local-only phone has as well.
 
 ---
 
@@ -1271,10 +1305,27 @@ failing check ends the run for a retry. Until 2026-11-07 the engine skipped this
 
 ### 10.5 Sign-out and account switching
 
-- Sign-out is refused while the outbox is not empty; the dialog shows the number of pending rows and
-  offers "Sync now" and "Export data".
-- Signing in as a different user than the owner of the local database is refused unless the user chooses
-  "Erase local data", which is only offered when the outbox is empty or right after an export.
+- Sign-out is refused while the outbox or the dead-letter table is not empty; the dialog shows the number
+  of pending rows and offers "Sync now" and "Export data".
+- Sign-out erases the phone's fitness data (D155). Reads are not filtered by user, so rows left on the
+  phone would belong to nobody the next account can sync, yet be shown and edited by it. The server holds
+  every row at that point (nothing waits for upload), and signing in again pulls them back. The UI calls
+  `LocalDataWiper.wipe()` first, then the auth sign-out, then `AccountStore.forget()`. The wipe runs off
+  the main thread and cannot be cancelled half-way. It forgets the account before anything else, so no
+  writer has a user id while the tables empty and sync stops at once; then it cancels the sync work, stops
+  the live session service, cancels the rest timer's alarms, the habit reminder and snooze alarms and the
+  idle prompt alarm, removes the app's notifications except N-UPDATE, clears every Room table with
+  `clearAllTables()` (outside a transaction), clears the per-account preference files and the account keys
+  of `local_settings`, deletes the pre-migration database copies in `files/db-backups`, and rebuilds the
+  in-memory time calibration. Device preferences stay: the device id, the reliability checks, the clock
+  anchor and the timer self-test. DATA_MODEL 11.10 lists every preference file and its decision.
+- After the erase the phone has no account. The first screen offers sign-in, account creation (when
+  `SIGNUP_ENABLED`) and "Use without an account" again; each starts with an empty database.
+- A local-only or moved phone does not switch accounts by signing in: right after the sign-in the UI calls
+  `AccountMover.moveIntoSignedInAccount()`, which moves every row into the new account when that account
+  has no fitness data on the server, and refuses it (signed out, phone unchanged) when it has
+  (DATA_MODEL 11.14, D153). `AccountStore.remember` ignores another user id on such a phone, so a stray
+  sign-in cannot leave the rows under the old id.
 
 ---
 

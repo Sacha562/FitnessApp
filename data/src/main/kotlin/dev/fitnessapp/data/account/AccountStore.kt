@@ -44,15 +44,22 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
     /** Rows may be queued, pushed and pulled (D152): a `SERVER` account on [currentUrl]. */
     fun syncsWith(currentUrl: String): Boolean = mode() == AccountMode.SERVER && serverUrl() == normalize(currentUrl)
 
-    /** A signed-in account on [serverUrl] (mode `SERVER`). */
+    /**
+     * A signed-in account on [serverUrl] (mode `SERVER`). Ignored for another user id while the phone's rows belong to
+     * an id that must move first (D153): a `LOCAL` phone, or a `SERVER` account whose server moved. Switching then
+     * would leave every row with the old id; the move ([beginAdoption] .. [completeAdoption]) does that switch.
+     */
     @Synchronized
     fun remember(userId: String, email: String?, serverUrl: String) {
         val url = normalize(serverUrl)
         if (userId == userId() && email == email() && mode() == AccountMode.SERVER && prefs.getString(KEY_SERVER_URL, null) == url) return
-        prefs.edit()
+        if (userId != userId() && (mode() == AccountMode.LOCAL || serverMoved(url))) return
+        val edit = prefs.edit()
             .putString(KEY_USER_ID, userId).putString(KEY_EMAIL, email)
             .putString(KEY_MODE, MODE_SERVER).putString(KEY_SERVER_URL, url)
-            .commit()
+        // Another account: a sweep left by an earlier move (D153) belongs to the previous one.
+        if (userId != userId()) edit.remove(KEY_SWEEP_FROM)
+        edit.commit()
     }
 
     /** "Use without an account" (D152): a new random local user id; returns it. */
@@ -80,7 +87,10 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         return PendingAdoption(from, to, prefs.getString(KEY_ADOPT_EMAIL, null), url)
     }
 
-    /** The rows have moved (D153): the phone now belongs to the new account on its server. */
+    /**
+     * The rows have moved (D153): the phone now belongs to the new account on its server. The old id is kept as
+     * [sweepFrom] until the next app start has moved any row a writer still wrote with it.
+     */
     @Synchronized
     fun completeAdoption() {
         val p = pendingAdoption() ?: return
@@ -88,7 +98,20 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
             .putString(KEY_USER_ID, p.toUserId).putString(KEY_EMAIL, p.email)
             .putString(KEY_MODE, MODE_SERVER).putString(KEY_SERVER_URL, p.serverUrl)
             .remove(KEY_ADOPT_FROM).remove(KEY_ADOPT_TO).remove(KEY_ADOPT_EMAIL).remove(KEY_ADOPT_URL)
+            .putString(KEY_SWEEP_FROM, p.fromUserId)
             .commit()
+    }
+
+    /**
+     * The id a finished move (D153) left behind, while the phone belongs to the account it moved into. A writer that
+     * read the old id just before the move completed can still commit a row with it afterwards; the next app start
+     * moves such rows (before any other write, so none can follow) and then calls [clearSweep].
+     */
+    fun sweepFrom(): String? = prefs.getString(KEY_SWEEP_FROM, null)?.takeIf { mode() == AccountMode.SERVER }
+
+    @Synchronized
+    fun clearSweep() {
+        prefs.edit().remove(KEY_SWEEP_FROM).commit()
     }
 
     /** Drops a recorded move that never touched a row (the account was refused before the transaction). */
@@ -111,6 +134,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         const val KEY_ADOPT_TO = "adopt_to"
         const val KEY_ADOPT_EMAIL = "adopt_email"
         const val KEY_ADOPT_URL = "adopt_url"
+        const val KEY_SWEEP_FROM = "sweep_from"
         const val MODE_LOCAL = "local"
         const val MODE_SERVER = "server"
 
