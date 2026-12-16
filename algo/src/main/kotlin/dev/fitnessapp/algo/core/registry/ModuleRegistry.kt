@@ -56,7 +56,7 @@ object ModuleRegistry {
      */
     private val BUMPED: Map<String, SemVer> = mapOf(
         "allocator" to SemVer(1, 1, 0),
-        "autoreg" to SemVer(1, 5, 0),
+        "autoreg" to SemVer(1, 6, 0),
         "challenge.cds" to SemVer(1, 3, 0),
         "challenge.materialize" to SemVer(1, 2, 0),
         "challenge.plan" to SemVer(1, 2, 0),
