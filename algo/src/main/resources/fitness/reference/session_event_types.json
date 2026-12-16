@@ -2213,6 +2213,52 @@
       "description": "Emitted by CHALLENGE_ENGINE 4.12 (D145: an automatic definition update applied, deferred or left to a newer app)",
       "active": true,
       "sort": 1640
+    },
+    {
+      "event_type": "signup_failed",
+      "category": "system",
+      "payload_keys": [
+        "error_class"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 8.2 (D151: creating an account in the app failed; the error class only)",
+      "active": true,
+      "sort": 1650
+    },
+    {
+      "event_type": "local_mode_started",
+      "category": "system",
+      "payload_keys": [],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 8.2 (D152: \"Use without an account\" started a local-only user)",
+      "active": true,
+      "sort": 1660
+    },
+    {
+      "event_type": "account_adopted",
+      "category": "system",
+      "payload_keys": [
+        "from_mode",
+        "rows",
+        "rederived"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by AccountMover (D153: the phone's rows moved into a new account on the build's server)",
+      "active": true,
+      "sort": 1670
+    },
+    {
+      "event_type": "gym_preset_applied",
+      "category": "config",
+      "payload_keys": [
+        "preset",
+        "preset_version",
+        "own_belt"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 8.7 (D154: a bundled gym preset applied through the checklist save)",
+      "active": true,
+      "sort": 1680
     }
   ]
 }

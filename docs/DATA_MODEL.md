@@ -31,6 +31,8 @@ Conventions used throughout:
 
 All facts below were checked on 2026-10-07 with read-only `SELECT` queries through the Supabase MCP (no DDL, no DML, no other users' data printed), or come from the research probe of the same day where marked.
 
+**Planned move to a dedicated project (D151, 2026-12-16).** The fitness app moves to a Supabase project of its own, on a new Supabase account that the user creates (the current account has reached its limit of two projects). On that project anyone can create an account in the app, which the shared project cannot offer: there every new `auth.users` row also becomes a chess account through the chess trigger below, and the confirmation mail, redirect URLs, mail limits and CAPTCHA belong to the chess app. The dedicated project is built by replaying the fitness migrations as `supabase/bootstrap/README.md` lists them (every applied migration except the eleven that repair or allowlist the two users of this project, three of them replaced by their reference-data part), then opening the registration switch of migration 093 (5.2). The existing accounts move their data with D153. This project then keeps its fitness schemas as a read-only archive with the switch closed. Until the move, every fact in the table below describes the shared project, which is still the live one; the dedicated project has no chess schemas, no chess trigger and no shared migration history, and its own facts are recorded in the bootstrap README's verification step when it exists.
+
 | Fact | Value | Consequence for this design |
 |------|-------|-----------------------------|
 | Project | `nuvjdvpqibqeyafzgaye` ("ChessAnalysis"), region eu-west-1, PostgreSQL 17.6, org plan **Free** | Shared with the chess app. No backups, read-only mode above 500 MB, pause after 7 quiet days (F4). |
@@ -112,16 +114,19 @@ Supabase stops auto-granting new `public` tables to API roles on 2026-10-30 for 
 
 ---
 
-## 5. Access control: allowlist and RLS (D3)
+## 5. Access control: allowlist, registration switch and RLS (D3, D151)
 
 ### 5.1 Requirements
 
-- Only allowlisted users can read or write any fitness row, including global reference data. The allowlist holds the owner and, since migration 062 (2026-11-07), one member. Adding a friend is one row (D3): resolve their `auth.users.id` with a read-only lookup of their exact email and insert only the UUID with role `member`.
-- The 5 other chess accounts can authenticate against the shared `auth.users`, but every fitness policy denies them. They see empty results and every write fails with `42501`.
-- The allowlist itself is invisible and unmodifiable from the app.
+- Every fitness row, including global reference data, is reachable only when `fitness_private.is_allowed()` is true for the caller. Since migration 093 (D151) that function passes two kinds of account: an allowlisted account (D3), and, while the registration switch `fitness_private.registration.open` is true, any signed-in account that is not a Supabase anonymous session. Within either kind, the owner predicate and the composite foreign keys (section 3, principle 5) keep every user to their own rows.
+- On the shared chess project the switch stays closed, so nothing changed there with 093: only the allowlist counts. The allowlist holds the owner and, since migration 062 (2026-11-07), one member. Adding a friend is one row (D3): resolve their `auth.users.id` with a read-only lookup of their exact email and insert only the UUID with role `member`. The 5 other chess accounts can authenticate against the shared `auth.users`, but every fitness policy denies them: they see empty results and every write fails with `42501`.
+- On the dedicated fitness project (D151, section 2) the switch is open, so anyone who creates an account in the app can use it at once. Closing the switch is the kill switch: one `update` by `postgres`, effective on the next statement, after which only allowlisted accounts reach any row (5.4). No deploy and no policy change is involved.
+- The allowlist and the switch are invisible and unmodifiable from the app.
 - The helper must be cheap: it runs once per statement, not once per row.
 
-### 5.2 Allowlist table and helper
+### 5.2 Allowlist table, registration switch and helper
+
+The allowlist table is unchanged since migration 002:
 
 ```sql
 create table fitness_private.allowed_users (
@@ -134,8 +139,27 @@ create table fitness_private.allowed_users (
 create unique index allowed_users_one_owner on fitness_private.allowed_users (role) where role = 'owner';
 revoke all on table fitness_private.allowed_users from public, anon, authenticated;
 grant select on table fitness_private.allowed_users to service_role;
+```
 
-create function fitness_private.is_allowed()
+Migration 093 adds the registration switch, a table with exactly one row, seeded closed, with the same grants as the allowlist:
+
+```sql
+create table fitness_private.registration (
+  id          smallint primary key default 1 check (id = 1),
+  open        boolean not null default false,
+  changed_at  timestamptz not null default now(),
+  note        text check (note is null or length(note) <= 200)
+);
+revoke all on table fitness_private.registration from public, anon, authenticated;
+grant select on table fitness_private.registration to service_role;
+insert into fitness_private.registration (id, open, note) values (1, false, 'closed: allowlist only (D151)')
+on conflict (id) do nothing;
+```
+
+and replaces the body of the helper (002 had only the first `exists`):
+
+```sql
+create or replace function fitness_private.is_allowed()
 returns boolean
 language sql
 stable
@@ -143,40 +167,57 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1
-    from fitness_private.allowed_users a
-    where a.user_id = (select auth.uid())
-  );
+           select 1
+           from fitness_private.allowed_users a
+           where a.user_id = (select auth.uid())
+         )
+      or (
+           (select auth.uid()) is not null
+           and coalesce((select auth.jwt()) ->> 'is_anonymous', 'false') <> 'true'
+           and exists (
+                 select 1
+                 from fitness_private.registration r
+                 where r.id = 1 and r.open
+               )
+         );
 $$;
-revoke all on function fitness_private.is_allowed() from public;
+revoke all on function fitness_private.is_allowed() from public, anon;
 grant execute on function fitness_private.is_allowed() to authenticated, service_role;
 ```
 
 Notes:
 
-- `security definer` lets the function read `allowed_users` although `authenticated` has no grant on it. `set search_path = ''` and fully qualified names prevent search-path hijacking (advisor lint 0011).
+- `security definer` lets the function read both private tables although `authenticated` has no grant on them. `set search_path = ''` and fully qualified names prevent search-path hijacking (advisor lint 0011).
+- The function is null-safe: each branch is an `exists`, an `is not null` test or a `coalesce`d comparison, so it returns true or false and never null. A JWT without a subject never passes the second branch. GoTrue writes the claim `is_anonymous` into every access token (false for an email account, true for an anonymous sign-in); a token without the claim counts as not anonymous, and both the JSON value `true` and the string `"true"` count as anonymous. The app never uses anonymous sign-ins (D152's local mode has no server session at all), and the dedicated project has them switched off; the test only guarantees that turning them on by mistake opens nothing.
 - The function returns only a boolean about the caller, so even a direct call would leak nothing; it is not reachable over HTTP because `fitness_private` is not exposed.
-- RLS is not enabled on `allowed_users` (no grants exist for `anon`/`authenticated`, and the schema is unexposed), which avoids an `rls_enabled_no_policy` notice.
-- The owner row is inserted by migration `fitness_003_allowlist_owner` using the owner's `auth.users.id` UUID literal. Claude resolves that UUID once with a read-only lookup by the owner's email at M0 and writes **only the UUID** into the migration file. The email address never appears in the repository.
+- RLS is not enabled on `allowed_users` or `registration` (no grants exist for `anon`/`authenticated`, and the schema is unexposed), which avoids an `rls_enabled_no_policy` notice.
+- The switch is changed only by `postgres` (through the MCP `execute_sql`): `update fitness_private.registration set open = <true|false>, changed_at = now(), note = '<why>' where id = 1;`. `changed_at` and `note` are set by that statement; nothing else writes the row.
+- On the shared project the owner row was inserted by migration `fitness_003_allowlist_owner` using the owner's `auth.users.id` UUID literal, resolved once with a read-only lookup by the owner's email at M0; only the UUID is in the repository, never the email address. The dedicated project skips 003 and 062 (`supabase/bootstrap/README.md`); allowlisting an account there is optional and only matters when the switch is closed.
 
 ### 5.3 Policy predicate
 
-Every policy on every fitness table starts with the allowlist predicate, wrapped in a scalar sub-select so PostgreSQL evaluates it once per statement (initPlan; research benchmark: security-definer function wrapped in `select` 178 s to 12 ms):
+Every policy on every fitness table starts with the access predicate, wrapped in a scalar sub-select so PostgreSQL evaluates it once per statement (initPlan; research benchmark: security-definer function wrapped in `select` 178 s to 12 ms):
 
 ```sql
 (select fitness_private.is_allowed())
 ```
 
-User-owned rows add the owner predicate `user_id = (select auth.uid())`. Global reference rows need only the allowlist predicate (this also satisfies advisor lint 0024, which flags `using (true)`). Mixed tables use `(user_id is null or user_id = (select auth.uid()))` for reads.
+User-owned rows add the owner predicate `user_id = (select auth.uid())`. Global reference rows need only the access predicate (this also satisfies advisor lint 0024, which flags `using (true)`). Mixed tables use `(user_id is null or user_id = (select auth.uid()))` for reads. The registration switch lives inside the helper, so migration 093 changed none of the 77 policies.
 
-### 5.4 What a non-allowlisted user experiences
+### 5.4 What an outsider experiences
 
-| Action | Result |
-|--------|--------|
-| `GET /rest/v1/<any fitness table>` | `200 []` (RLS filters everything, including reference data) |
-| `POST` (insert or upsert) | `403` / `42501 new row violates row-level security policy` |
-| App behaviour | After the first sync attempt the app shows "This account is not enabled for the fitness app" and keeps working offline. No data is lost; the outbox stays intact. |
-| Access check without an RPC | `GET /rest/v1/muscle_groups?select=id&limit=1` with `Accept-Profile: fitness` returns one row for an allowlisted user (reference data is seeded by migration 005) and `[]` for anyone else; `PGRST106` means the schema is not exposed yet. The `fitness` schema has no functions (4.1), so no access-check RPC is created; ANDROID.md 10.4 uses exactly this read probe (open issue 24, resolved). |
+An outsider is a signed-in account that is not allowlisted. What it experiences depends on the switch; an anonymous session (JWT `is_anonymous` true) and a request without a user JWT are treated as with the switch closed in every case.
+
+| Action | Switch closed (the shared project; the dedicated project after the kill switch) | Switch open (the dedicated project) |
+|--------|----------------------------------------|-------------------------------------|
+| `GET /rest/v1/<reference table>` | `200 []` (RLS filters everything, including reference data) | The rows, like an allowlisted user |
+| `GET /rest/v1/<user table>` | `200 []` | Its own rows only; another user's rows are never returned |
+| `POST` (insert or upsert) of an own row | `403` / `42501 new row violates row-level security policy` | Accepted (the app upserts its profile lazily on first sign-in) |
+| Insert with another `user_id`, upsert over another user's id, update of another user's row | `42501` / 0 rows | `42501` / 0 rows, exactly as for an allowlisted user |
+| App behaviour | After the access check (ANDROID.md 10.4) the app shows "This account is not enabled for the fitness app", signs out and writes nothing; a phone that already holds an account keeps working offline, its outbox stays intact, and its rows upload once the account is allowed again. | Works like the owner's account. |
+| Access check without an RPC | `GET /rest/v1/muscle_groups?select=id&limit=1` with `Accept-Profile: fitness` returns `[]`. | The same probe returns one row. |
+
+The read probe returns one row for every account that `is_allowed()` passes (reference data is seeded by migration 005) and `[]` for anyone else; `PGRST106` means the schema is not exposed yet. The `fitness` schema has no functions (4.1), so no access-check RPC is created; ANDROID.md 10.4 uses exactly this read probe (open issue 24, resolved). Closing the switch takes effect on the next statement: an outsider who was using the app sees its next sync refused with `42501`, the app runs the access check again (ANDROID.md 10.4) and stops syncing, and the rows that account already uploaded stay on the server, invisible to it until the switch opens again or the account is allowlisted.
 
 ---
 
@@ -2451,6 +2492,7 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 090 | `fitness_090_definition_auto_update_event` (reference data; applied 2026-12-09, version 20261209182437) | D145 | Registers `challenge_definition_auto_update` (system, payload `enrollment_id`, `from_version`, `to_version`, `outcome`, `reason`): the app applied a newer challenge definition version by itself, deferred it, or left it to a newer app. | Asserts the active row with its payload keys. Rollback: set `active = false` on the row. |
 | 091 | `fitness_091_oap_v1_17_0` (data; applied 2026-12-09, version 20261209182629) | D146 | `oap@1.17.0`: 4 jsonb operations on the 1.16.0 row (version, P28's `ifDeclined`, `rules[43]` `prog.pallof` replaced: tag A with `uses: [P28]`, adopts the load lifted on every Pallof set when it is heavier, the P28 step on top when easy; the empty migration from 1.16.0). Proven by `server_checksum`. No engine change. | Checks inside the migration (the 1.16.0 checksum, the ids at their indexes, the new row's `jcs_sha256`, `engine_range` and `server_checksum`); a dry run matched the file's checksum first; advisors. |
 | 092 | `fitness_092_params_1_0_10_autoreg_1_5_0` (data; applied 2026-12-09, version 20261209190459) | D147, D149 | `algo_params` 1.0.10 = 1.0.9 with `autoreg.raise_max_rel` 0.10, the new `autoreg.raise_min_steps` 1, `sse.rho` 0.95, `sse.sg0` 0.02 and `sse.q_g` 0.005 (635 keys, hash `ef12c23b…c3a6`; 1.0.9 superseded). Registers `autoreg@1.5.0` (ENGINE_VERSION 1.37.0, constants_hash `0b922060…abf3`): after easier sets a load proposal plans from the last set's own capacity. `sse` stays 1.2.0 (params-only). No user rows. | Guard blocks (key count, only the 5 keys differ from 1.0.9, their values, hash, one active params version, the module row); advisors. |
+| 093 | `fitness_093_open_registration` (schema and reference data; **pending** in `supabase/migrations/pending/`, not applied to any project yet) | D151, D152, D153, D154 | New table `fitness_private.registration` (one row, `open` false, `changed_at`, `note`; grants as `allowed_users`: nothing for `anon` or `authenticated`, select for `service_role`, RLS off). `fitness_private.is_allowed()` replaced: an allowlisted caller, or, while the switch is open, any caller with `auth.uid()` set and a JWT whose `is_anonymous` is not true (5.2); stable, security definer, `search_path = ''`, grants restated (execute for `authenticated` and `service_role`). Event registry: `signup_failed` (system, `error_class`, sort 1650), `local_mode_started` (system, no keys, 1660), `account_adopted` (system, `from_mode`, `rows`, `rederived`, 1670), `gym_preset_applied` (config, `preset`, `preset_version`, `own_belt`, 1680). On the shared project the switch stays closed, so access there does not change; the dedicated project opens it after the bootstrap (`supabase/bootstrap/README.md`). | Asserts one switch row, no API-role privilege on it, the function grants and the four event rows. RLS-24 to RLS-29 (19.3; `FITNESS_DB_TESTS_PASSED 95 (local)`, 82 in live mode); the fresh-project replay (`run_local.sh --fresh`) equals the shared project except for this migration's two objects. Advisors. Rollback: the 002 body of `is_allowed()`, drop the table, set `active = false` on the four rows. |
 
 The user exposes the schema (F2, action 3) after 004 so the app can read reference data; the exposure can happen any time before the first app sync. Later migrations continue at 019 with the same process.
 
@@ -3913,7 +3955,7 @@ The tests of 19.3 run as one forced-rollback block (19.2) with three actors:
 |-------|-------------|-----------------------------------------------|---------------------|
 | A, owner | yes (`owner`) | fixture user `fixture-user:owner` (19.6) | the real owner from `allowed_users` (the user's own id, read into a variable, never printed) |
 | B, second allowlisted user | yes (`member`, inserted inside the rolled-back transaction) | fixture user `fixture-user:member` (19.6), created in the local stack's own `auth.users` by the test setup | **not run** (see below) |
-| C, outsider | no | fixture user `fixture-user:outsider` | a synthetic UUID (`gen_random_uuid()`) that exists only in the JWT claims of the rolled-back transaction (an outsider never owns a row, and RLS rejects its writes before any foreign-key check, so no `auth.users` row is needed) |
+| C, outsider | no (with the registration switch closed; RLS-25 to RLS-27 open it inside the block) | fixture user `fixture-user:outsider` | a synthetic UUID (`gen_random_uuid()`) that exists only in the JWT claims of the rolled-back transaction (with the switch closed RLS rejects its writes before any foreign-key check, so no `auth.users` row is needed; with the switch open its own profile passes RLS and RLS-26 expects the `auth.users` foreign key to stop it, 23503) |
 
 C61: RLS tests use synthetic UUIDs inside rolled-back transactions and never the real id of another user of the shared project. On the live project a synthetic B cannot be allowlisted or own rows, because `allowed_users.user_id` and every `user_id` column reference `auth.users`, and the live `auth.users` is never written (inserting a user would also fire the chess trigger `on_auth_user_created`, section 2; CLAUDE.md allows only the three fitness schemas). The live run therefore covers the actors A and C: every outsider, grant, append-only, trigger, LWW and CHECK test. The tests whose actor column in 19.3 or 19.5 names B (isolation between two allowlisted users and cross-user composite foreign keys: RLS-02 to RLS-06, RLS-16 to RLS-18, the B part of RLS-22, RLS-23, FK-01, FK-05, FK-06) run only on a local Docker stack (`supabase start`, `supabase db reset` with the fitness migrations only), which is the preferred environment whenever Docker is available (open issue 14).
 
@@ -4005,6 +4047,8 @@ This register lists every numeric constant that this document introduces or reli
 | Privilege checks (17.4) | Live project | Catalog queries, no data | After every migration |
 | Kotlin `:data` tests (19.10) | JVM (Robolectric for Room) | Validators mirroring every CHECK, DTO round trips, LWW comparator, pull overlap, export determinism, privacy rules, the same fixtures | Every build |
 | Fixture files | `fixtures/db/real-week-2026-W41.json`, `fixtures/db/dst-2026-10-25.json` | One source for SQL inserts (generated by `:sim` `fixturegen`) and Kotlin tests | Shared |
+
+On the local stack, `supabase/tests/run_local.sh` applies the same migration list as a new fitness project (`supabase/bootstrap/README.md`: every applied migration except the user-specific ones in `supabase/bootstrap/fresh_skip.txt`, three of them replaced by their reference-data part, then `supabase/migrations/pending/`), plus the local fixture users in place of 003. The user-specific migrations cannot run there: they guard on, or repair, rows of the shared project's two users (045 stopped the local replay until 2026-12-16). `run_local.sh --fresh` replays the same list without the fixture users and runs the bootstrap verification instead of the tests.
 
 pgTAP is not installed on the shared project and is not added for tests (no extension changes beyond F5). The tests use PL/pgSQL `assert` and expected-exception blocks, which gives the same "plan, assert, report" structure.
 
@@ -4117,6 +4161,14 @@ Conventions:
 | RLS-21 | A | Select `fitness_review.v_set_facts` | 42501 (no `USAGE` on `fitness_review`) |
 | RLS-22 | A | Update an own row with a newer tuple and `user_id = B` | Row keeps `user_id = A` (trigger resets immutable columns, 7.1); B still sees nothing |
 | RLS-23 | B after `postgres` deletes B's allowlist row inside the block | Select B's own row from RLS-06 | 0 rows (the allowlist is evaluated on every statement) |
+| RLS-24 | A, `anon` | Select or update `fitness_private.registration`; privilege check | 42501; no privilege for `anon` or `authenticated` |
+| RLS-25 | C, switch open | `is_allowed()`; select `muscle_groups`, a global exercise, the published definition, A's fixture rows and every user table's rows with `user_id <> C` | true; reference and global rows visible; 0 rows of A or of any other user |
+| RLS-26 | C, switch open | Insert an own `profiles` row (local: success, and A then sees 0 rows for it; live: the synthetic C passes RLS and stops at the `auth.users` foreign key, 23503); insert a row with `user_id = A`; upsert with the id of A's gym; update A's session | 42501, 42501, 0 rows affected |
+| RLS-27 | C with `is_anonymous` true (JSON and string), and a JWT without `sub`, switch open | `is_allowed()`; select `muscle_groups` and C's own profile; insert a row | false; 0 rows; 42501 |
+| RLS-28 | C after the switch is closed again | `is_allowed()`; select `muscle_groups` and C's own profile; insert a row | false; 0 rows; 42501 (closing takes effect on the next statement) |
+| RLS-29 | A, then B (local) | `is_allowed()` and A's 16 fixture rows (B: reference data visible, A's session invisible) with the switch open and closed | Unchanged in both states: allowlisted users do not depend on the switch |
+
+RLS-24 to RLS-29 cover migration 093 (D151). The suite closes the switch at its start, so RLS-07 to RLS-10 and every other test run against the allowlist alone on either project, and it restores the original value before its final message; the block is rolled back anyway. The tests were also checked against four deliberately broken bodies of `is_allowed()` on the local stack (the 002 body, a body without the switch value, one without the `is_anonymous` test and one without the subject test): each makes RLS-25, RLS-07 or RLS-27 fail.
 
 ### 19.4 LWW and trigger tests
 

@@ -1,13 +1,19 @@
 -- fitness_db_tests.sql — DATA_MODEL.md 17.6, 19.2-19.5, 19.9 (C61). Covers the migrations up to 020,
--- including the fitness_review views of 017.
+-- including the fitness_review views of 017, and the registration switch of 093 (D151, RLS-24 to RLS-29); it needs
+-- fitness_private.registration, so it runs on a database with 093 applied.
 --
 -- One DO block that always ends by raising an exception, so nothing can commit. Success is the message
 -- FITNESS_DB_TESTS_PASSED <n> (<env>); any other message names the failing test id.
 --   Local Docker stack: supabase/tests/run_local.sh (sets fitness_tests.env = 'local'; actors A, B, C).
 --   Live shared project: run as postgres through the MCP execute_sql (actors A and C only; B tests skipped).
 -- Actor A is the allowlisted owner (its id is read into a variable and never printed); B is the fixture
--- member (local only); C is a synthetic outsider that exists only in the JWT claims. Only fixed fixture
--- UUIDs (19.6), ids derived from them, and synthetic UUIDs are used.
+-- member (local only); C is the outsider: the fixture outsider of the local auth.users, or on the live project a
+-- synthetic id that exists only in the JWT claims. Only fixed fixture UUIDs (19.6), ids derived from them, and
+-- synthetic UUIDs are used.
+--
+-- The registration switch (fitness_private.registration.open, 093) is set closed at the start, so every test runs
+-- against the allowlist alone unless it opens the switch itself (RLS-25 to RLS-27, RLS-29); the original value is restored
+-- before the final message (the whole block is rolled back anyway).
 --
 -- The 19.9 view sentinels (V-*) run as postgres at the end. Their fixture rows use the fixed session-A ids
 -- and FIX7(2026-10-25 17:15 CET, n) ids, and every assertion filters on those ids (or on a fixture-only
@@ -19,7 +25,9 @@ declare
   ns        constant uuid := '2611a46b-2ad8-5006-88dc-e43030211f8f';   -- FITNESS_NS (6.4)
   v_a       uuid;                                                      -- actor A, owner
   v_b       constant uuid := '2c87d2df-3ae7-5148-b047-860b3515151d';   -- actor B, fixture member (local only)
-  v_c       uuid := gen_random_uuid();                                 -- actor C, synthetic outsider
+  v_c       uuid := gen_random_uuid();                                 -- actor C, outsider (fixture outsider when local)
+  v_c_fix   constant uuid := '22499716-1c0e-538f-b5db-120450ae2d61';   -- fixture outsider (local auth.users only)
+  v_open    boolean;                                                   -- registration switch before the tests
   v_dev     constant uuid := '00000000-0000-4000-8000-0000000000d1';
   v_srv     constant uuid := 'ffffffff-ffff-ffff-ffff-ffffffffffff';   -- SERVER_DEVICE_ID
   v_local   boolean;
@@ -87,7 +95,10 @@ begin
   v_local := coalesce(current_setting('fitness_tests.env', true), 'live') = 'local';
   if v_local then
     insert into fitness_private.allowed_users (user_id, role, note) values (v_b, 'member', 'db-test, rolled back');
+    v_c := v_c_fix;
   end if;
+  select r.open into strict v_open from fitness_private.registration r where r.id = 1;
+  update fitness_private.registration set open = false where id = 1;
 
   v_ps     := extensions.uuid_generate_v5(ns, 'params_snapshots:' || v_a || ':' || v_hash);
   v_goal   := extensions.uuid_generate_v5(ns, 'muscle_goals:' || v_a || ':quads');
@@ -308,9 +319,196 @@ begin
   end;
   set local role postgres;
 
+  -- ------------------------------------------------------------------------------------------------
+  -- Registration switch (D151, migration 093): is_allowed() also passes any signed-in, non-anonymous
+  -- caller while fitness_private.registration.open is true. RLS-07 to RLS-10 above ran with it closed.
+  -- ------------------------------------------------------------------------------------------------
+
+  -- RLS-24: the switch is invisible and unchangeable for the API roles.
+  assert not has_table_privilege('authenticated', 'fitness_private.registration', 'SELECT')
+     and not has_table_privilege('authenticated', 'fitness_private.registration', 'UPDATE')
+     and not has_table_privilege('anon', 'fitness_private.registration', 'SELECT'),
+    'RLS-24 FAILED: an API role has a privilege on fitness_private.registration';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform 1 from fitness_private.registration;
+    raise exception 'RLS-24 FAILED: authenticated read the registration switch';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update fitness_private.registration set open = true where id = 1;
+    raise exception 'RLS-24 FAILED: authenticated changed the registration switch';
+  exception when insufficient_privilege then v_pass := v_pass + 1;
+  end;
+  set local role postgres;
+
+  -- RLS-25: switch open: the signed-in outsider C passes is_allowed(), reads reference data and the global
+  -- catalog, and still sees no row of another user (A's fixture rows, A's draft definition, any user_id <> C).
+  update fitness_private.registration set open = true, changed_at = now() where id = 1;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_c, 'role', 'authenticated', 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  assert (select fitness_private.is_allowed()), 'RLS-25 FAILED: is_allowed() false for a signed-in outsider while open';
+  select count(*) into v_n from fitness.muscle_groups;
+  assert v_n > 0, 'RLS-25 FAILED: outsider does not see reference data while open';
+  select count(*) into v_n from fitness.exercises where id = v_ex_wpu;
+  assert v_n = 1, 'RLS-25 FAILED: outsider does not see the global catalog while open';
+  select count(*) into v_n from fitness.challenge_definitions where id = v_def;
+  assert v_n = 1, 'RLS-25 FAILED: outsider does not see the published definition while open';
+  select (select count(*) from fitness.gyms where id = v_gym)
+       + (select count(*) from fitness.gym_equipment where id in (v_eq_m, v_eq_b))
+       + (select count(*) from fitness.params_snapshots where id = v_ps)
+       + (select count(*) from fitness.challenge_enrollments where id = v_enr)
+       + (select count(*) from fitness.challenge_definitions where id = v_def_d)
+       + (select count(*) from fitness.workout_sessions where id in (v_sess, v_sess2))
+       + (select count(*) from fitness.set_logs where id = v_set1)
+       + (select count(*) from fitness.wellness_logs where id = v_wl)
+       + (select count(*) from fitness.session_events where id = v_ev)
+    into v_n;
+  assert v_n = 0, 'RLS-25 FAILED: outsider sees ' || v_n || ' of the owner''s fixture rows while open';
+  for v_t in
+    select c.relname from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attname = 'user_id' and not a.attisdropped
+    where n.nspname = 'fitness' and c.relkind = 'r' order by 1
+  loop
+    execute format('select count(*) from fitness.%I where user_id is not null and user_id <> $1', v_t) into v_n using v_c;
+    assert v_n = 0, 'RLS-25 FAILED: outsider sees another user''s rows of ' || v_t || ' while open';
+  end loop;
+  v_pass := v_pass + 1;
+
+  -- RLS-26: switch open: C writes only its own rows. Local: C (a real fixture user) inserts its profile and A cannot
+  -- see it. Live: C is synthetic, so its profile passes RLS and stops at the auth.users foreign key (23503). Both: a
+  -- row for A, an upsert over A's gym and an update of A's session are refused.
+  if v_local then
+    insert into fitness.profiles (id, user_id, client_updated_at, device_id, app_version)
+    values (v_c, v_c, now(), v_dev, 'dbtest');
+    select count(*) into v_n from fitness.profiles where id = v_c;
+    assert v_n = 1, 'RLS-26 FAILED: outsider cannot read its own profile while open';
+  else
+    begin
+      insert into fitness.profiles (id, user_id, client_updated_at, device_id, app_version)
+      values (v_c, v_c, now(), v_dev, 'dbtest');
+      raise exception 'RLS-26 FAILED: a profile of a synthetic user was accepted';
+    exception when foreign_key_violation then null;
+    end;
+  end if;
+  begin
+    insert into fitness.gyms (user_id, client_updated_at, device_id, app_version, name)
+    values (v_a, now(), v_dev, 'dbtest', 'x');
+    raise exception 'RLS-26 FAILED: outsider inserted a row owned by the owner while open';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into fitness.gyms (id, user_id, client_updated_at, device_id, app_version, name)
+    values (v_gym, v_c, now() + interval '1 day', v_dev, 'dbtest', 'hijack')
+    on conflict (id) do update set name = excluded.name, client_updated_at = excluded.client_updated_at;
+    raise exception 'RLS-26 FAILED: outsider upserted over the owner''s gym while open';
+  exception when insufficient_privilege then null;
+  end;
+  update fitness.workout_sessions set status = 'abandoned', client_updated_at = now() + interval '1 day'
+   where id = v_sess;
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'RLS-26 FAILED: outsider updated the owner''s session while open';
+  set local role postgres;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into v_n from fitness.profiles where id = v_c;
+  assert v_n = 0, 'RLS-26 FAILED: the owner sees the outsider''s profile';
+  v_pass := v_pass + 1;
+
+  -- RLS-27: switch open: an anonymous session (JWT is_anonymous true, also as the string "true") and a JWT without
+  -- a subject are still refused, even for C's own row.
+  set local role postgres;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_c, 'role', 'authenticated', 'is_anonymous', true)::text, true);
+  set local role authenticated;
+  assert not (select fitness_private.is_allowed()), 'RLS-27 FAILED: is_allowed() true for an anonymous session';
+  select count(*) into v_n from fitness.muscle_groups;
+  assert v_n = 0, 'RLS-27 FAILED: an anonymous session sees reference data';
+  select count(*) into v_n from fitness.profiles where id = v_c;
+  assert v_n = 0, 'RLS-27 FAILED: an anonymous session sees the profile of its user id';
+  begin
+    insert into fitness.gyms (client_updated_at, device_id, app_version, name)
+    values (now(), v_dev, 'dbtest', 'anonymous gym');
+    raise exception 'RLS-27 FAILED: an anonymous session inserted a row';
+  exception when insufficient_privilege then null;
+  end;
+  set local role postgres;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_c, 'role', 'authenticated', 'is_anonymous', 'true')::text, true);
+  set local role authenticated;
+  assert not (select fitness_private.is_allowed()), 'RLS-27 FAILED: is_allowed() true for is_anonymous "true"';
+  set local role postgres;
+  perform set_config('request.jwt.claims', json_build_object('role', 'authenticated')::text, true);
+  set local role authenticated;
+  assert not (select fitness_private.is_allowed()), 'RLS-27 FAILED: is_allowed() true without a subject';
+  select count(*) into v_n from fitness.muscle_groups;
+  assert v_n = 0, 'RLS-27 FAILED: a JWT without a subject sees reference data';
+  v_pass := v_pass + 1;
+
+  -- RLS-28: switch closed again: the outsider is refused at once, including its own profile from RLS-26.
+  set local role postgres;
+  update fitness_private.registration set open = false, changed_at = now() where id = 1;
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_c, 'role', 'authenticated', 'is_anonymous', false)::text, true);
+  set local role authenticated;
+  assert not (select fitness_private.is_allowed()), 'RLS-28 FAILED: is_allowed() true for the outsider after closing';
+  select count(*) into v_n from fitness.muscle_groups;
+  assert v_n = 0, 'RLS-28 FAILED: outsider sees reference data after closing';
+  select count(*) into v_n from fitness.profiles where id = v_c;
+  assert v_n = 0, 'RLS-28 FAILED: outsider sees its own profile after closing';
+  begin
+    insert into fitness.gyms (client_updated_at, device_id, app_version, name)
+    values (now(), v_dev, 'dbtest', 'outsider gym');
+    raise exception 'RLS-28 FAILED: outsider inserted a row after closing';
+  exception when insufficient_privilege then v_pass := v_pass + 1;
+  end;
+  set local role postgres;
+  delete from fitness.profiles where id = v_c;   -- the local RLS-26 row; nothing later depends on it
+
+  -- RLS-29 (A part): the allowlisted owner is unaffected by the switch: is_allowed() and its 16 fixture rows with
+  -- the switch open and closed. The B part opens the local block below.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_a, 'role', 'authenticated')::text, true);
+  foreach v_txt in array array['open', 'closed'] loop
+    set local role postgres;
+    update fitness_private.registration set open = (v_txt = 'open') where id = 1;
+    set local role authenticated;
+    assert (select fitness_private.is_allowed()), 'RLS-29 FAILED: is_allowed() false for the owner, switch ' || v_txt;
+    select (select count(*) from fitness.gyms where id = v_gym)
+         + (select count(*) from fitness.gym_equipment where id in (v_eq_m, v_eq_b))
+         + (select count(*) from fitness.params_snapshots where id = v_ps)
+         + (select count(*) from fitness.challenge_enrollments where id = v_enr)
+         + (select count(*) from fitness.workout_sessions where id in (v_sess, v_sess2))
+         + (select count(*) from fitness.session_blocks where id in (v_blk, v_blk2))
+         + (select count(*) from fitness.session_exercises where id in (v_se_wpu, v_se_oaa, v_se_neg, v_se_h90))
+         + (select count(*) from fitness.set_logs where id = v_set1)
+         + (select count(*) from fitness.wellness_logs where id = v_wl)
+         + (select count(*) from fitness.session_events where id = v_ev)
+      into v_n;
+    assert v_n = 16, 'RLS-29 FAILED: owner sees ' || v_n || ' of 16 fixture rows, switch ' || v_txt;
+  end loop;
+  set local role postgres;
+  if not v_local then
+    v_pass := v_pass + 1;                         -- locally RLS-29 counts after its B part
+  end if;
+
   if v_local then
     perform set_config('request.jwt.claims', json_build_object('sub', v_b, 'role', 'authenticated')::text, true);
-    set local role authenticated;
+
+    -- RLS-29 (B part): the allowlisted member is unaffected by the switch too; it ends closed for RLS-23.
+    foreach v_txt in array array['open', 'closed'] loop
+      set local role postgres;
+      update fitness_private.registration set open = (v_txt = 'open') where id = 1;
+      set local role authenticated;
+      assert (select fitness_private.is_allowed()), 'RLS-29 FAILED: is_allowed() false for the member, switch ' || v_txt;
+      select count(*) into v_n from fitness.muscle_groups;
+      assert v_n > 0, 'RLS-29 FAILED: member does not see reference data, switch ' || v_txt;
+      select count(*) into v_n from fitness.workout_sessions where id = v_sess;
+      assert v_n = 0, 'RLS-29 FAILED: member sees the owner''s session, switch ' || v_txt;
+    end loop;
+    v_pass := v_pass + 1;
 
     -- RLS-02: B does not see A's rows.
     select (select count(*) from fitness.workout_sessions where id = v_sess)
@@ -1163,6 +1361,8 @@ begin
   assert v_n = 0, 'V-20 FAILED: a tombstoned session is still visible in a review view';
   v_pass := v_pass + 1;
 
+  set local role postgres;
+  update fitness_private.registration set open = v_open where id = 1;
   raise exception 'FITNESS_DB_TESTS_PASSED % (%)', v_pass, case when v_local then 'local' else 'live' end;
 end
 $tests$;

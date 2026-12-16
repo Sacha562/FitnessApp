@@ -1,0 +1,14 @@
+# Applied fitness migrations that a NEW fitness project (D151) does not apply, with the replacement file under
+# supabase/bootstrap/ ("-" = none). supabase/bootstrap/README.md explains each line; supabase/tests/run_local.sh
+# (test run and --fresh) reads this file. Format: <migration file name> <replacement or -> <reason>
+20261008102929_fitness_003_allowlist_owner.sql - allowlists the owner's user id of the shared project
+20261101222645_fitness_045_leg_press_plates.sql 20261101222645_fitness_045_leg_press_plates_reference.sql reference data plus repairs of the owner's rows; guards on the owner's session
+20261101223501_fitness_046_restamp_migrated_rows.sql - restamps the owner's rows changed by 045; asserts they exist
+20261101225648_fitness_047_load_1_1_0_sled_base.sql 20261101225648_fitness_047_load_1_1_0_reference.sql load@1.1.0 plus the owner's sled row and sets; guards on the sled row
+20261107160000_fitness_062_allowlist_member_r.sql - allowlists the second user's id of the shared project (foreign key to auth.users)
+20261107161000_fitness_063_member_r_gym_copy.sql - copies the owner's gym to the second user; refuses without them
+20261107163247_fitness_065_calf_machines_plates.sql 20261107163247_fitness_065_calf_machines_reference.sql reference data plus both users' calf rows and sets; asserts two standing calf rows
+20261108232521_fitness_067_repair_clock_jump_session.sql - repairs one session of the second user
+20261110201512_fitness_068_restamp_065_rows.sql - restamps the rows that 065 changed
+20261209150702_fitness_085_repair_bss_left_8kg.sql - repairs one set of the second user
+20261209151658_fitness_088_bss_pair_history.sql - rewrites the second user's split squat sets

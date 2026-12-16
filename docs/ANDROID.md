@@ -1248,26 +1248,35 @@ Auto Backup and device-to-device transfer are off for the whole app (D16, F21, 2
 (key invalidated, file copied from elsewhere), the session is discarded and the user signs in again; local
 data is untouched.
 
-### 10.4 Allowlist rejection
+### 10.4 Access check (allowlist and registration switch)
 
-The allowlist lives server-side in `fitness_private` (D3, F1) and is enforced by RLS. The `fitness` schema
-has no RPC functions by design (DATA_MODEL §5.4, §15.2), so the access check is a read probe: after each
-sign-in and at every bootstrap pull the app requests `muscle_groups?select=id&limit=1` (a global reference
-table seeded by migration and readable by every allowlisted user). One row means allowed; an empty result
-means not allowlisted, because RLS returns `200 []` for every table to a non-allowlisted user (DATA_MODEL
-§5.4). `PGRST106` on the probe means the schema is not exposed yet (9.5), not a rejection.
+Access is decided server-side by `fitness_private.is_allowed()` (D3, D151, DATA_MODEL §5) and enforced by RLS. It passes
+an allowlisted account, and, while the registration switch `fitness_private.registration.open` is on, every signed-in
+account whose JWT is not an anonymous session. On the shared chess project the switch is off, so only its two
+allowlisted accounts pass; on the dedicated fitness project (D151) it is on, so every account created in the app passes
+at once, and closing it is the kill switch that returns that project to allowlist-only access. The app cannot see the
+switch or the allowlist and needs no build change for either state.
+
+The `fitness` schema has no RPC functions by design (DATA_MODEL §5.4, §15.2), so the access check is a read probe: after
+each sign-in or sign-up and at every bootstrap pull the app requests `muscle_groups?select=id&limit=1` (a global
+reference table seeded by migration and readable by every account that `is_allowed()` passes). One row means allowed;
+an empty result means not allowed, because RLS returns `200 []` for every table to such an account (DATA_MODEL §5.4).
+With the switch on, an empty result therefore only happens to an account that is not allowlisted after the switch has
+been closed; with the switch off it is any account that is not allowlisted. `PGRST106` on the probe means the schema is
+not exposed yet (9.5), not a rejection. A local-only phone (D152) has no server session and never runs the probe.
 
 | Result | App behaviour |
 |--------|---------------|
 | allowed | Continue. |
-| not allowed | Screen: "This account is not enabled for the fitness app. The owner can add it to the allowlist." Sign out, delete the stored session, write nothing locally. |
+| not allowed | The rejection screen (UX 8.3): "This account is not enabled for the fitness app." Sign out, delete the stored session, write nothing locally. |
 | network error | Retry with backoff; the user stays on the sign-in screen with an offline message. |
 
 A `42501` during sync after a successful sign-in triggers the access check again before anything is
-dead-lettered (the allowlist row may have been removed, or the owner has not added a new account yet): not
-allowed stops the run with `not_allowed` and keeps the outbox, so the rows upload once the account is added; a
-failing check ends the run for a retry. Until 2026-11-07 the engine skipped this check for every table but
-`profiles`, and a new, not-yet-allowlisted account dead-lettered thousands of its own telemetry rows.
+dead-lettered (the allowlist row may have been removed, the switch may have been closed, or the owner has not added a
+new account yet): not allowed stops the run with `not_allowed` and keeps the outbox, so the rows upload once the account
+is allowed again (the switch reopens or the account is allowlisted); a failing check ends the run for a retry. Until
+2026-11-07 the engine skipped this check for every table but `profiles`, and a new, not-yet-allowlisted account
+dead-lettered thousands of its own telemetry rows.
 
 ### 10.5 Sign-out and account switching
 
