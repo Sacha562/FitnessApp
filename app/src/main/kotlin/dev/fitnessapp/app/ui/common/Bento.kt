@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
@@ -37,6 +38,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -234,7 +236,10 @@ enum class BannerKind(val color: Color, val container: Color, val icon: ImageVec
     SAFETY(Fit.Safety, Fit.SafetyContainer, Icons.Rounded.HealthAndSafety, "Safety"),
 }
 
-/** A banner with a leading role icon and a 1 dp outline at 40 % (UX 4.1): colour never carries meaning alone. */
+/**
+ * A banner with a leading role icon and a 1 dp outline at 40 % (UX 4.1): colour never carries meaning alone.
+ * [onClose] adds a trailing X that dismisses the banner (D156).
+ */
 @Composable
 fun Banner(
     text: String,
@@ -244,6 +249,7 @@ fun Banner(
     action: String? = null,
     onAction: () -> Unit = {},
     onClick: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(kind.container)
@@ -255,6 +261,7 @@ fun Banner(
         Icon(icon, kind.iconLabel, tint = kind.color, modifier = Modifier.size(20.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Fit.Ink, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
         if (action != null) LinkButton(action, onAction, color = kind.color)
+        if (onClose != null) IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Dismiss", tint = Fit.Muted) }
     }
 }
 

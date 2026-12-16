@@ -252,7 +252,10 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
                             onClick = { sheet = Sheet.Why(vm.warningWhy(n)) })
                     }
                     // UX 11.10 (D14): an in-session rule changed the remaining sets at once; Undo takes it back with a reason.
-                    ui.ruleLine?.let { line -> Banner(line.text, BannerKind.ADVISORY, action = "Undo", onAction = { sheet = Sheet.RuleUndo }) }
+                    // D156: only on the card of the item it changed; X hides it without undoing the rule.
+                    ui.ruleLine?.takeIf { LiveSessionViewModel.ruleLineShows(it, ui.card?.item?.se?.id) }?.let { line ->
+                        Banner(line.text, BannerKind.ADVISORY, action = "Undo", onAction = { sheet = Sheet.RuleUndo }, onClose = vm::dismissRuleLine)
+                    }
                     // D124: one advisory banner at a time, the next once it is dismissed; the rest behind "N more notes".
                     val warnBanner = ui.warn?.banner
                     when {
