@@ -886,17 +886,94 @@ Emits: `permission_requested {permission}`, `permission_result {permission, gran
 {maker, intent_ok}`, `oem_settings_confirmed {maker}`, `timer_selftest {latency_ms, felt, screen_off,
 alarm_mode, passed}`.
 
-### 8.7 Equipment checklist (`onboarding.equipment`, F7)
+### 8.7 Your gym (`onboarding.equipment`, F7, D154)
 
 **Purpose.** Make every prescribed load loadable on the user's real equipment, and know which
-stations exist (`requires_station` on every exercise). Basic-Fit defaults are prefilled; every value
-is editable; unknown values are asked, never guessed silently.
+stations exist (`requires_station` on every exercise). Someone who trains at Basic-Fit sets the whole
+gym up with one tap; anyone else fills in the checklist, where every value is editable and unknown
+values are asked, never guessed silently.
+
+**The choice (D154).** The step opens with two tiles and no buttons at the bottom. "I train at
+Basic-Fit" opens the Basic-Fit card; "Another gym" opens the checklist. From either, the system back
+gesture (and the card's "Back") returns to the choice. The step counts as done only through "Use
+Basic-Fit setup", "Confirm equipment" or "Later", so it stays resumable: after a restart the app
+comes back to this step and shows the choice again.
 
 ```
 +-------------------------------------+
 | Step 6 of 11 · Your gym             |
-| Basic-Fit Amersfoort Ierse Pond   > |
-| Mon-Fri 07:00-22:30 · Sat-Sun 09-16 |
+| Where do you train?                 |
+| +---------------------------------+ |
+| | I train at Basic-Fit            | |
+| | The Basic-Fit machines, weights | |
+| | and dumbbells are set up for    | |
+| | you; you can change anything    | |
+| | later.                          | |
+| +---------------------------------+ |
+| +---------------------------------+ |
+| | Another gym                     | |
+| | Tick what your gym has and set  | |
+| | its weights.                    | |
+| +---------------------------------+ |
++-------------------------------------+
+```
+
+**The Basic-Fit card.** The card lists what the preset sets up, read from the preset file itself (so
+a new preset version updates the card): the number of available stations, the unit of the machine
+stacks, the plate sizes and the bar, the dumbbell range and the assisted pull-up machine. Its only
+question is "I bring my own dip belt", off by default, with the hint "For weighted pull-ups and
+dips." "Use Basic-Fit setup" applies the preset, clears the "Equipment not confirmed yet" reminder
+and moves on to the next step; "Back" returns to the choice.
+
+```
++-------------------------------------+
+| Step 6 of 11 · Your gym             |
+| Basic-Fit                           |
+| SET UP FOR YOU                      |
+| 34 stations, machines and free      |
+| weights                             |
+| Machine stacks in lb                |
+| Plates 20, 10, 5, 2.5 and 1.25 kg,  |
+| a 20 kg bar                         |
+| Dumbbells 1-50 kg                   |
+| Assisted pull-up machine            |
+| You can change anything later in    |
+| Settings, Equipment.                |
+|                                     |
+| I bring my own dip belt       [ o] |
+| For weighted pull-ups and dips.     |
+| [ Back ] [== Use Basic-Fit setup ==]|
++-------------------------------------+
+```
+
+Applying the preset writes the bundled file `presets/gym-basic-fit-1.0.0.json` (DATA_MODEL 9.3.2)
+through the checklist's own save, confirmed, so calibration revisions and the equipment events behave
+exactly as after "Confirm equipment". The gym is a default gym named "Basic-Fit" with the location
+keywords `basic-fit` and `basicfit` and no opening hours; when the phone already has a gym, that gym
+keeps its name, and its keywords and opening hours whenever they are set. The 37 stations are written
+exactly as the file lists them: availability (the dip machine, rings and wide grip bar are off),
+labels, load schemes, the measured 45° leg press sled (75.7 kg) and standing calf machine start
+(30.4 kg), the measured pec deck and shoulder press stacks, the landmine's kg plate grid and the
+assisted pull-up machine's 6.5 kg offset. The dip belt and chalk are the person's own, so the preset
+does not contain them: with the switch on, the dip belt is written with the checklist's belt defaults
+(at most 60 kg and 4 items, dumbbells allowed on the belt, the preset's plate sizes); with the switch
+off it is written as not available. Chalk keeps the value the phone already had (yes when there was
+none). The profile's default gym becomes this gym. Besides `equipment_confirmed`, the app records
+`gym_preset_applied {preset, preset_version, own_belt}`.
+
+Because the dip belt and chalk rows are built by the checklist from the preset's own values, opening
+the checklist afterwards and saving it unchanged rewrites nothing, and the start-up step that adds
+equipment types from a newer catalog finds nothing missing.
+
+**Another gym: the checklist.** A new gym starts neutral (D154): it is named "My gym", has no
+location keywords, no opening hours and no dip belt. Saving the checklist for a gym that already
+exists keeps that gym's keywords and opening hours as they are; only its name is edited here.
+
+```
++-------------------------------------+
+| Step 6 of 11 · Your gym             |
+| YOUR GYM                            |
+| [My gym                           ] |
 |                                     |
 | STATIONS (untick what's missing)    |
 | [x] Pull-up bar (narrow)            |
@@ -910,31 +987,33 @@ is editable; unknown values are asked, never guessed silently.
 |                              Edit > |
 | MACHINE STACKS  [kg] [lb]  step 10  |
 | SMITH BAR  Ask me the first time  > |
-| YOUR OWN  [x] Dip belt  [x] Chalk   |
+| YOUR OWN  [ ] Dip belt  [x] Chalk   |
 |           Belt plates             > |
-| [======== Confirm equipment =======]|
+| [ Later ] [=== Confirm equipment ===]|
 +-------------------------------------+
 ```
 
 | Item | Default (editable) | Status | Notes |
 |---|---|---|---|
-| Gym | Basic-Fit Amersfoort Ierse Pond, hours Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 | engineering-fact (Basic-Fit site) | Hours feed the gym-hours constraint of `challenge.plan` |
-| Stations | Common Basic-Fit stations ticked | unverified (machine list not verifiable online) | User unticks missing ones; "narrow bar: no archer / typewriter" noted |
+| Gym | "My gym", no location keywords, no opening hours (D154) | user | An existing gym keeps its keywords and opening hours when the checklist is saved. No opening hours means no restriction, never closed: the week planner keeps the user's training windows as they are, and the calendar's slot matcher counts every start as within the gym's hours |
+| Stations | The common stations ticked (the usual Basic-Fit set) | unverified (machine list not verifiable online) | User unticks missing ones; "narrow bar: no archer / typewriter" noted |
 | Gym plates | 25, 20, 15, 10, 5, 2.5 kg | unverified | One editable list of sizes; the user adds 1.25 kg if the gym has it. Plates are assumed unlimited (no count per size, F7) |
 | Dumbbells | 2-10 kg in 2 kg steps, then 12.5-40 kg in 2.5 kg steps | unverified, expert guess | Must be confirmed in the gym; first use of a dumbbell exercise asks "Is X kg available?" while unconfirmed |
 | Machine stacks | 10 lb steps; unit kg or lb | user (F7, 2026-10-09) | Most stacks are marked in lb; the set card shows the lb value with the kg equivalent. First use of a machine asks for its smallest step while unconfirmed. Each machine can get its own stack (unit, step, lightest, heaviest) from the live exercise menu, "Stack setup" (D43); this setting then no longer changes it |
 | Smith bar weight | unknown -> "Ask me the first time" | F7 | Smith exercises are prescribed only after it is entered |
-| 45° leg press sled | unknown (empty field "45° leg press sled (kg), optional") | D64; the user's sled weighs 75.7 kg | The 45° leg press is plate-loaded: a load shows only the plates ("140 kg") with the plates per side; the sled is counted in the background (D68). The seated leg press is its own station with a stack |
-| Calf machine start (standing, seated) | unknown (empty fields "Standing calf machine start (kg), optional", "Seated calf machine start (kg), optional") | D101; the user's standing calf machine starts at 30.4 kg | Both calf machines are plate-loaded stations of their own: a load shows only the plates, and the starting resistance is counted in the background (D68) |
+| 45° leg press sled | unknown (empty field "45° leg press sled (kg), optional") | D64; the owner's sled weighs 75.7 kg (in the Basic-Fit preset) | The 45° leg press is plate-loaded: a load shows only the plates ("140 kg") with the plates per side; the sled is counted in the background (D68). The seated leg press is its own station with a stack |
+| Calf machine start (standing, seated) | unknown (empty fields "Standing calf machine start (kg), optional", "Seated calf machine start (kg), optional") | D101; the owner's standing calf machine starts at 30.4 kg (in the Basic-Fit preset) | Both calf machines are plate-loaded stations of their own: a load shows only the plates, and the starting resistance is counted in the background (D68) |
 | Landmine | one sleeve of plates in kg, from 0 in steps of the smallest plate (no own field; Stack setup can change it) | D66 | T-bar / landmine row and landmine press: the entered value is the plates on the sleeve; the bar counts 10 kg |
-| Assisted pull-up machine | `{unit lb, step 5, min 0, max: ask, offsetKg 6.5, ratio 1.0}` | F7, C2; the offset is the user's estimate ("6-7 kg"), the ratio is assumed | Detail screen explains: "assist = pin x 0.4536 x ratio + 6.5 kg; at pin 0 the machine still helps about 6.5 kg." |
-| Dip belt | own: yes; maximum belt load 60 kg | F7 (the maximum is a P default from the challenge) | |
+| Assisted pull-up machine | `{unit lb, step 5, min 0, max: ask, offsetKg 6.5, ratio 1.0}` | F7, C2; the offset is the owner's estimate ("6-7 kg"), the ratio is assumed | Detail screen explains: "assist = pin x 0.4536 x ratio + 6.5 kg; at pin 0 the machine still helps about 6.5 kg." |
+| Dip belt | own: no (D154); maximum belt load 60 kg, at most 4 items once switched on | F7 (the maximum is a P default from the challenge) | The belt is the person's own, so nothing is assumed |
 | Belt plates | the gym plates above, unlimited per size (F7, 2026-10-09) | user | Limited only by the belt maximum and the items-on-belt cap; each load uses the fewest plates (so 47.5 = 20 + 20 + 5 + 2.5) |
 | Chalk | yes | | The hang rules mention chalk |
 
 "Confirm equipment" writes the versioned gym profile and emits `equipment_confirmed {profile_version,
 changed_from_default: [..]}` (DECISIONS 5.6). "Later" keeps the defaults but marks them unconfirmed;
-Today then shows a one-line reminder until confirmed.
+Today then shows a one-line reminder until confirmed. A row whose values do not change is not
+written again, and confirming keeps the confirmation time of a row that was already confirmed, so
+saving an unchanged checklist touches nothing.
 
 Fed by / writes: `load` (loadable sets), `catalog` (`requires_station`), `elig`.
 
@@ -3075,7 +3154,20 @@ live exercise menu's "Stack setup", D43), assisted machines
 (several are allowed, each with its own calibration; if more than one exists, a session using one asks
 "Which assisted machine today?" once), belt plates, the profile's version history and "Confirm".
 Changes are versioned (prescriptions record the profile version). Emits `equipment_changed {key,
-from, to}`, `equipment_confirmed`.
+from, to}`, `equipment_confirmed`. Saving keeps the gym's location keywords and opening hours as they
+are (D154), and saving an unchanged page writes no row.
+
+**Use the Basic-Fit setup (D154).** Under the gym name, the link "Use the Basic-Fit setup" opens a
+confirmation: "This replaces your stations and loads with the Basic-Fit ones. Your gym name and hours
+stay, and so do your logged sets." The dialog carries the same switch as onboarding, "I bring my own
+dip belt", which starts at the belt's current availability. "Use Basic-Fit setup" applies the preset
+exactly as onboarding does (8.7): every station and load takes the preset's value (a station whose
+load scheme changes gets a new calibration revision and an `equipment_calibration_changed` event, a
+station switched on or off an `equipment_changed` event), every row is confirmed, the gym keeps its
+name and, when they are set, its keywords and opening hours, and the app records `gym_preset_applied`.
+Logged sets keep the calibration revision they were logged with. The page then reloads from the saved
+rows and shows "The Basic-Fit setup is in place."; "Cancel" changes nothing. Edits on the page that
+were not saved yet are replaced by the preset.
 
 ### 15.6 Calendars (`you.calendars`)
 

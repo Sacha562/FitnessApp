@@ -79,7 +79,7 @@ class ChecklistSchemeTest {
                 scheme_type = d.loadScheme.getValue("type").jsonPrimitive.content, load_scheme = d.loadScheme.toString(),
             )
         }
-        val back = Checklist.fromRows(types, c.gymName, rows)
+        val back = Checklist.fromRows(types, null, rows)
         back.stackUnit shouldBe "kg"
         back.stackStep shouldBe 2.5
         back.plates shouldBe listOf(20.0, 10.0, 1.25)
@@ -99,7 +99,7 @@ class ChecklistSchemeTest {
                 load_scheme = if (mine) own else d.loadScheme.toString(), calibration_source = if (mine) "measured" else d.calibrationSource,
             )
         }
-        val back = Checklist.fromRows(types, c.gymName, rows)
+        val back = Checklist.fromRows(types, null, rows)
         back.stackUnit shouldBe "lb" // the shared setting comes from a default stack, not the measured one
         val drafts = back.copy(stackUnit = "kg", stackStep = 5.0).drafts(types).associateBy { it.equipmentType }
         drafts.getValue("cable_station").loadScheme.toString() shouldBe own
@@ -129,7 +129,7 @@ class ChecklistSchemeTest {
                 load_scheme = d.loadScheme.toString(), calibration_source = d.calibrationSource,
             )
         }
-        val back = Checklist.fromRows(types, c.gymName, rows)
+        val back = Checklist.fromRows(types, null, rows)
         back.calfStandingBaseKg shouldBe 30.4
         back.calfSeatedBaseKg shouldBe null
         val drafts = back.drafts(types)
@@ -154,7 +154,7 @@ class ChecklistSchemeTest {
                 load_scheme = d.loadScheme.toString(), calibration_source = d.calibrationSource,
             )
         }
-        val back = Checklist.fromRows(types, c.gymName, rows)
+        val back = Checklist.fromRows(types, null, rows)
         back.sledKg shouldBe 75.7
         val sled = back.drafts(types).first { it.equipmentType == "leg_press" }
         (LoadScheme.parse(sled.loadScheme) as LoadScheme.Plates).let { it.barKg shouldBe null; it.baseKg shouldBe 75.7 }
