@@ -1,8 +1,8 @@
 {
   "schema": "fitapp.challenge/1",
   "id": "oap",
-  "version": "1.17.0",
-  "engine": ">=1.28.0 <2.0.0",
+  "version": "1.18.0",
+  "engine": ">=1.39.0 <2.0.0",
   "title": { "en": "One-arm pull-up", "nl": "Van twaalf naar één" },
   "summary": {
     "en": "Strict one-arm pull-up in your chosen grip. Heavy weighted pull-ups plus one-arm practice, in 5-week blocks that end with a test day.",
@@ -123,6 +123,10 @@
     "calNegEccS": { "type": "duration", "default": 5, "tag": "A", "source": "Todoist A (calibration negative 5 s, no help)", "grade": "expert-opinion" },
     "pinAReportLb": { "type": "pin", "default": 35, "tag": "A", "source": "Todoist A ('Let op bij 35 lbs': 5 x 3 per arm there means the 30-08 baseline underestimated you)", "grade": "engineering-fact" },
     "h90MinHoldS": { "type": "duration", "default": 6, "tag": "A", "source": "artifact section 06 / Todoist A (hold 6-8 s; fails -> +5 lb)", "grade": "expert-opinion" },
+    "topStartPinLb": { "type": "pin", "default": 20, "tag": "D", "source": "D158 (user 2026-12-16: the top hold on the assisted machine, pin 10 or 20 lb; the higher one)", "grade": "engineering-fact", "note": "Init of s.pinTop only." },
+    "topHoldDownS": { "type": "duration", "default": 8, "tag": "D", "source": "D158 (the top of the 5-8 s aim: every hold there -> 5 lb less)", "grade": "expert-opinion", "tunable": true, "tunedBy": "top-hold seconds the session after a step" },
+    "topHoldUpS": { "type": "duration", "default": 3, "tag": "D", "source": "D158 (weaker arm's best hold under 3 s -> 5 lb more)", "grade": "expert-opinion", "tunable": true, "tunedBy": "top-hold seconds the session after a step" },
+    "topHoldsPerRound": { "type": "int", "default": 2, "tag": "D", "source": "D158 (2 holds per arm per round)", "grade": "engineering-fact", "note": "Equals attemptsPerRound of session A's top item; prog.A.top counts every planned hold with it." },
     "sthTargetS": { "type": "duration", "default": 8, "tag": "A", "source": "Todoist A (all six attempts clean at 6 s -> 8 s)", "grade": "expert-opinion" },
     "cEasySessions": { "type": "int", "default": 1, "tag": "A", "source": "artifact section 05 / Todoist C (two sessions); one session from 1.14.0 (D119, user)", "grade": "expert-opinion" },
     "cHardBelowReps": { "type": "int", "default": 4, "tag": "A", "source": "Todoist C ('kom je onder de vier reps, 5 lbs erbij')", "grade": "expert-opinion" },
@@ -204,6 +208,7 @@
     { "key": "oap_finger_assisted", "local": true, "name": { "en": "Finger-assisted one-arm pull-up (towel or free hand)", "nl": "One-arm pull-up met vingerassistentie" }, "type": "assisted_ordinal_reps", "pattern": "vert_pull", "laterality": "unilateral", "grip": "param:grip", "implement": "pullup_bar", "loadMode": "assisted_ordinal", "assistScale": { "unit": "fingers", "levels": [4, 3, 2, 1] }, "fBw": 1.0, "regions": { "lats": 1.0, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5, "delt_posterior": 0.25, "traps_lower": 0.25 }, "tags": ["unilateral_pull", "heavy_unilateral", "challenge"], "flagsOffered": ["torso_rotation"], "logAs": "reps", "entersSse": false, "jointStress": { "elbow_medial": 2, "shoulder_ant": 1 }, "gripDemand": 3, "requiresStation": ["pullup_bar"], "setupS": 20, "note": "Finger levels are ordinal only, never used in load maths (C2, C8)." },
     { "key": "oa_negative", "local": true, "name": { "en": "One-arm negative (no assistance)", "nl": "One-arm negatief zonder hulp" }, "type": "eccentric_reps", "pattern": "vert_pull", "laterality": "unilateral", "grip": "param:grip", "implement": "pullup_bar", "loadMode": "bodyweight", "fBw": 1.0, "regions": { "lats": 1.0, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5 }, "tags": ["unilateral_pull", "heavy_unilateral", "eccentric", "elbow_stress_high", "challenge"], "flagsOffered": ["jerky", "hand_shift"], "logAs": "eccentric", "effortChips": true, "entersSse": false, "jointStress": { "elbow_medial": 3, "shoulder_ant": 1 }, "gripDemand": 3, "requiresStation": ["pullup_bar"], "setupS": 20 },
     { "key": "oa_top_hold", "local": true, "name": { "en": "One-arm top hold", "nl": "Top hold (één arm)" }, "type": "isometric_hold", "pattern": "skill_static", "laterality": "unilateral", "grip": "param:grip", "implement": "pullup_bar", "loadMode": "bodyweight", "fBw": 1.0, "regions": { "lats": 0.5, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5 }, "tags": ["unilateral_pull", "skill", "challenge"], "logAs": "hold", "holdKind": "isometric", "holdClass": "elbow", "effortChips": true, "entersSse": false, "attemptSeconds": { "hold": 2, "reset": 15 }, "jointStress": { "elbow_medial": 2 }, "gripDemand": 2, "requiresStation": ["pullup_bar"], "setupS": 10 },
+    { "key": "oa_top_hold_machine", "local": true, "name": { "en": "One-arm top hold (machine)", "nl": "Top hold (machine)" }, "type": "assisted_isometric_hold", "pattern": "skill_static", "laterality": "unilateral", "grip": "param:grip", "implement": "assisted_pullup_machine", "loadMode": "assisted_machine", "fBw": 1.0, "regions": { "lats": 0.5, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5 }, "tags": ["unilateral_pull", "skill", "challenge"], "logAs": "hold", "holdKind": "isometric", "holdClass": "elbow", "effortChips": true, "entersSse": false, "jointStress": { "elbow_medial": 2 }, "gripDemand": 2, "requiresStation": ["assisted_pullup_machine"], "setupS": 40, "note": "D158: session A's top hold on the assisted machine until the pin is earned down to the bar." },
     { "key": "oa_hold90_machine", "local": true, "name": { "en": "One-arm 90-degree hold (machine)", "nl": "Hold op 90° (machine)" }, "type": "assisted_isometric_hold", "pattern": "skill_static", "laterality": "unilateral", "grip": "param:grip", "implement": "assisted_pullup_machine", "loadMode": "assisted_machine", "fBw": 1.0, "regions": { "lats": 0.5, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5 }, "tags": ["unilateral_pull", "skill", "challenge"], "logAs": "hold", "holdKind": "isometric", "holdClass": "elbow", "effortChips": true, "entersSse": false, "jointStress": { "elbow_medial": 2 }, "gripDemand": 2, "requiresStation": ["assisted_pullup_machine"], "setupS": 40 },
     { "key": "oa_hold_angle", "local": true, "name": { "en": "One-arm holds at three angles", "nl": "Holds op drie hoeken" }, "type": "isometric_hold", "pattern": "skill_static", "laterality": "unilateral", "grip": "param:grip", "implement": "pullup_bar", "loadMode": "bodyweight", "fBw": 1.0, "angles": ["top", "90", "120"], "regions": { "lats": 0.5, "biceps_brachii": 0.5, "brachialis": 0.5, "brachioradialis": 0.5, "wrist_flexors_grip": 0.5, "anti_rotation": 0.5 }, "tags": ["unilateral_pull", "skill", "challenge"], "logAs": "hold", "holdKind": "isometric", "holdClass": "elbow", "effortChips": true, "entersSse": false, "jointStress": { "elbow_medial": 2 }, "gripDemand": 2, "requiresStation": ["pullup_bar"], "setupS": 10 },
     { "key": "oa_straight_arm_hold", "local": true, "name": { "en": "One-arm straight-arm hold (neutral handle)", "nl": "Gestrekte hold (neutraal handvat)" }, "type": "isometric_hold", "pattern": "hang", "laterality": "unilateral", "grip": "neutral", "implement": "fixed_neutral_handle", "loadMode": "bodyweight", "fBw": 1.0, "regions": { "wrist_flexors_grip": 0.5 }, "tags": ["unilateral_pull", "hang", "challenge"], "flagsOffered": ["torso_rotation"], "logAs": "hold", "holdKind": "hang", "holdClass": "shoulder", "effortChips": true, "entersSse": false, "jointStress": { "elbow_medial": 1 }, "gripDemand": 3, "requiresStation": ["fixed_neutral_handle"], "setupS": 10, "note": "Hangs credit forearms only (C8). holdClass shoulder selects the HOLD-1 shoulder exponent (C43), although the pattern is hang." },
@@ -263,6 +268,8 @@
       { "name": "pinA", "type": "pin", "init": "onboard.pinA", "tag": "A" },
       { "name": "pinC", "type": "pin", "init": "onboard.pinC", "tag": "A" },
       { "name": "pinHold90", "type": "pin", "init": "onboard.pinHold90", "tag": "A" },
+      { "name": "pinTop", "type": "pin", "init": "onboard.pinTop ?? p.topStartPinLb", "tag": "D", "note": "D158: the pin of session A's assisted top hold." },
+      { "name": "topBar", "type": "bool", "init": "false", "tag": "D", "note": "D158: true once the top hold is earned past pin 0 and goes back to the bar without help." },
       { "name": "fingerLevel", "type": "int", "init": "4", "min": 1, "max": 4, "tag": "P", "proposal": "P18" },
       { "name": "sthS", "type": "duration", "init": "onboard.sthS ?? 6s", "tag": "A" },
       { "name": "plankS", "type": "duration", "init": "onboard.plankS ?? 20s", "tag": "A" },
@@ -283,7 +290,7 @@
       { "name": "pallofKg", "type": "mass", "init": "onboard.pallofKg ?? p.pallofStartKg", "tag": "A" },
       { "name": "reentry", "type": "bool", "init": "false", "tag": "P", "proposal": "P29" }
     ],
-    "snapshotVars": ["wpuA", "wpuB", "wpuC", "kgPerRep", "negB", "negReset", "pinA", "pinC", "pinHold90", "fingerLevel", "sthS", "plankS", "plankLoadKg", "oaHangS"],
+    "snapshotVars": ["wpuA", "wpuB", "wpuC", "kgPerRep", "negB", "negReset", "pinA", "pinC", "pinHold90", "pinTop", "topBar", "fingerLevel", "sthS", "plankS", "plankLoadKg", "oaHangS"],
     "snapshotOn": "block.started"
   },
   "structure": {
@@ -361,7 +368,7 @@
         { "key": "oaa", "exercise": "oap_assisted_machine", "role": "main", "sets": 4, "reps": 3, "perSide": true, "sideOrder": ["L", "R"], "assistPin": "s.reentry ? s.pinA + p.reentryPinOffsetLb : s.pinA", "rirTarget": 1, "creditRir": 1, "rest_s": 150, "calibrationFirstSet": true, "progression": "rule", "note": { "en": "Fresh: this is the challenge movement. The first set is the calibration set: count clean reps and stop with about one left, never to failure (3 clean reps with one left is right). The app adjusts the pin for the remaining sets." } },
         { "key": "cal", "exercise": "oa_negative", "role": "main", "sets": 1, "reps": 1, "perSide": true, "sideOrder": ["L", "R"], "ecc_s_target": 5, "assist": "none", "records": "oa_neg5_unassisted", "validForGate": false, "skipIf": "s.elbowTrace || s.reentry", "creditRir": 2, "rest_s": 90, "progression": "rule", "note": { "en": "Calibration negative at the end of exercise 1: one per arm, 5 s down, no help." } },
         { "key": "wpu", "exercise": "weighted_pullup", "role": "main", "sets": 4, "reps": 4, "added": "s.reentry ? max(0kg, roundLoad(s.wpuA - p.reentryLoadDropKg, 'belt', 'down')) : s.wpuA", "creditRir": 1, "rest_s": 180, "stopSetOn": ["grip_slip_before_last"], "chalk": true, "progression": "rule", "note": { "en": "If the hand slips before the 4th rep: stop the set, no weight added." } },
-        { "key": "top", "exercise": "oa_top_hold", "role": "main", "rounds": 2, "attemptsPerRound": 4, "perSide": true, "sideOrder": ["L", "R"], "assist": "none", "creditRir": 2, "rest_s": 90, "progression": "none", "note": { "en": "From a two-arm pull-up release one hand and re-grip before you drop; 4 short attempts per arm per round." } },
+        { "key": "top", "exercise": { "expr": "s.topBar ? 'oa_top_hold' : 'oa_top_hold_machine'" }, "role": "main", "rounds": 2, "attemptsPerRound": 2, "hold_s": [5, 8], "perSide": true, "sideOrder": ["L", "R"], "assistPin": "s.topBar ? null : (s.reentry ? s.pinTop + p.reentryPinOffsetLb : s.pinTop)", "creditRir": 2, "rest_s": 90, "rest_s_between_sides": 60, "progression": "rule", "note": { "en": "Pull up, then hold the top with one arm, chin over the bar; 2 holds per arm per round, a few breaths between them, aim 5-8 s. Every hold 8 s: 5 lb less next time." } },
         { "key": "h90", "exercise": "oa_hold90_machine", "role": "main", "sets": 2, "hold_s": [6, 8], "perSide": true, "sideOrder": ["L", "R"], "assistPin": "s.reentry ? s.pinHold90 + p.reentryPinOffsetLb : s.pinHold90", "creditRir": 2, "rest_s": 90, "progression": "rule", "note": { "en": "Elbow at 90 degrees, 6-8 s still. Fails: +5 lb." } },
         { "key": "sth", "exercise": "oa_straight_arm_hold", "role": "main", "sets": 2, "hold_s": "s.sthS", "perSide": true, "sideOrder": ["L", "R"], "creditRir": 2, "rest_s": 90, "replacesHabitToday": "daily_hang", "position": "lastMain", "progression": "rule", "note": { "en": "Fixed neutral handle; deliberately last: the only exercise hanging from one hand at full extension. Replaces today's 17:15 hang." } },
         { "key": "pallof", "exercise": "pallof_press", "role": "main", "sets": 2, "reps": 10, "perSide": true, "added": "s.pallofKg", "rirTarget": 2, "creditRir": 2, "rest_s": 60, "progression": "rule", "position": "after:sth", "note": { "en": "Side-on to the cable, handle against your sternum: press straight out and back, the torso does not turn. 2 reps left on every set." } },
@@ -389,7 +396,7 @@
         { "key": "str", "metric": "wpu_3rm_added", "exercise": "weighted_pullup", "role": "test", "record": "heaviestClean", "rest_s": 240, "protocolProposal": "P21", "protocol": { "en": "Heaviest clean triple, chosen grip, first while fresh." }, "protocolIfApproved": { "en": "Ramp 50 %, 70 %, 85 % of the expected 3RM total x 1-3 reps; then attempts in +2.5 kg steps; at most 3 working attempts; 4 min rest." }, "stepsIfApproved": { "rampOf": "loadForReps(bw + s.e1rmAdded, 3, userK('weighted_pullup'))", "rampFractions": "p.testRampFractions", "rampReps": [1, 3], "start": "roundLoad(loadForReps(bw + s.e1rmAdded, 3, userK('weighted_pullup')) - bw, 'belt', 'down')", "step": "p.testAttemptStepKg", "maxAttempts": "p.test3rmMaxAttempts" } },
         { "key": "max", "metric": "bw_max_reps", "exercise": "pullup_bw", "role": "test", "record": "max", "rest_s": 180, "position": { "expr": "p.approved_P08 ? 'last' : 'inPlace'" }, "protocol": { "en": "Max strict reps, chosen grip." } },
         { "key": "hang", "metric": "oa_hang_s", "exercise": "oa_dead_hang", "role": "test", "perSide": true, "sideOrder": ["L", "R"], "attempts": 1, "record": "max", "rest_s": 180, "protocol": { "en": "Fixed neutral handle; the clock stops when the torso starts to rotate." } },
-        { "key": "top", "metric": "oa_top_hold_s", "exercise": "oa_top_hold", "role": "test", "perSide": true, "sideOrder": ["L", "R"], "attempts": 3, "record": "max", "rest_s": 120, "protocol": { "en": "Chosen grip, best attempt." } },
+        { "key": "top", "metric": "oa_top_hold_s", "exercise": "oa_top_hold", "role": "test", "perSide": true, "sideOrder": ["L", "R"], "attempts": 3, "record": "max", "rest_s": 120, "rest_s_between_sides": 60, "protocol": { "en": "Chosen grip, best attempt." } },
         { "key": "assist", "metric": "oa_least_assist_pin", "exercise": "oap_assisted_machine", "role": "test", "perSide": true, "sideOrder": ["L", "R"], "record": "lowestClean", "rest_s": 180, "protocolProposal": "P21", "protocol": { "en": "Least assistance with which one clean rep succeeds." }, "protocolIfApproved": { "en": "Start at the A pin + 10 lb; -5 lb after each clean rep; stop at the first failure; max 5 attempts per arm; 3 min rest." }, "stepsIfApproved": { "start": "roundPin(s.pinA + p.testLadderOffsetLb, 'up')", "step": "0lb - p.pinDropLb", "maxAttempts": "p.testLadderMaxAttempts" } },
         { "key": "neg", "metric": "oa_neg5_unassisted", "exercise": "oa_negative", "role": "test", "perSide": true, "sideOrder": ["L", "R"], "attempts": 1, "record": "bool", "rest_s": 180, "skipIf": "s.elbowTrace", "position": { "expr": "p.approved_P20 ? 'after:assist' : 'inPlace'" }, "protocol": { "en": "5 s one-arm negative without any help; the hand does not shift." } }
       ] },
@@ -752,6 +759,30 @@
       "if": "sess.slot == 'A' && mode == 'normal' && valid('h90')",
       "then": [ { "set": "s.pinHold90", "to": "max(0lb, last(ex.h90.pin) - p.pinDropLb)" } ],
       "explain": { "en": "90-degree hold: -5 lb every week (from the pin you finished on)." }, "source": "artifact section 06 / Todoist A ('Lukt het niet, 5 lbs erbij. Elke week 5 lbs eraf.')" },
+    { "id": "prog.A.top", "tag": "D", "stage": "progression", "prio": 50, "on": ["session.completed"], "allowInFrozen": true, "allowInFrozenNote": "D158: the easier branch is guarded by mode == 'normal'; only the protective branch (more help) acts in frozen modes.",
+      "if": "sess.slot == 'A' && valid('top') && count(ex.top.L.hold_s) > 0 && count(ex.top.R.hold_s) > 0",
+      "let": [
+        { "name": "allHeld", "expr": "count(ex.top.hold_s) >= ex.top.plannedRows * p.topHoldsPerRound && min(ex.top.hold_s) >= p.topHoldDownS" },
+        { "name": "weak", "expr": "min(max(ex.top.L.hold_s), max(ex.top.R.hold_s)) < p.topHoldUpS" },
+        { "name": "base", "expr": "count(ex.top.pin) > 0 ? max(0lb, last(ex.top.pin) - (s.reentry ? p.reentryPinOffsetLb : 0lb)) : s.pinTop" }
+      ],
+      "then": [
+        { "if": "weak",
+          "do": [
+            { "if": "s.topBar",
+              "do": [ { "set": "s.topBar", "to": "false" }, { "set": "s.pinTop", "to": "0lb" } ],
+              "else": [ { "set": "s.pinTop", "to": "roundPin(base + p.pinDropLb, 'up')" } ] }
+          ],
+          "else": [
+            { "if": "allHeld && mode == 'normal' && !s.topBar",
+              "do": [
+                { "if": "base <= 0lb",
+                  "do": [ { "set": "s.topBar", "to": "true" } ],
+                  "else": [ { "set": "s.pinTop", "to": "max(0lb, base - p.pinDropLb)" } ] }
+              ] }
+          ] }
+      ],
+      "explain": { "en": "Top hold: every hold 8 s or more: 5 lb less help next time (from pin 0: the bar, no help). Weaker arm's best hold under 3 s: 5 lb more help (from the bar: the machine at pin 0)." }, "source": "D158 (user 2026-12-16)" },
     { "id": "prog.A.sth", "tag": "A", "stage": "progression", "prio": 50, "on": ["session.completed"],
       "if": "sess.slot == 'A' && valid('sth') && s.sthS < p.sthTargetS && count(ex.sth.hold_s) >= ex.sth.plannedRows && all(ex.sth.hold_s >= s.sthS) && !any(ex.sth.torso_rotation)",
       "then": [ { "set": "s.sthS", "to": "p.sthTargetS" } ],
@@ -936,6 +967,7 @@
     "1.13.0": {"varMap": {}, "defaults": {}, "notes": "D119: the C pin drops 5 lb after one C session with every set done at RIR >= 2 or a 'too easy' tap (cEasySessions 2 -> 1, cEasyMinRir 3 -> 2). No state var changes; a cEasyStreak of 1 simply no longer matters."},
     "1.14.0": {"varMap": {}, "defaults": {}, "notes": "D122: the B row's exercise choice adds every catalog row (where pattern horiz_pull, any grip) after its three pronated options; the item note no longer asks for pronated only. Needs engine 1.28.0. No state var changes."},
     "1.15.0": {"varMap": {}, "defaults": {}, "notes": "D134: the rules that need every set with N reps left (prog.pallof, prog.wpu.A, prog.wpu.C, prog.B.wpu and the derived cEasy) count reps done beyond the target as reps left and need an RIR on every working set; thresholds, steps and texts otherwise unchanged. No state var changes."},
-    "1.16.0": {"varMap": {}, "defaults": {}, "notes": "D146: prog.pallof (now tag A, uses P28) takes the load lifted on every Pallof set with its target reps (the lightest set, rounded down to the cable stack) as the base, adds the P28 step when every set had 4 or more reps left, and writes it when it is heavier than the stored load; a lighter load never lowers it. No state var changes."}
+    "1.16.0": {"varMap": {}, "defaults": {}, "notes": "D146: prog.pallof (now tag A, uses P28) takes the load lifted on every Pallof set with its target reps (the lightest set, rounded down to the cable stack) as the base, adds the P28 step when every set had 4 or more reps left, and writes it when it is heavier than the stored load; a lighter load never lowers it. No state var changes."},
+    "1.17.0": {"varMap": {}, "defaults": {}, "notes": "D158: session A's top hold goes on the assisted machine (oa_top_hold_machine) at s.pinTop, 2 rounds of 2 holds per arm aiming at 5-8 s, 60 s between the arms; prog.A.top drops the pin 5 lb when every hold reaches 8 s (past pin 0: the bar, s.topBar) and raises it 5 lb when the weaker arm's best is under 3 s. The test day's top hold stays without help, with 60 s between the arms. New vars pinTop (20 lb) and topBar (false) start from their init. Needs engine 1.39.0 (rest_s_between_sides)."}
   }
 }

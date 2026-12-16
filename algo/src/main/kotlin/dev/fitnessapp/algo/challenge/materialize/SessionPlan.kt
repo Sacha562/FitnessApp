@@ -31,6 +31,8 @@ data class PlannedRow(
     val fingers: Int? = null,
     val attempts: Int? = null,
     val restS: Int? = null,
+    /** D158: on a left-side row, the rest before the right side (`rest_s_between_sides`); null = "switch now". */
+    val restBetweenSidesS: Int? = null,
     val logMode: LogMode,
     /** `planned_source = challenge_rule` once an in-session rule changed this row (6.10). */
     val changedByRule: String? = null,

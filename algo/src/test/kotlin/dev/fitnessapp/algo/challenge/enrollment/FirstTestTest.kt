@@ -61,7 +61,8 @@ class FirstTestTest {
     @Test
     fun `a test-week start gets every load from its first valid test`() {
         val s0 = start(emptyMap())
-        for (name in def.snapshotVars.filter { it.startsWith("wpu") || it.startsWith("neg") || it.startsWith("pin") || it == "kgPerRep" }) {
+        // D158: pinTop starts at its own default (20 lb), not from the test.
+        for (name in def.snapshotVars.filter { (it.startsWith("wpu") || it.startsWith("neg") || it.startsWith("pin") || it == "kgPerRep") && it != "pinTop" }) {
             (s0.vars[name] ?: NullV) shouldBe NullV
         }
         val step = EnrollmentFold.apply(def, params, s0, test())

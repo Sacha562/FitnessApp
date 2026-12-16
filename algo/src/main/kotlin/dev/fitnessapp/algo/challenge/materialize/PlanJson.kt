@@ -71,7 +71,7 @@ object PlanJson {
             "target_hold_max_s" to num(r.targetHoldMaxS), "target_ecc_s" to num(r.targetEccS), "duration_s" to num(r.durationS),
             "added_kg" to num(r.addedKg), "plate_breakdown" to r.plateBreakdown?.let { l -> JsonArray(l.map(ValueJson::number)) },
             "system_load_kg" to num(r.systemLoadKg), "pin" to num(r.pin), "assist_kg" to num(r.assistKg), "one_arm_load_kg" to num(r.oneArmLoadKg),
-            "fingers" to int(r.fingers), "attempts" to int(r.attempts), "rest_s" to int(r.restS), "log_mode" to JsonPrimitive(r.logMode.code),
+            "fingers" to int(r.fingers), "attempts" to int(r.attempts), "rest_s" to int(r.restS), "rest_s_between_sides" to int(r.restBetweenSidesS), "log_mode" to JsonPrimitive(r.logMode.code),
             "changed_by_rule" to str(r.changedByRule),
         ),
     )
@@ -126,7 +126,7 @@ object PlanJson {
         targetEccS = o.d("target_ecc_s"), durationS = o.d("duration_s"), addedKg = o.d("added_kg"),
         plateBreakdown = (o["plate_breakdown"] as? JsonArray)?.map { Dec.norm(BigDecimal(it.jsonPrimitive.content)) },
         systemLoadKg = o.d("system_load_kg"), pin = o.d("pin"), assistKg = o.d("assist_kg"), oneArmLoadKg = o.d("one_arm_load_kg"),
-        fingers = o.io("fingers"), attempts = o.io("attempts"), restS = o.io("rest_s"),
+        fingers = o.io("fingers"), attempts = o.io("attempts"), restS = o.io("rest_s"), restBetweenSidesS = o.io("rest_s_between_sides"),
         logMode = LogMode.entries.first { it.code == o.s("log_mode") }, changedByRule = o.so("changed_by_rule"),
     )
 

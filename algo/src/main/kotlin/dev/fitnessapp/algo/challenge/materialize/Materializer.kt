@@ -405,7 +405,7 @@ object Materializer {
             targetHoldS = hold, targetHoldMaxS = holdMax, targetEccS = ecc, durationS = duration?.let { Dec.norm(it) },
             addedKg = added?.let(Dec::norm), plateBreakdown = breakdown, systemLoadKg = systemLoad, pin = pin?.let(Dec::norm),
             assistKg = assistKg, oneArmLoadKg = oneArm, fingers = fingers, attempts = spec.attemptsPerRound ?: spec.attempts,
-            restS = rest, logMode = logMode,
+            restS = rest, restBetweenSidesS = spec.restSBetweenSides?.takeIf { spec.perSide && side == sides.first() && sides.size > 1 }, logMode = logMode,
         )
         val rows = ArrayList<PlannedRow>()
         val rungs = (variantRaw?.get("rungs") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.toIntOrNull() } ?: spec.rungs
