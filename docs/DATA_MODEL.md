@@ -1103,14 +1103,55 @@ Index: `(default_gym_id, user_id)`.
 |--------|------|------|---------|-----------|-------|
 | S-MUT | | | | | |
 | `name` | text | not null | | length 1-80 | |
-| `location_keywords` | text[] | not null | `'{}'` | | Calendar classifier location match, for example `basic-fit`, `ierse pond`. |
+| `location_keywords` | text[] | not null | `'{}'` | | Calendar classifier location match, for example `basic-fit`, `ierse pond`. A new checklist gym has none; the Basic-Fit preset writes `basic-fit` and `basicfit` (D154). |
 | `address_note` | text | null | | length <= 200 | |
-| `opening_hours` | jsonb | not null | `'{}'` | object, same shape as `availability` | Basic-Fit Ierse Pond default: Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 (club website, engineering-fact as of 2026-10). |
+| `opening_hours` | jsonb | not null | `'{}'` | object, same shape as `availability` | `{}` means no hours are known, which is no restriction and never "closed"; a day without a window is likewise unrestricted (D154). A new checklist gym and the Basic-Fit preset write `{}`. The owner's club, Basic-Fit Ierse Pond, keeps its stored Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 (club website, engineering-fact as of 2026-10). |
 | `is_default` | boolean | not null | `false` | | `unique (user_id) where is_default and deleted_at is null`. |
+
+The client keeps one gym per user, the default. The equipment checklist (UX 8.7) reads the stored
+gym and writes its name back as edited and its location keywords and opening hours unchanged; it
+never writes another club's values over them. A new gym from the checklist is named "My gym" and has
+no keywords and no opening hours (D154). The opening hours are stored as canonical JSON, and a save
+that would not change the gym does not write it.
+
+Opening hours have two readers, and both treat a missing window as open: the week planner narrows
+the user's training windows by a day's window and leaves a day without one as it is, and the calendar
+slot matcher (CHALLENGE_ENGINE 9.3) gives the "start within gym opening hours" evidence for every
+start on a day without a window.
+
+**Gym presets (D154).** A gym preset is versioned reference data bundled with the app at
+`algo/src/main/resources/fitness/presets/gym-<key>-<version>.json` and read from the classloader
+like the other bundled JSON. The shape is `{preset, version, description, gym: {name,
+location_keywords, opening_hours}, equipment: [{equipment_type, label, available,
+calibration_source, load_scheme}]}`. The loader rejects a file in which a row names an unknown or
+portable equipment type, names a type twice, has a label outside 1-80 characters, a calibration
+source outside E34, or a load scheme that the `load` module cannot parse. The only preset so far is
+`gym-basic-fit-1.0.0.json` (`preset` `basic-fit`): the owner's gym on 2026-12-16 without its club
+name, keywords or opening hours, that is the gym "Basic-Fit" with the keywords `basic-fit` and
+`basicfit`, no opening hours, and 37 stations (34 available; the dip machine, rings and wide grip bar
+off) whose rows are jsonb-equal to the owner's. Portable items (the dip belt, chalk) are never part
+of a preset.
+
+Applying a preset is a one-time copy, not a link: no row refers to the preset afterwards, and a newer
+preset version is a new file that changes nothing until it is applied. The client writes it through
+the checklist's save with every row confirmed, so `calibration_rev` and the `equipment_changed`,
+`equipment_calibration_changed` and `equipment_confirmed` events follow 9.3.3 as for the checklist.
+The gym takes the preset's name, keywords and opening hours when the phone has no gym yet; an
+existing gym keeps its name, and its keywords and opening hours when they are set (empty keywords
+take the preset's). The dip belt and chalk rows are written alongside from the checklist's values:
+with "I bring my own dip belt" on, the belt gets the checklist's defaults on the preset's plate sizes;
+with it off, the belt row is not available. The profile's `default_gym_id` is set to the gym, and a
+`gym_preset_applied {preset, preset_version, own_belt}` event records the step.
 
 #### 9.3.3 `fitness.gym_equipment`
 
 Equipment and load schemes per gym, plus portable equipment (`gym_id` null) such as the user's dip belt and belt plates (F7, C2).
+
+The checklist writes one row per equipment type except the home bar, the portable dip belt and chalk
+included, and matches stored rows by type and by gym or portable. A row whose label, availability,
+scheme and source would not change is not written again, so saving an unchanged checklist touches no
+row (D154). A new checklist writes the dip belt as not available ("own dip belt" is off until the
+user switches it on, D154). A gym preset (9.3.2) writes its stations exactly as its file lists them.
 
 | Column | Type | Null | Default | Check / FK | Notes |
 |--------|------|------|---------|-----------|-------|
@@ -1123,7 +1164,7 @@ Equipment and load schemes per gym, plus portable equipment (`gym_id` null) such
 | `load_scheme` | jsonb | not null | | object | Shapes below. |
 | `calibration_rev` | int | not null | `1` | >= 1 | Incremented by the client whenever a numeric calibration field changes; `set_logs.equipment_calibration_rev` snapshots it, and a `session_events` row `equipment_calibration_changed` stores old and new schemes so historic assist kg can be recomputed. |
 | `calibration_source` | text | not null | `'default'` | E34 | |
-| `confirmed_at` | timestamptz | null | | | First-run checklist confirmation (F7). |
+| `confirmed_at` | timestamptz | null | | | First-run checklist confirmation (F7). Set when the checklist, a gym preset (D154) or Stack setup confirms the row. The checklist and a preset leave the time of a row that is already confirmed and does not change. |
 
 Indexes: `(gym_id, user_id)`, `(equipment_type)`.
 
@@ -1132,7 +1173,7 @@ Load scheme shapes (validated by the `load` module and, optionally, by `pg_jsons
 | type | Shape | Example / defaults |
 |------|-------|--------------------|
 | `plates` | `{type, unit:"kg", bar_kg, base_kg?, plates:[{kg, count}]}` (`count` = total plates owned; pairs are formed by the loader; `base_kg`, D68: a plate-loaded machine's own mass, counted but not shown, never together with `bar_kg`) | Barbell 20 kg, plates 25/20/15/10/5/2.5/1.25 x 20, i.e. unlimited (LOAD-1 default, params 1.0.1). The F7 checklist writes `count` 20 per size: gym plates are treated as unlimited |
-| `belt` | `{type, unit:"kg", plates:[{kg, count}], max_kg, max_items, dumbbells_on_belt}` | User's own belt plates (unknown, checklist); `max_kg 60`, `max_items 4` (**expert-opinion**, tunable by the user) |
+| `belt` | `{type, unit:"kg", plates:[{kg, count}], max_kg, max_items, dumbbells_on_belt}` | User's own belt plates: the gym's plate sizes with `count` = `max_items` (unlimited per size); `max_kg 60`, `max_items 4`, `dumbbells_on_belt true` (**expert-opinion**, tunable by the user). The Basic-Fit preset's belt uses the preset's plate sizes |
 | `dumbbells` | `{type, unit, values:[...], per:"hand"}` | Values from the checklist |
 | `stack` | `{type, unit:"kg"\|"lb"\|"level", start, step, max, add_on_steps:[...], ratio, level_kg?}` | F7 checklist default `unit lb, step 10`, `max` the kg cap converted to lb and floored to the step. `ratio 1.0` unless calibrated. `level_kg` (optional, only for `unit = "level"`): kg per level. Without it a level stack is ordinal: DOUBLE mode on the level, excluded from SSE-1 (C43). |
 | `pin_assist` | `{type, unit:"lb", step, min, max, offset_kg, ratio}` | C2/F7: `{unit lb, step 5, min 0, max null, offset_kg 6.5, ratio 1.0}`; `max` asked at the checklist |

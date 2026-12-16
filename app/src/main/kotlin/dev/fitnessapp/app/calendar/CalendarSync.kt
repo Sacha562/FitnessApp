@@ -201,7 +201,7 @@ class CalendarSync(private val c: AppContainer) {
         }
 
         val gym = c.equipment.defaultGym()
-        val hours = gym?.opening_hours?.let(::openingHours).orEmpty()
+        val hours = openingHours(gym?.opening_hours)
         val enrollments = c.challenges.open().mapNotNull { e -> runCatching { c.challenges.folded(e.id) }.getOrNull() }
         val active = enrollments.filter { it.state.status == EnrollmentState.ACTIVE }
         val views = active.map { f ->
@@ -717,16 +717,6 @@ class CalendarSync(private val c: AppContainer) {
         requestRefresh("real_writes", 0)
     }
 
-    private fun openingHours(json: String): List<OpeningHours> = runCatching {
-        val o = Json.parseToJsonElement(json).jsonObject
-        DAYS.mapIndexedNotNull { i, d ->
-            val first = o[d]?.jsonArray?.firstOrNull()?.jsonArray ?: return@mapIndexedNotNull null
-            val open = LocalTime.parse(first[0].jsonPrimitive.content)
-            val close = LocalTime.parse(first[1].jsonPrimitive.content)
-            OpeningHours(i + 1, open.toSecondOfDay() / SECONDS_PER_MIN, close.toSecondOfDay() / SECONDS_PER_MIN)
-        }
-    }.getOrDefault(emptyList())
-
     companion object {
         private const val TAG = "CalendarSync"
         /** ANDROID 16.4 `calendar.observerDebounceMs`. */
@@ -745,5 +735,23 @@ class CalendarSync(private val c: AppContainer) {
         private val TODOIST = Regex("(?i)todoist")
         private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         private val DEFAULT_GYM_KEYWORDS = listOf("basic-fit", "basicfit", "basic fit", "ierse pond")
+        private const val MINUTES_PER_DAY = 24 * 60
+
+        /**
+         * `gyms.opening_hours` (`{day: [[from, to]]}`) as one window per ISO weekday for the slot matcher's opening-hour
+         * evidence. A day without a window, `{}` (no hours known: the Basic-Fit preset and every new gym, D154) and
+         * unreadable JSON mean no restriction, never closed: that day is open all day, as the week planner reads them.
+         */
+        internal fun openingHours(json: String?): List<OpeningHours> {
+            val o = runCatching { Json.parseToJsonElement(json ?: "{}").jsonObject }.getOrNull()
+            return DAYS.mapIndexed { i, d ->
+                runCatching {
+                    val first = o?.get(d)?.jsonArray?.firstOrNull()?.jsonArray ?: return@runCatching null
+                    val open = LocalTime.parse(first[0].jsonPrimitive.content)
+                    val close = LocalTime.parse(first[1].jsonPrimitive.content)
+                    OpeningHours(i + 1, open.toSecondOfDay() / SECONDS_PER_MIN, close.toSecondOfDay() / SECONDS_PER_MIN)
+                }.getOrNull() ?: OpeningHours(i + 1, 0, MINUTES_PER_DAY)
+            }
+        }
     }
 }

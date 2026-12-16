@@ -1,9 +1,11 @@
 package dev.fitnessapp.app.ui.equipment
 
+import dev.fitnessapp.data.db.entity.GymEntity
 import dev.fitnessapp.data.db.entity.GymEquipmentEntity
 import dev.fitnessapp.data.repo.EquipmentDraft
 import dev.fitnessapp.data.repo.EquipmentType
 import dev.fitnessapp.data.repo.GymDraft
+import dev.fitnessapp.data.repo.GymPreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -18,11 +20,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * The editable state of the equipment checklist (UX 8.7, F7): Basic-Fit defaults, every value editable,
- * unknown values asked, never guessed silently. Turned into `gyms` / `gym_equipment` rows by [drafts].
+ * The editable state of the equipment checklist (UX 8.7, F7): common gym defaults, every value editable,
+ * unknown values asked, never guessed silently. Turned into `gyms` / `gym_equipment` rows by [gym] and [drafts].
+ * D154: a new gym is neutral ("My gym", no keywords, no opening hours, no dip belt); a stored gym keeps its own
+ * keywords and opening hours, which [fromRows] reads and [gym] writes back.
  */
 data class Checklist(
-    val gymName: String = "Basic-Fit Amersfoort Ierse Pond",
+    val gymName: String = DEFAULT_GYM_NAME,
+    /** `gyms.location_keywords` of the stored gym (the calendar's location match); none for a new gym (D154). */
+    val locationKeywords: List<String> = emptyList(),
+    /** `gyms.opening_hours` of the stored gym as JSON; `{}` (no hours known, no restriction) for a new gym (D154). */
+    val openingHoursJson: String = NO_HOURS,
     val stations: Map<String, Boolean>,
     /** Gym plate sizes; 1.25 kg is in the list only when the gym has it. Plates are unlimited (F7). */
     val plates: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5),
@@ -41,7 +49,8 @@ data class Checklist(
     val assistedMaxPinLb: Double? = null,
     val assistedOffsetKg: Double = 6.5,
     val assistedRatio: Double = 1.0,
-    val ownDipBelt: Boolean = true,
+    /** D154: off for a new checklist; the dip belt is the person's own, so nothing is assumed. */
+    val ownDipBelt: Boolean = false,
     val beltMaxKg: Double = 60.0,
     val beltMaxItems: Int = 4,
     val chalk: Boolean = true,
@@ -52,6 +61,10 @@ data class Checklist(
         /** Stations that are not common at Basic-Fit start unticked. */
         private val OPTIONAL = setOf("wide_bar", "rings", "home_bar", "chalk", "dip_belt", "barbell", "dumbbells")
         val HEAVY_STACKS = setOf("leg_press_seated", "hack_squat", "hip_thrust_machine")
+
+        /** D154: the neutral name of a new gym. */
+        const val DEFAULT_GYM_NAME = "My gym"
+        const val NO_HOURS = "{}"
 
         /** Gym plates are unlimited (F7): 20 per size is the top of the count range and never binds. */
         const val GYM_PLATE_COUNT = 20
@@ -69,34 +82,56 @@ data class Checklist(
                 .toSortedMap(),
         )
 
-        /** Rebuilds the state from stored rows (You > Equipment), keeping defaults for anything missing. */
-        fun fromRows(types: List<EquipmentType>, gymName: String?, rows: List<GymEquipmentEntity>): Checklist {
+        /**
+         * Rebuilds the state from the stored [gym] and [rows] (You > Equipment), keeping defaults for anything missing.
+         * The gym's name, keywords and opening hours are kept as stored (D154).
+         */
+        fun fromRows(types: List<EquipmentType>, gym: GymEntity?, rows: List<GymEquipmentEntity>): Checklist =
+            read(types, gym, rows.map { Stored(it.equipment_type, it.available, it.scheme_type, it.calibration_source, Json.parseToJsonElement(it.load_scheme).jsonObject) })
+
+        /**
+         * D154: the state as it reads back once [preset] is applied to the stored [gym]: the preset's stations with the
+         * phone's portable [rows] (belt limits, chalk), and [ownBelt] for "I bring my own dip belt". Its portable
+         * drafts are the rows written with the preset, so a later save of the unchanged checklist changes nothing.
+         */
+        fun forPreset(types: List<EquipmentType>, preset: GymPreset, gym: GymEntity?, rows: List<GymEquipmentEntity>, ownBelt: Boolean): Checklist {
+            val portable = types.filter { it.portable }.map { it.key }.toSet()
+            val stored = preset.equipment.map { Stored(it.equipmentType, it.available, it.loadScheme.getValue("type").jsonPrimitive.content, it.calibrationSource, it.loadScheme) } +
+                rows.filter { it.equipment_type in portable && it.gym_id == null }
+                    .map { Stored(it.equipment_type, it.available, it.scheme_type, it.calibration_source, Json.parseToJsonElement(it.load_scheme).jsonObject) }
+            return read(types, gym, stored).copy(ownDipBelt = ownBelt)
+        }
+
+        /** What [read] needs of one stored row. */
+        private class Stored(val type: String, val available: Boolean, val schemeType: String, val source: String, val scheme: JsonObject)
+
+        private fun read(types: List<EquipmentType>, gym: GymEntity?, rows: List<Stored>): Checklist {
             var c = defaults(types)
+            if (gym != null) {
+                c = c.copy(gymName = gym.name, locationKeywords = gym.location_keywords, openingHoursJson = gym.opening_hours)
+            }
             if (rows.isEmpty()) return c
-            val byType = rows.associateBy { it.equipment_type }
-            c = c.copy(gymName = gymName ?: c.gymName, stations = c.stations.mapValues { (k, v) -> byType[k]?.available ?: v }.toSortedMap())
+            val byType = rows.associateBy { it.type }
+            c = c.copy(stations = c.stations.mapValues { (k, v) -> byType[k]?.available ?: v }.toSortedMap())
             byType["barbell"]?.let { r ->
-                val o = Json.parseToJsonElement(r.load_scheme).jsonObject
+                val o = r.scheme
                 val plates = o["plates"]?.jsonArray?.map { it.jsonObject }.orEmpty()
                 c = c.copy(
                     barKg = o["bar_kg"]?.jsonPrimitive?.doubleOrNull ?: c.barKg,
                     plates = plates.mapNotNull { it["kg"]?.jsonPrimitive?.doubleOrNull }.ifEmpty { c.plates },
                 )
             }
-            byType["leg_press"]?.takeIf { it.scheme_type == "plates" }?.let { r ->
-                val o = Json.parseToJsonElement(r.load_scheme).jsonObject
-                c = c.copy(sledKg = (o["base_kg"] ?: o["bar_kg"])?.jsonPrimitive?.doubleOrNull)
+            byType["leg_press"]?.takeIf { it.schemeType == "plates" }?.let { r ->
+                c = c.copy(sledKg = (r.scheme["base_kg"] ?: r.scheme["bar_kg"])?.jsonPrimitive?.doubleOrNull)
             }
-            fun base(t: String) = byType[t]?.takeIf { it.scheme_type == "plates" }?.let { r ->
-                Json.parseToJsonElement(r.load_scheme).jsonObject["base_kg"]?.jsonPrimitive?.doubleOrNull
-            }
+            fun base(t: String) = byType[t]?.takeIf { it.schemeType == "plates" }?.scheme?.get("base_kg")?.jsonPrimitive?.doubleOrNull
             c = c.copy(calfStandingBaseKg = base("calf_machine_standing"), calfSeatedBaseKg = base("calf_machine"))
             byType["dumbbells"]?.let { r ->
-                val v = Json.parseToJsonElement(r.load_scheme).jsonObject["values"]?.jsonArray?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+                val v = r.scheme["values"]?.jsonArray?.mapNotNull { it.jsonPrimitive.doubleOrNull }
                 if (!v.isNullOrEmpty()) c = c.copy(dumbbells = v)
             }
             byType["assisted_pullup_machine"]?.let { r ->
-                val o = Json.parseToJsonElement(r.load_scheme).jsonObject
+                val o = r.scheme
                 c = c.copy(
                     assistedMaxPinLb = o["max"]?.jsonPrimitive?.doubleOrNull,
                     assistedOffsetKg = o["offset_kg"]?.jsonPrimitive?.doubleOrNull ?: c.assistedOffsetKg,
@@ -104,20 +139,19 @@ data class Checklist(
                 )
             }
             byType["dip_belt"]?.let { r ->
-                val o = Json.parseToJsonElement(r.load_scheme).jsonObject
+                val o = r.scheme
                 c = c.copy(
                     ownDipBelt = r.available, beltMaxKg = o["max_kg"]?.jsonPrimitive?.doubleOrNull ?: c.beltMaxKg,
                     beltMaxItems = o["max_items"]?.jsonPrimitive?.intOrNull ?: c.beltMaxItems,
                 )
             }
-            val (own, shared) = rows.filter { it.scheme_type == "stack" }.partition { it.calibration_source == "measured" }
+            val (own, shared) = rows.filter { it.schemeType == "stack" }.partition { it.source == "measured" }
             // The landmine's kg plate grid (D66) is not a machine stack: it never sets the shared unit or step.
-            val machineStacks = shared.filter { it.equipment_type != "landmine" }
-            c = c.copy(ownStacks = own.associate { it.equipment_type to Json.parseToJsonElement(it.load_scheme).jsonObject }.toSortedMap())
+            val machineStacks = shared.filter { it.type != "landmine" }
+            c = c.copy(ownStacks = own.associate { it.type to it.scheme }.toSortedMap())
             machineStacks.firstOrNull()?.let { r ->
-                val o = Json.parseToJsonElement(r.load_scheme).jsonObject
-                val unit = o["unit"]?.jsonPrimitive?.content?.takeIf { it == "kg" || it == "lb" } ?: c.stackUnit
-                c = c.copy(stackUnit = unit, stackStep = o["step"]?.jsonPrimitive?.doubleOrNull ?: defaultStackStep(unit))
+                val unit = r.scheme["unit"]?.jsonPrimitive?.content?.takeIf { it == "kg" || it == "lb" } ?: c.stackUnit
+                c = c.copy(stackUnit = unit, stackStep = r.scheme["step"]?.jsonPrimitive?.doubleOrNull ?: defaultStackStep(unit))
             }
             byType["chalk"]?.let { c = c.copy(chalk = it.available) }
             return c
@@ -132,10 +166,11 @@ data class Checklist(
         return java.math.BigDecimal(steps * stackStep).setScale(2, java.math.RoundingMode.HALF_EVEN).toDouble()
     }
 
+    /** The gym row: its name, and the keywords and opening hours it already had (D154: never the owner's club's). */
     fun gym(): GymDraft = GymDraft(
-        name = gymName.ifBlank { "Gym" },
-        locationKeywords = listOf("basic-fit", "basicfit", "ierse pond"),
-        openingHoursJson = """{"mon":[["07:00","22:30"]],"tue":[["07:00","22:30"]],"wed":[["07:00","22:30"]],"thu":[["07:00","22:30"]],"fri":[["07:00","22:30"]],"sat":[["09:00","16:00"]],"sun":[["09:00","16:00"]]}""",
+        name = gymName.ifBlank { DEFAULT_GYM_NAME },
+        locationKeywords = locationKeywords,
+        openingHoursJson = openingHoursJson,
     )
 
     /** One draft per equipment type; `changedFromDefault` feeds `equipment_confirmed.changed_from_default`. */
