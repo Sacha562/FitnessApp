@@ -1,5 +1,9 @@
 package dev.fitnessapp.app.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.ui.platform.LocalContext
 import dev.fitnessapp.app.platform.AppClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -51,6 +55,9 @@ import dev.fitnessapp.app.ui.onboarding.OnboardingScreen
 import dev.fitnessapp.app.ui.summary.SummaryRoute
 import dev.fitnessapp.app.ui.today.TodayRoute
 import dev.fitnessapp.app.ui.you.DataSyncRoute
+import dev.fitnessapp.app.ui.you.EraseWarningDialog
+import dev.fitnessapp.app.ui.you.SIGNED_OUT_SIGN_IN
+import dev.fitnessapp.app.ui.you.eraseWarning
 import dev.fitnessapp.app.ui.you.EquipmentRoute
 import dev.fitnessapp.app.ui.you.ReliabilityRoute
 import dev.fitnessapp.app.ui.you.YouRoute
@@ -80,10 +87,12 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
     val state by vm.state.collectAsState()
     when (state.gate) {
         Gate.STARTING, Gate.CHECKING -> LoadingScreen(if (state.gate == Gate.CHECKING) "Checking your account…" else "")
-        // D155: a failed erase keeps this screen with "Try again"; the account is already forgotten.
-        Gate.SIGNING_OUT -> if (state.signOutError == null) LoadingScreen("Signing out…") else GateMessageScreen(
-            "Signing out didn't finish",
-            "Your data is safe in your account. The app finishes removing it from this phone when you try again, or the next time it opens.",
+        // D155: the erase (rejection screen, another account, "Erase this phone's data"); a failed erase keeps this
+        // screen with "Try again", and the account is already forgotten.
+        Gate.SIGNING_OUT -> if (state.signOutError == null) LoadingScreen(if (state.erasing) "Erasing this phone's data…" else "Signing out…") else GateMessageScreen(
+            if (state.erasing) "Erasing didn't finish" else "Signing out didn't finish",
+            if (state.erasing) "The app finishes removing this phone's data when you try again, or the next time it opens."
+            else "Your data is safe in your account. The app finishes removing it from this phone when you try again, or the next time it opens.",
             null, "Try again", vm::retrySignOut, null, {}, error = state.signOutError,
         )
         Gate.WELCOME -> WelcomeScreen(state.busy, state.error, vm::openSignUp, vm::openSignIn, vm::useWithoutAccount)
@@ -106,18 +115,18 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
             state.email, "Check again", vm::check, "Sign out", vm::signOutRejected,
             tertiary = "Use without an account", onTertiary = vm::useWithoutAccountRejected,
         )
-        // UX 8.3: "Sign out" (which empties the phone, D155) only when nothing waits for upload and no dead letter is left.
+        // UX 8.3: "Sign out" keeps the phone's data (D155), so nothing can be lost and it is always offered.
         Gate.SCHEMA_NOT_EXPOSED -> GateMessageScreen(
             "Server needs an update", "The app can't use the server yet. Try again later.", state.email, "Check again", vm::check,
-            "Sign out".takeIf { state.mayLeave }, vm::signOut,
+            "Sign out", vm::signOut,
         )
         Gate.OFFLINE -> GateMessageScreen(
             "No connection", state.error ?: "The first sign-in needs internet.", state.email, "Try again", vm::check,
-            "Sign out".takeIf { state.mayLeave }, vm::signOut,
+            "Sign out", vm::signOut,
         )
         Gate.ONBOARDING -> OnboardingScreen(c, vm::onboardingDone)
         Gate.READY -> Box(Modifier.fillMaxSize()) {
-            MainNav(c, vm, route, overlay = state.move != null, mode = state.mode, moved = state.moved)
+            MainNav(c, vm, route, overlay = state.move != null, mode = state.mode, moved = state.moved, signedOut = state.signedOut)
             // D153: drawn over the main app so its back stack and tab survive the flow.
             if (state.move != null) MoveAccountFlow(state, vm)
         }
@@ -127,9 +136,10 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
 @Composable
 private fun MainNav(
     c: AppContainer, appVm: AppViewModel, route: MutableStateFlow<Routes.Target?>, overlay: Boolean, mode: AccountMode, moved: Boolean,
+    signedOut: Boolean,
 ) {
-    // D152/D153: whether this phone syncs follows the account's mode and server; re-read when they change.
-    val syncing = remember(mode, moved) { c.syncActive() }
+    // D152/D153/D155: whether this phone syncs follows the account's mode, server and sign-out; re-read when they change.
+    val syncing = remember(mode, moved, signedOut) { c.syncActive() }
     val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<AppKey>(AppKey.Main) }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // A day tapped in Today's week strip: the Plan tab opens at that week with the day marked (UX 9.7, D82, D114).
@@ -229,7 +239,7 @@ private fun MainNav(
                             onSetGoals = { push(AppKey.Preferences) },
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
                             onSignIn = { openSignIn() },
-                            syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove,
+                            syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove, signedOut = signedOut,
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })
                         Tab.PLAN -> dev.fitnessapp.app.ui.week.PlanRoute(
@@ -241,7 +251,7 @@ private fun MainNav(
                             c, appVm, m, onDataSync = { push(AppKey.DataSync) }, onEquipment = { push(AppKey.Equipment) },
                             onReliability = { push(AppKey.Reliability) }, onHistory = { push(AppKey.History) }, onCalendars = { push(AppKey.Calendars) },
                             onPreferences = { push(AppKey.Preferences) }, onPrompts = { push(AppKey.Prompts) }, onProgress = { push(AppKey.Progress) },
-                            onChallenges = { push(AppKey.Challenges) }, onSetUpAccount = appVm::openMove,
+                            onChallenges = { push(AppKey.Challenges) }, onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
                         )
                     }
                 }
@@ -264,19 +274,38 @@ private fun MainNav(
             entry<AppKey.DataSync> {
                 DataSyncRoute(
                     c, onBack = { pop() }, onSignIn = { openSignIn() }, syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove,
-                    movable = mode == AccountMode.LOCAL || moved,
+                    movable = mode == AccountMode.LOCAL || moved, signedOut = signedOut,
                 )
             }
+            // D94: sign in again after the session expired; D155: sign in after a sign-out, where another account first
+            // gets the erase warning.
             entry<AppKey.SignIn> {
                 val s by appVm.state.collectAsState()
-                // Leaving the form mid-code (back) drops the half-finished aal1 session (D116).
-                DisposableEffect(Unit) { onDispose { if (appVm.state.value.mfaPending) appVm.cancelMfa() } }
+                // Leaving the form mid-code (back) drops the half-finished aal1 session (D116), and with the erase warning
+                // open the other account's session (D155).
+                // A configuration change (rotation, dark mode, font scale) recreates the activity and disposes this too: the
+                // form is not left then, so neither the code step nor the warning is cancelled.
+                val activity = LocalContext.current.findActivity()
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (activity?.isChangingConfigurations == true) return@onDispose
+                        if (appVm.state.value.mfaPending) appVm.cancelMfa()
+                        if (appVm.state.value.switchPrompt != null) appVm.cancelSwitch()
+                    }
+                }
                 SignInScreen(
                     s.busy, s.error, { email, password, token -> appVm.reauth(email, password, token) { pop() } },
                     appVm::captchaFailed,
-                    initialEmail = c.account.email() ?: "", subtitle = "Your sign-in expired. Sign in again to upload your data.",
+                    initialEmail = c.account.email() ?: "",
+                    subtitle = if (s.signedOut) SIGNED_OUT_SIGN_IN else "Your sign-in expired. Sign in again to upload your data.",
                     mfaPending = s.mfaPending, onMfaCode = appVm::verifyMfa, onMfaCancel = appVm::cancelMfa, onBack = { pop() },
                 )
+                s.switchPrompt?.let { p ->
+                    EraseWarningDialog(
+                        eraseWarning(p.owner, p.newAccount, p.unuploaded), "Erase and sign in",
+                        onConfirm = appVm::confirmSwitch, onDismiss = appVm::cancelSwitch,
+                    )
+                }
             }
             entry<AppKey.Equipment> { EquipmentRoute(c, onBack = { pop() }) }
             entry<AppKey.Reliability> { ReliabilityRoute(c, onBack = { pop() }) }
@@ -383,3 +412,10 @@ private val BackStackSaver = listSaver<SnapshotStateList<AppKey>, String>(
     save = { stack -> stack.map(AppKey::encode) },
     restore = { saved -> mutableStateListOf<AppKey>().apply { addAll(saved.mapNotNull(AppKey::decode).ifEmpty { listOf(AppKey.Main) }) } },
 )
+
+/** The activity behind a Compose context (wrapped by themes and the like). */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

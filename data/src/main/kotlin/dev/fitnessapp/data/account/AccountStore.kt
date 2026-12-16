@@ -20,8 +20,10 @@ data class PendingAdoption(val fromUserId: String, val toUserId: String, val ema
  * Uploads and sync run only while [syncsWith] the build's server URL (D152): a `SERVER` account whose server is
  * not the build's ("moved", D153) behaves like a local one until its data moves into an account on the new server.
  *
- * The sign-out erase (D155) forgets the account and sets a marker in one commit ([beginWipe]) and removes the marker
- * when the phone is empty ([endWipe]). While the marker is set the phone has no account, and neither [startLocal] nor
+ * Sign-out (D155) keeps the account and its rows and only sets [signedOut]: the rows are still queued for upload, but
+ * nothing syncs until the same account signs in again ([remember] clears the flag). Another account gets the phone only
+ * after the erase, which forgets the account and sets a marker in one commit ([beginWipe]) and removes the marker when
+ * the phone is empty ([endWipe]). While the marker is set the phone has no account, and neither [startLocal] nor
  * [remember] can give it one: the erase finishes first (at the next app start if the app died mid-way).
  */
 class AccountStore(context: Context, private val legacyServerUrl: String) {
@@ -52,23 +54,47 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
      */
     fun needsMove(currentUrl: String): Boolean = mode() == AccountMode.LOCAL || serverMoved(currentUrl)
 
-    /** Rows may be queued, pushed and pulled (D152): a `SERVER` account on [currentUrl]. */
+    /**
+     * The phone's rows belong to an account on [currentUrl] (D152): a `SERVER` account there. Its rows are queued for
+     * upload, also while it is [signedOut] (D155); they are pushed and pulled only while it is signed in.
+     */
     fun syncsWith(currentUrl: String): Boolean = mode() == AccountMode.SERVER && serverUrl() == normalize(currentUrl)
 
     /**
-     * A signed-in account on [serverUrl] (mode `SERVER`). Ignored for another user id while the phone's rows belong to
-     * an id that must move first (D153): a `LOCAL` phone, or a `SERVER` account whose server moved. Switching then
-     * would leave every row with the old id; the move ([beginAdoption] .. [completeAdoption]) does that switch.
+     * D155: the `SERVER` account signed out. The phone keeps its rows and the account (user id, email, server), the app
+     * works offline and nothing syncs until the same account signs in again ([remember] clears the flag). Another
+     * account gets the phone only after the erase ([beginWipe]), which drops the flag with the account.
+     */
+    fun signedOut(): Boolean = mode() == AccountMode.SERVER && prefs.getBoolean(KEY_SIGNED_OUT, false)
+
+    /** D155: sign-out keeps the account and its rows and stops sync; a no-op without a `SERVER` account. */
+    @Synchronized
+    fun markSignedOut() {
+        if (mode() != AccountMode.SERVER) return
+        prefs.edit().putBoolean(KEY_SIGNED_OUT, true).commit()
+    }
+
+    /**
+     * A signed-in account on [serverUrl] (mode `SERVER`); the same account signing in again clears [signedOut] (D155).
+     * Ignored for another user id while the phone's rows belong to an id that must move first (D153): a `LOCAL` phone,
+     * or a `SERVER` account whose server moved. Switching then would leave every row with the old id; the move
+     * ([beginAdoption] .. [completeAdoption]) does that switch. Also ignored for another user id on any `SERVER` phone,
+     * signed in or out (D155): its rows belong to that account, and another account gets the phone only after the erase
+     * (mode `NONE`).
      */
     @Synchronized
     fun remember(userId: String, email: String?, serverUrl: String) {
         if (wipePending()) return // D155: the erase finishes before the phone gets an account
         val url = normalize(serverUrl)
-        if (userId == userId() && email == email() && mode() == AccountMode.SERVER && prefs.getString(KEY_SERVER_URL, null) == url) return
-        if (userId != userId() && (mode() == AccountMode.LOCAL || serverMoved(url))) return
+        val same = userId == userId()
+        if (same && email == email() && mode() == AccountMode.SERVER && prefs.getString(KEY_SERVER_URL, null) == url && !signedOut()) return
+        // Another account only on a phone without one (D153, D155): a LOCAL or moved phone moves its rows first, and a
+        // SERVER phone (signed in or out) gets another account only after the erase.
+        if (!same && mode() != AccountMode.NONE) return
         val edit = prefs.edit()
             .putString(KEY_USER_ID, userId).putString(KEY_EMAIL, email)
             .putString(KEY_MODE, MODE_SERVER).putString(KEY_SERVER_URL, url)
+            .remove(KEY_SIGNED_OUT)
         // Another account: a sweep left by an earlier move (D153) belongs to the previous one.
         if (userId != userId()) edit.remove(KEY_SWEEP_FROM)
         edit.commit()
@@ -111,6 +137,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
             .putString(KEY_USER_ID, p.toUserId).putString(KEY_EMAIL, p.email)
             .putString(KEY_MODE, MODE_SERVER).putString(KEY_SERVER_URL, p.serverUrl)
             .remove(KEY_ADOPT_FROM).remove(KEY_ADOPT_TO).remove(KEY_ADOPT_EMAIL).remove(KEY_ADOPT_URL)
+            .remove(KEY_SIGNED_OUT) // the account the phone moved into is signed in
             .putString(KEY_SWEEP_FROM, p.fromUserId)
             .commit()
     }
@@ -133,7 +160,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         prefs.edit().remove(KEY_ADOPT_FROM).remove(KEY_ADOPT_TO).remove(KEY_ADOPT_EMAIL).remove(KEY_ADOPT_URL).commit()
     }
 
-    /** Forgets the account, a recorded move and a sweep. An unfinished erase (D155) stays recorded. */
+    /** Forgets the account, a recorded move, a sweep and a sign-out (D155). An unfinished erase (D155) stays recorded. */
     @Synchronized
     fun forget() {
         val wiping = wipePending()
@@ -141,7 +168,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
     }
 
     /**
-     * D155: the sign-out erase begins. Forgets the account (with any recorded move or sweep) and records the erase, in
+     * D155: the erase begins. Forgets the account (with any recorded move, sweep or sign-out) and records the erase, in
      * one commit, so no moment exists where the account is gone but the erase is not recorded, or the reverse.
      */
     @Synchronized
@@ -169,6 +196,7 @@ class AccountStore(context: Context, private val legacyServerUrl: String) {
         const val KEY_ADOPT_URL = "adopt_url"
         const val KEY_SWEEP_FROM = "sweep_from"
         const val KEY_WIPE_PENDING = "wipe_pending"
+        const val KEY_SIGNED_OUT = "signed_out"
         const val MODE_LOCAL = "local"
         const val MODE_SERVER = "server"
 

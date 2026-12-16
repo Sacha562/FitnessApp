@@ -629,8 +629,10 @@ matters:
 | Dead letter | Any row rejected with a non-transient 4xx (RLS, schema) | `error` chip, safety colour | "3 changes could not be uploaded (server rejected them). They are kept on this phone. Export a review bundle and let Claude Code look at it." |
 | Last sync > 7 days | No successful sync for 7 days | advisory chip | "No sync for 8 days. The free server may pause; open the app with internet to keep it awake." |
 
-Sync never blocks a screen. Sign-out and reinstall-related actions are blocked while the outbox is
-non-empty (critique gap; confirmation dialog explains why).
+Sync never blocks a screen. Reinstall-related actions are blocked while the outbox is non-empty
+(critique gap; confirmation dialog explains why). Sign-out is not: it keeps the phone's data and the
+queue, which uploads when the account signs in again (D155). The erase that would lose waiting changes
+says how many first (15.12).
 
 ### 7.2 Offline behaviour
 
@@ -638,7 +640,7 @@ Offline is the normal case in the gym. Everything works offline except:
 
 | Needs network | Offline behaviour |
 |---|---|
-| First sign-in or account creation, and the access check (8.3) | The form shows "No internet. The first sign-in needs a connection." (sign-up: "No internet. Creating an account needs a connection.") and the user tries again; when the access check cannot reach the server, the "No connection" screen offers "Try again" (and "Sign out" when nothing waits for upload, 8.3). "Use without an account" (D152) needs no network. |
+| First sign-in or account creation, and the access check (8.3) | The form shows "No internet. The first sign-in needs a connection." (sign-up: "No internet. Creating an account needs a connection.") and the user tries again; when the access check cannot reach the server, the "No connection" screen offers "Try again" and "Sign out" (8.3). "Use without an account" (D152) needs no network. |
 | Pulling newer params, catalog or challenge definitions | Bundled defaults (default params, ~150-exercise catalog, OAP definition) are used; the app pins the params version per session (critique gap). |
 | Upload | Queued in the outbox. |
 
@@ -765,8 +767,8 @@ fitness schemas is decided on the server after the sign-in (8.3).
   the form); back on this screen leaves the app.
 * The phone has no account on this screen, and the account each choice starts begins empty (D155). Before
   "Use without an account", or a sign-in or sign-up, gives the phone its account, the app erases what is
-  still on the phone: a sign-out erase that did not finish, a row an unfinished background job wrote after
-  the erase, or the data of a sign-out from before D155, which kept it. Nothing shows for it; if the erase
+  still on the phone: an erase that did not finish, a row an unfinished background job wrote after the
+  erase, or the data of a sign-out in a build before D155, which forgot the account but kept its data. Nothing shows for it; if the erase
   fails the choice does not go ahead and its screen shows "Couldn't remove this phone's data. Try again."
   (on "Use without an account": "Couldn't start the app without an account. Try again."), and the phone
   stays without an account.
@@ -866,6 +868,18 @@ fitness schemas is decided on the server after the sign-in (8.3).
   Only the remembered account is accepted ("This phone holds the data of y***@e***.com. Sign in with that
   account."); success closes the form and syncs at once, without the access check or onboarding. Both
   entries exist only while the phone syncs; a local-only or moved phone (D152, D153) never sees them.
+* **Sign in after a sign-out (D155).** "Sign in" on Today, Data and sync and the Account tile of a
+  signed-out phone opens the same form over the app, with the account's email filled in and the subtitle
+  "Sign in to sync this phone's data again." The same account signs back in: the form closes and a sync
+  uploads what waited, without the access check or onboarding. Unlike after an expired sign-in, another
+  account is accepted here, but first a dialog "Erase this phone's data?" says "This phone holds the data
+  of y***@e***.com. Signing in as n***@e***.com erases it from this phone; y***@e***.com keeps its copy on
+  the server.", followed by "N changes were never uploaded and will be lost." when the outbox (telemetry rows aside) or
+  the dead letters hold any, with "Erase and sign in" and "Cancel". Cancel (or back) signs the other account out
+  again and the phone stays signed out with its data. "Erase and sign in" shows "Erasing this phone's
+  data…" while the phone is erased as in 15.12, then continues as a sign-in from the welcome screen: the
+  access check (8.3), the first sync, then About or the app. When the erase fails the screen shows
+  "Erasing didn't finish" with "Try again", which erases again and then continues the sign-in.
 
 ### 8.3 No access (`onboarding.rejected`)
 
@@ -899,9 +913,9 @@ allowlist counts. If the account has no access:
   is the `allowlist_rejected` event.
 * "Check again" re-runs the access probe: reopening registration, or adding the account to the
   allowlist (one row, D3), is enough.
-* "Sign out" ends the session and returns to the welcome screen. The upload check of 15.12 does not
-  apply here, because nothing of an account without access can upload, and the phone is emptied as on
-  every sign-out (D155).
+* "Sign out" ends the session and returns to the welcome screen. Unlike every other sign-out, which
+  keeps the phone's data (15.12), it empties the phone (D155): the account never had access, so nothing
+  of it can upload, and only its `allowlist_rejected` row is on the phone.
 * "Use without an account" signs out in the same way and then starts local mode (D152) and onboarding,
   as on the welcome screen.
 * Emits: `allowlist_rejected {}` (no email; the user id is in the envelope).
@@ -914,11 +928,13 @@ account:
 * "No connection" (the server error, or "The first sign-in needs internet.") when the access check could
   not reach the server and the phone holds no profile yet, with "Try again".
 
-Both add "Sign out" below the retry only when nothing waits for upload and no dead letter is left: the
-rule of Settings' sign-out (15.12), which empties the phone (D155) and must never drop a change that is
-not uploaded. Whether to show it is decided when the screen opens (and again on every retry). "Sign out"
-erases the phone and opens the welcome screen, as in Settings; there is no confirmation dialog, because
-the account has not been used on this phone beyond the sign-in.
+Both add "Sign out" below the retry. It is the sign-out of Settings (15.12), which keeps the phone's data
+and only stops sync (D155), so nothing can be lost and it is always offered; there is no confirmation
+dialog, because the account has not been used on this phone beyond the sign-in. Afterwards the app opens
+by the profile, signed out and not syncing: the main app when onboarding is done, else onboarding. When
+the phone holds no profile yet (always the case on "No connection", which shows only then) there is
+nothing to keep: the app forgets the account and opens the welcome screen, so that a default profile made
+offline can never overwrite the account's own on the server once it signs in again.
 
 ### 8.4 About and disclaimer (`onboarding.about`)
 
@@ -1303,13 +1319,16 @@ For this user (D70) the Today card sits under the date header and the week strip
 row, the bodyweight and This week tiles and Recent sessions stay below it; the strict order above is kept for a new
 account's design.
 
-**Account banners (D94, D152, D153).** The status row shows one line at most: a reliability problem first, then
+**Account banners (D94, D152, D153, D155).** The status row shows one line at most: a reliability problem first, then
 the sync line (failed uploads, waiting uploads, "Sign in again to upload your data" when the sign-in expired, or
 a server state). The sync lines appear only while the phone syncs, that is for an account on this build's server.
 A local-only phone (D152) has no sync line and no banner of its own. A moved phone (D153: an account whose server
 is not this build's, as the two accounts of the shared project are after D151) shows, above the status row, the
 advisory banner "The app moved to a new server. Set up your account to keep your backup." Tapping it opens the
-move flow of 15.12; the banner stays until the data has moved.
+move flow of 15.12; the banner stays until the data has moved. A signed-out account (D155) has "Signed out: not
+syncing" as its sync line, with a "Sign in" action; the line and the action open the sign-in form of 8.2 over the
+app. Like every sync line it gives way to a reliability problem, and it stays until the account signs in again or
+the phone is erased. A moved account that signed out in an older build shows only the moved banner.
 
 ### 9.3 Card states
 
@@ -3376,13 +3395,19 @@ all data" (one gzip-compressed JSON file, `.json.gz`, C40); storage used on the 
 everything again" under Recovery (user-triggered recovery after the server lost data, for example a
 restored or reset project: it queues every local row of every synced table again in dependency order;
 the action of ANDROID open issue OI-25 for DATA_MODEL restore scenario R1, shown with one line that
-explains when to use it). Signing out, which also empties the phone, is on Account (15.12). Emits
+explains when to use it). Signing out, which keeps the phone's data and stops sync, is on Account (15.12). Emits
 `sync_now_tapped`, `export_completed {export_id, kind: manual_full, rows, bytes}` (`monthly_full` only on exports before D128).
 
 Android Auto Backup is off (D16, F21): the app's data are never in the phone's Google backup. The
 screen says where the copies are instead: "The export is your offline copy; signing in after a
-reinstall restores the rest." Signing out erases the phone's data (D155), which is why sign-out is
-blocked while the outbox is not empty or a dead letter is left.
+reinstall restores the rest."
+
+**Signed out (D155).** The sync tile says "Signed out: not syncing", one line about what waits ("Your
+data stays on this phone. New changes upload when you sign in again." or "N changes wait on this phone
+and upload when you sign in again.", plus the failed uploads if any) and "Sign in", which opens the
+sign-in form (8.2). "Sync now", "Retry failed uploads", "Sign in again" and the Recovery section are
+hidden; the export keeps the line of a syncing phone. The Data and sync row on Settings reads "Not
+syncing: signed out".
 
 **Without sync (D152, D153).** A local-only phone and a moved one do not sync, so the sync tile is
 replaced by one that says so: "Not synced: no account" (moved: "Not synced: no account on the new
@@ -3401,26 +3426,35 @@ there. Which tile shows follows the account (local-only or moved), not whether t
 
 The Account tile on Settings depends on the account mode (D152, D153, D155):
 
-* **Signed in and syncing.** "Signed in as y***@e***.com" and "Sign out". Sign-out is blocked while
-  changes wait for upload or a dead letter is left: a dialog "Not uploaded yet" says "Some changes
-  aren't uploaded yet and would be lost. Sync first." with "Sync now" and "Cancel". Otherwise a
-  confirmation dialog asks "Sign out?": "Your data will be removed from this phone. It is kept in your
-  account and comes back when you sign in again.", with "Sign out" and "Cancel". Signing out shows
-  "Signing out…" while it erases the phone's fitness data (every Room table and the per-account
-  preferences; device preferences stay, and the phone gets a new device id so that signing in again
-  brings back everything this phone uploaded, D155), then ends the session and opens the welcome screen
-  (8.2). The next account, or a local-only start, begins empty, and signing in again restores the data
-  from the server.
-* **Sign-out that did not finish.** If the phone's data cannot be erased, the screen stays on "Signing out
-  didn't finish" with "Your data is safe in your account. The app finishes removing it from this phone
-  when you try again, or the next time it opens.", the error line "Couldn't remove this phone's data. Try
-  again." and "Try again". The account is already gone from the phone at that point, so the screen never
-  returns to the app; "Try again" runs the whole erase again, and so does the next start if the app is
-  closed or dies mid-way.
+* **Signed in.** "Signed in as y***@e***.com" and "Sign out". A confirmation dialog asks "Sign out?":
+  "Your data stays on this phone and the app keeps working offline. Nothing syncs until you sign in
+  again; changes you make meanwhile upload then.", with "Sign out" and "Cancel". Signing out ends the
+  session and stops sync at once (D155); the app stays where it is and keeps working offline with the
+  same data. Nothing has to be uploaded first: changes that wait, and the ones made while signed out,
+  upload when the account signs in again.
+* **Signed out (D155).** "Signed out: not syncing" with "y***@e***.com · your data stays on this phone.",
+  "Sign in" and "Erase this phone's data". "Sign in" opens the sign-in form of 8.2: the same account picks
+  up where it left off, and another account first gets the erase warning there. "Erase this phone's data"
+  opens the dialog "Erase this phone's data?": "This phone holds the data of y***@e***.com. Erasing removes
+  it from this phone; y***@e***.com keeps its copy on the server.", followed by "N changes were never
+  uploaded and will be lost." when the outbox or the dead letters hold any, with "Erase" and "Cancel".
+  "Erase" shows "Erasing this phone's data…" while the phone's fitness data goes (every Room table and the
+  per-account preferences; device preferences stay, and the phone gets a new device id so that signing in
+  again brings back everything this phone uploaded), then ends the session and opens the welcome screen
+  (8.2) for a fresh start: Create account, Sign in or Use without an account, each beginning empty.
+* **Erase that did not finish.** If the phone's data cannot be erased, the screen stays on "Erasing didn't
+  finish" with "The app finishes removing this phone's data when you try again, or the next time it
+  opens." (after the rejection screen's sign-out, 8.3: "Signing out didn't finish" with "Your data is safe
+  in your account. The app finishes removing it from this phone when you try again, or the next time it
+  opens."), the error line "Couldn't remove this phone's data. Try again." and "Try again". The account is
+  already gone from the phone at that point, so the screen never returns to the app; "Try again" runs the
+  whole erase again and then continues (the welcome screen, local mode, or the other account's sign-in),
+  and the next start finishes the erase if the app is closed or dies mid-way.
 * **No account (local-only, D152).** "No account" with "Your data stays on this phone only." and
   "Create account or sign in".
 * **Moved (D153).** "Not backed up" with "The app moved to a new server. Create an account there, or
-  sign in, to keep your data backed up. Until then it stays on this phone." and the same button.
+  sign in, to keep your data backed up. Until then it stays on this phone." and the same button. A moved
+  account has no sign-out; one that signed out in an older build shows this tile too and still moves.
 
 Below the tile: the disclaimer, About (app version, build, licences including Manrope OFL and
 free-exercise-db Unlicense, and "Check for updates", 15.13) and "Redo setup".
@@ -4922,7 +4956,7 @@ screen sections and in section 20.
 | `you.prompts` | `local_prompt_state` | ui.prompts (state display) | settings, prompt state reset | none |
 | `you.appearance` | none | | settings | none |
 | `you.transparency` | `algorithm_versions`, params, catalog and definition versions | TelemetryWriter (bundle export) | review bundle export (`exports`) | none |
-| `you.data`, `you.account` | outbox and sync state (`:data`) | | sync now, exports, sign out (blocked while the outbox is non-empty) | none |
+| `you.data`, `you.account` | outbox and sync state (`:data`) | | sync now, exports, sign out (keeps the phone's data, D155), sign in, erase this phone's data | none |
 
 ### 21.2 Sheets
 

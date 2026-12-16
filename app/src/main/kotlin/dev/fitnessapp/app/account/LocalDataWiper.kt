@@ -24,9 +24,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * D155: erases the phone's fitness data at sign-out (every Room table and the per-account preferences; device
- * preferences stay, and the phone gets a new device id), and stops what would write again (rest timer, reminders,
- * alarms). [clearLeftovers] erases what is left on a phone without an account before it gets one.
+ * D155: erases the phone's fitness data (every Room table and the per-account preferences; device preferences stay,
+ * and the phone gets a new device id), and stops what would write again (rest timer, reminders, alarms). Sign-out keeps
+ * the data; the erase runs when another account signs in on a signed-out phone, on "Erase this phone's data", and on
+ * the rejection screen's "Sign out" and "Use without an account" (UX 8.3). [clearLeftovers] erases what is left on a
+ * phone without an account before it gets one.
  *
  * **Crash-safe.** [wipe] first forgets the account and records the erase in one commit
  * ([AccountStore.beginWipe]); from then on no writer has a user id, so nothing can add a row for the old account while
@@ -82,7 +84,7 @@ class LocalDataWiper internal constructor(private val d: Deps) {
     private val mutex = Mutex()
 
     /**
-     * The sign-out erase (D155). Off the main thread and not cancellable; may throw (the database or the storage
+     * The erase (D155). Off the main thread and not cancellable; may throw (the database or the storage
      * failed), and then stays recorded: running it again finishes it.
      */
     suspend fun wipe(): Unit = withContext(NonCancellable + Dispatchers.IO) {
@@ -91,7 +93,7 @@ class LocalDataWiper internal constructor(private val d: Deps) {
 
     /**
      * Before a phone without an account gets one ("Use without an account", a sign-in or a sign-up, D155): an erase
-     * that did not finish is finished, and rows left on the phone are erased as at sign-out. Such rows come from a
+     * that did not finish is finished, and rows left on the phone are erased as by [wipe]. Such rows come from a
      * writer that read the old user id before the erase and committed after it (an estimation run, a calendar
      * refresh), or from a sign-out before D155, which kept the rows. Returns true when something was erased; does
      * nothing on a phone that has an account.

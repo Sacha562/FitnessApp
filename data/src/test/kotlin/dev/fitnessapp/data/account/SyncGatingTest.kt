@@ -1,5 +1,6 @@
 package dev.fitnessapp.data.account
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.fitnessapp.algo.core.clock.Clock
@@ -18,6 +19,7 @@ import dev.fitnessapp.data.sync.SyncState
 import dev.fitnessapp.data.sync.syncTables
 import dev.fitnessapp.data.telemetry.EventRegistry
 import dev.fitnessapp.data.telemetry.TelemetryWriter
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
@@ -35,8 +37,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * D152: a phone without a syncing account (local-only, moved, signed out) queues nothing and never reaches the
- * server; the same writes queue as before once the account syncs.
+ * D152: a phone without a syncing account (local-only, moved, no account) queues nothing and never reaches the
+ * server; the same writes queue as before once the account syncs. D155: a signed-out account still queues its
+ * changes, but nothing reaches the server until it signs in again.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -129,6 +132,64 @@ class SyncGatingTest {
         engine.state.value shouldBe SyncState.Idle
         db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM sync_cursor").use { c -> c.moveToFirst(); c.getInt(0) } shouldBe 0
         db.events().ofTypes(listOf("sync_run", "sync_error")).shouldBeEmpty()
+    }
+
+    @Test
+    fun `a signed-out account queues its changes, but nothing syncs until it signs in again`() = blocking {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        app.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit()
+        val url = "https://current.supabase.co"
+        val store = AccountStore(app, "https://legacy.supabase.co")
+        store.remember(uid, "a@b.c", url)
+        val gate = SyncGate(true, store, url)
+        gate.queuesUploads() shouldBe true
+        gate.syncActive() shouldBe true
+
+        store.markSignedOut()
+        gate.queuesUploads() shouldBe true
+        gate.syncActive() shouldBe false
+        // The wiring of AppContainer: the outbox writer queues while the scheduler and the engine stop.
+        val outbox = OutboxWriter(db) { gate.queuesUploads() }
+        val telemetry = TelemetryWriter(db, outbox, ctx, EventRegistry.bundled())
+        var workManagerCalls = 0
+        val scheduler = SyncScheduler({ workManagerCalls++; error("WorkManager was reached") }, SyncConfig()) { gate.syncActive() }
+        val prefs = PreferenceRepository(db, outbox, telemetry, ctx, scheduler)
+        prefs.set("ex-1", "dislike", "detail")
+        (db.outbox().depth() > 0) shouldBe true
+        scheduler.request(immediate = true)
+        scheduler.expedited()
+        scheduler.ensurePeriodic()
+        workManagerCalls shouldBe 0
+        val engine = SyncEngine(
+            db, remote, syncTables(db), outbox, telemetry, { "device" }, SyncConfig(), { now }, "0".repeat(64),
+            active = { gate.syncActive() },
+        )
+        engine.run("foreground") shouldBe RunOutcome.STOPPED
+        engine.state.value shouldBe SyncState.Idle
+        touched.shouldBeEmpty()
+
+        // The same account signs in again: the queued changes are there and sync runs again.
+        store.remember(uid, "a@b.c", url)
+        gate.syncActive() shouldBe true
+        shouldThrow<IllegalStateException> { scheduler.request(immediate = true) }
+        (workManagerCalls > 0) shouldBe true
+        runCatching { engine.run("foreground") }
+        touched.isEmpty() shouldBe false
+    }
+
+    @Test
+    fun `a build without sync neither queues nor syncs, signed in or not`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        app.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit()
+        val url = "https://current.supabase.co"
+        val store = AccountStore(app, "https://legacy.supabase.co")
+        store.remember(uid, "a@b.c", url)
+        val gate = SyncGate(false, store, url)
+        gate.queuesUploads() shouldBe false
+        gate.syncActive() shouldBe false
+        store.markSignedOut()
+        gate.queuesUploads() shouldBe false
+        gate.syncActive() shouldBe false
     }
 
     @Test

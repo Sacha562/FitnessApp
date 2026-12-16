@@ -52,6 +52,7 @@ import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.session.SessionService
 import dev.fitnessapp.app.ui.common.Banner
 import dev.fitnessapp.app.ui.common.BannerKind
+import dev.fitnessapp.app.ui.you.SIGNED_OUT_LINE
 import dev.fitnessapp.app.ui.common.FitTextField
 import dev.fitnessapp.app.ui.common.LinkButton
 import dev.fitnessapp.app.ui.common.LoadingDumbbell
@@ -95,7 +96,7 @@ fun TodayRoute(
     onHistory: () -> Unit = {}, onOpenTest: (enrollmentId: String) -> Unit = {},
     onOpenReliability: () -> Unit = {}, onOpenEquipment: () -> Unit = {}, onSetGoals: () -> Unit = {},
     onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {},
-    syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {},
+    syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {}, signedOut: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -272,7 +273,7 @@ fun TodayRoute(
             if (moved) Banner(MOVED_BANNER, BannerKind.ADVISORY, icon = Icons.Rounded.CloudOff, onClick = onSetUpAccount)
             StatusRow(
                 c, PendingStatus.of(sync, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync), dead, sync, syncing,
-                onOpenSync, onOpenReliability, onOpenEquipment, onSignIn,
+                onOpenSync, onOpenReliability, onOpenEquipment, onSignIn, signedOut,
             )
 
             // The Today card (UX 9.3, D70): the verdict, options, chips and time chips; none on a challenge day (D87).
@@ -549,12 +550,14 @@ internal const val MOVED_BANNER = "The app moved to a new server. Set up your ac
 
 /**
  * One status line at most (ANDROID.md 7.9): reliability problems first, then sync. The sync lines (failed and
- * waiting uploads, "Sign in again", D94) show only while the phone [syncing] (D152, D153).
+ * waiting uploads, "Sign in again", D94) show only while the phone [syncing] (D152, D153); a [signedOut] account
+ * (D155) has the line "Signed out: not syncing" with "Sign in" instead.
  */
 @Composable
 private fun StatusRow(
     c: AppContainer, pending: PendingStatus, dead: Int, sync: SyncState, syncing: Boolean,
     onOpenSync: () -> Unit, onOpenReliability: () -> Unit, onOpenEquipment: () -> Unit, onSignIn: () -> Unit,
+    signedOut: Boolean,
 ) {
     val context = LocalContext.current
     // Each problem opens the screen that fixes it: the permissions on Rest timer reliability, the gym on Equipment.
@@ -564,6 +567,7 @@ private fun StatusRow(
         if (context.getSharedPreferences("onboarding", Context.MODE_PRIVATE).getBoolean("equipment_later", false)) add("Equipment not confirmed yet" to onOpenEquipment)
     }
     val syncText = when {
+        signedOut -> SIGNED_OUT_LINE
         !syncing -> null
         dead > 0 -> "$dead changes could not be uploaded"
         sync is SyncState.NeedsSignIn -> "Sign in again to upload your data"
@@ -574,11 +578,12 @@ private fun StatusRow(
         sync is SyncState.Unreachable -> "Can't reach the server; changes are kept on this phone."
         else -> pendingLine(pending)
     }
-    // An expired sign-in opens the sign-in form (D94); every other sync line opens Data and sync.
-    val syncAction = if (dead == 0 && sync is SyncState.NeedsSignIn) onSignIn else onOpenSync
+    // An expired sign-in (D94) and a sign-out (D155) open the sign-in form; every other sync line opens Data and sync.
+    val syncAction = if (signedOut || (dead == 0 && sync is SyncState.NeedsSignIn)) onSignIn else onOpenSync
     val (line, onClick) = problems.firstOrNull() ?: (syncText ?: return) to syncAction
     Banner(
-        line, BannerKind.ADVISORY, icon = if (problems.isNotEmpty() || dead > 0) Icons.Rounded.Warning else Icons.Rounded.CloudOff,
+        line, BannerKind.ADVISORY, icon = if (problems.isNotEmpty() || (dead > 0 && !signedOut)) Icons.Rounded.Warning else Icons.Rounded.CloudOff,
+        action = "Sign in".takeIf { problems.isEmpty() && signedOut }, onAction = onSignIn,
         onClick = onClick,
     )
 }

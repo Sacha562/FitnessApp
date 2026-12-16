@@ -860,7 +860,7 @@ In this order, each step idempotent and guarded by try/catch with a `session_eve
    SHA-256 of the stack trace, first frame; then delegates to the default handler). The three account steps
    follow at once, in this order, before any other write of the process (receivers, workers and the later
    steps all start after `onCreate`):
-   - `account_wipe` (D155) runs only when `AccountStore` records a sign-out erase that did not finish
+   - `account_wipe` (D155) runs only when `AccountStore` records an erase that did not finish
      (`wipePending()`: the app died during it, or it threw). It then calls `LocalDataWiper.wipe()` through
      `runBlocking`, which runs the whole erase again (DATA_MODEL 11.10); the start waits for it. If it fails
      again the erase stays recorded: the phone has no account, and the welcome screen's choices finish it
@@ -1198,42 +1198,47 @@ is written once per row moved to `dead_letter`. Payloads never contain row conte
 the constants in 25.4 and detect a paused project, grant mistakes and clock skew (`client_updated_at`
 vs `server_updated_at`).
 
-### 9.9 Sync only for an account that syncs (D152, D153)
+### 9.9 Sync only for an account that syncs (D152, D153, D155)
 
-`AppContainer.syncActive()` is `SYNC_ENABLED && account.syncsWith(serverUrl)`: the build syncs at all (not
-the sandbox flavour, F27), and the phone holds a `server` account whose stored server URL is the build's
-(DATA_MODEL 11.2). It is false for a local-only phone (D152), for a moved phone whose account belongs to
-another server until its data moves (D153), for a phone without an account (after a sign-out, D155), and
-for every account in the sandbox build. The UI therefore does not read "no account" from it: whether the
-phone's rows must move into an account first (the move flow, its entries on Settings, Data and sync and
-Today, and the sign-out of a session the flow started) follows `AccountStore.needsMove(serverUrl)`, which
-is true only for a local-only or moved phone. A sandbox account that does not sync is told "Sync is off in
-this build" on Data and sync (UX 15.11) and is never offered the move. Three places check
-`syncActive()`, so no path around it exists:
+`AppContainer` reads two predicates of `SyncGate` (`:data`). `queuesUploads()` is `SYNC_ENABLED &&
+account.syncsWith(serverUrl)`: the build syncs at all (not the sandbox flavour, F27), and the phone holds a
+`server` account whose stored server URL is the build's (DATA_MODEL 11.2). `syncActive()` is
+`queuesUploads() && !account.signedOut()`: that account is also signed in. Both are false for a local-only
+phone (D152), for a moved phone whose account belongs to another server until its data moves (D153), for a
+phone without an account (a new install, or after an erase, D155), and for every account in the sandbox
+build. A signed-out account (D155) has `queuesUploads()` true and `syncActive()` false: its changes queue,
+and nothing reaches the server until it signs in again. The UI therefore does not read "no account" from
+them: whether the phone's rows must move into an account first (the move flow, its entries on Settings,
+Data and sync and Today, and the sign-out of a session the flow started) follows
+`AccountStore.needsMove(serverUrl)`, which is true only for a local-only or moved phone, and whether the
+account signed out follows `AccountStore.signedOut()`. A sandbox account that does not sync is told "Sync
+is off in this build" on Data and sync (UX 15.11) and is never offered the move. Three places check the
+predicates, so no path around them exists:
 
-- `OutboxWriter` queues nothing while it is false. The domain write itself still commits; a later move
-  into an account queues every row at once (DATA_MODEL 11.14).
-- `SyncScheduler` enqueues no `sync`, `sync-expedited` or `sync-periodic` work while it is false.
-- `SyncEngine.run` returns `STOPPED` with state `Idle` before it touches the auth client or the server.
-  A run already in flight checks the predicate again before each push batch and inside every transaction
-  that stores pulled rows or a pull cursor, and stops with `STOPPED` as soon as it is false. The sign-out
-  erase forgets the account before it empties the tables, so a pull in flight cannot put the previous
-  account's rows or cursors back.
+- `OutboxWriter` queues nothing while `queuesUploads()` is false. The domain write itself still commits; a
+  later move into an account queues every row at once (DATA_MODEL 11.14). A signed-out account keeps
+  queuing, so its changes upload once it signs in again.
+- `SyncScheduler` enqueues no `sync`, `sync-expedited` or `sync-periodic` work while `syncActive()` is false.
+- `SyncEngine.run` returns `STOPPED` with state `Idle` before it touches the auth client or the server
+  while `syncActive()` is false. A run already in flight checks the predicate again before each push batch
+  and inside every transaction that stores pulled rows or a pull cursor, and stops with `STOPPED` as soon
+  as it is false. A sign-out therefore stops a run at its next check, and the erase forgets the account
+  before it empties the tables, so a pull in flight cannot put the previous account's rows or cursors back.
 
 A run of a syncing account first runs its `beforePush` step: while the account store keeps the old user
 id of a finished move (`sweepFrom()`, D153), `AccountAdoption.sweep()` moves the rows a late writer wrote
 with it, so they upload under the new id instead of being dead-lettered as `owner_mismatch` until the next
 app start's sweep (DATA_MODEL 11.14). Without late rows it costs one count per table; a failure is
 ignored, because the app start sweeps again. The engine reads the device id per run, so a run after the
-sign-out erase pulls with the new id (DATA_MODEL 11.10).
+erase pulls with the new id (DATA_MODEL 11.10).
 
-Work enqueued earlier can still sit in WorkManager (a phone that was signed in before a sign-out, or a
-build that moved to a new server). The app start therefore cancels the unique works `sync`,
+Work enqueued earlier can still sit in WorkManager (a phone that was signed in before a sign-out or an
+erase, or a build that moved to a new server). The app start therefore cancels the unique works `sync`,
 `sync-expedited` and `sync-periodic` (`SyncScheduler.cancelAll()`) whenever `syncActive()` is false, right
-after a recorded move has been resumed and before any other startup step. The sign-out erase cancels them
-as well. The daily maintenance posts N-SYNC ("changes not uploaded") only while the account syncs: a
-local-only phone queues nothing, and a moved phone may still hold the old server's queue until the move
-clears it. The other background work does not depend on the account: the update check is about the app,
+after a recorded move has been resumed and before any other startup step. The sign-out and the erase cancel
+them as well. The daily maintenance posts N-SYNC ("changes not uploaded") only while `syncActive()` is true:
+a local-only phone queues nothing, a moved phone may still hold the old server's queue until the move
+clears it, and a signed-out account's queue waits for its sign-in on purpose. The other background work does not depend on the account: the update check is about the app,
 and the calendar refresh, the reminder horizon and the challenge tick synthesis write with the stored
 user id, which a local-only phone has as well.
 
@@ -1351,51 +1356,81 @@ dead-lettered thousands of its own telemetry rows.
 
 ### 10.5 Sign-out and account switching
 
-- Sign-out is refused while the outbox or the dead-letter table is not empty; the dialog "Not uploaded yet"
-  (UX 15.12) says that some changes are not uploaded yet and offers "Sync now" and "Cancel". The "Server
-  needs an update" and "No connection" screens before onboarding (UX 8.3) offer "Sign out" only under the
-  same rule, checked when the screen opens; otherwise they offer only the retry. The rejection screen's
-  "Sign out" is the exception, because an account without access cannot upload anything.
-- Sign-out erases the phone's fitness data (D155). Reads are not filtered by user, so rows left on the
-  phone would belong to nobody the next account can sync, yet be shown and edited by it. The server holds
-  every row at that point (nothing waits for upload), and signing in again pulls them back. The UI calls
-  `LocalDataWiper.wipe()` first, then the auth sign-out, then `AccountStore.forget()`. The wipe runs off
-  the main thread and cannot be cancelled half-way. It starts with `AccountStore.beginWipe()`, which forgets
-  the account and records the erase in one commit, so no writer has a user id while the tables empty and
-  sync stops at once; then it cancels the sync work, stops the live session service, cancels the rest
-  timer's alarms, the habit reminder and snooze alarms and the idle prompt alarm, removes the app's
-  notifications except N-UPDATE, clears the per-account preference files and the account keys of
-  `local_settings`, gives the phone a new device id, clears every Room table with `clearAllTables()`
-  (outside a transaction), deletes the pre-migration database copies in `files/db-backups`, rebuilds the
-  in-memory time calibration, and ends with `AccountStore.endWipe()`. Device preferences stay: the
-  reliability checks, the clock anchor, the timer self-test, and the LWW clock of `device_identity`, whose
-  device id is replaced (`DeviceIdentity.rotate()`): the pull skips rows with the phone's own device id, so
-  with the old one a later sign-in would get back nothing this phone wrote (DATA_MODEL 11.10).
-  DATA_MODEL 11.10 lists every preference file and its decision.
+- Sign-out keeps the phone's data and stops sync (D155). `AppViewModel.signOut()` first calls
+  `AccountStore.markSignedOut()`, so `syncActive()` is false at once and the screens change before any
+  network call, then cancels the sync work (`SyncScheduler.cancelAll()`), drops a half-finished
+  authenticator step and ends the auth session (`signOut()` and `clearSession()`). The account (user id,
+  email, server URL), the rows, the outbox, the dead letters and every preference stay, and the gate does not
+  change: the app keeps working offline as the same user id. Changes made meanwhile are queued
+  (`queuesUploads()`, 9.9); nothing is pushed or pulled and N-SYNC is not posted. While signed out the write
+  context uses the stored user id, never the auth client's user. At the next start a signed-out account opens
+  by its profile without the access check, like a local-only phone, and a session found then (a sign-in that
+  never finished) is dropped. Nothing has to be uploaded first, so sign-out is never refused. The "Server
+  needs an update" and "No connection" screens before onboarding (UX 8.3) always offer it; afterwards the
+  gate follows the profile (the main app when onboarding is done, else onboarding). When the phone holds no
+  profile yet there is nothing to keep, and the account is forgotten instead (the welcome screen opens), so
+  that a default profile made offline can never overwrite the account's own on the server once it signs in
+  again. The rejection screen's "Sign out" is the exception: it erases (below), because that account never
+  had access.
+- Signing in again uses the form of D94 (UX 8.2), opened by "Sign in" on Today, Data and sync and the
+  Account tile. The same account clears the flag (`AccountStore.remember()`), and a sync is requested at
+  once, which uploads what was queued; there is no access check and no onboarding. On a signed-out phone the
+  form also accepts another account (after an expired session it does not, D94). The new session then waits
+  while a warning names the account whose data the phone holds and the number of changes that never reached
+  the server (`AppViewModel.unuploadedChanges()`: the outbox rows other than telemetry (`session_events`, which screen views keep queuing while signed out) plus the dead letters). "Cancel", or
+  leaving the form, signs the new session out (`SignOutScope.LOCAL`), and the phone stays signed out with its
+  data. "Erase and sign in" runs the erase without signing the new session out, then continues exactly like
+  a sign-in on the welcome screen: `clearLeftovers()`, `remember()`, the access check, the first pull, the
+  profile, then onboarding or the main app. `AccountStore.remember` ignores another user id while the flag is
+  set, so no other path can give the phone another account before the erase.
+- The erase (D155). Reads are not filtered by user, so rows left on the phone would belong to nobody the
+  next account can sync, yet be shown and edited by it. The erase runs before another account takes a
+  signed-out phone, on Settings' "Erase this phone's data" of a signed-out phone, and on the rejection
+  screen's "Sign out" and "Use without an account". On the last three the UI calls `LocalDataWiper.wipe()`
+  first, then the auth sign-out, then `AccountStore.forget()`; for another account's sign-in the session
+  stays. The wipe runs off the main thread and cannot be cancelled half-way. It starts with
+  `AccountStore.beginWipe()`, which forgets the account (with its sign-out flag) and records the erase in one
+  commit, so no writer has a user id while the tables empty and sync stops at once; then it cancels the sync
+  work, stops the live session service, cancels the rest timer's alarms, the habit reminder and snooze alarms
+  and the idle prompt alarm, removes the app's notifications except N-UPDATE, clears the per-account
+  preference files and the account keys of `local_settings`, gives the phone a new device id, clears every
+  Room table with `clearAllTables()` (outside a transaction), deletes the pre-migration database copies in
+  `files/db-backups`, rebuilds the in-memory time calibration, and ends with `AccountStore.endWipe()`. Device
+  preferences stay: the reliability checks, the clock anchor, the timer self-test, and the LWW clock of
+  `device_identity`, whose device id is replaced (`DeviceIdentity.rotate()`): the pull skips rows with the
+  phone's own device id, so with the old one a later sign-in would get back nothing this phone wrote
+  (DATA_MODEL 11.10). DATA_MODEL 11.10 lists every preference file and its decision.
 - The erase is crash-safe. Each step can run again, and the record of the erase survives process death:
   the next app start finishes it before anything else (startup step `account_wipe`, 7.7). While it is
   recorded the phone has no account, and `AccountStore.startLocal()` and `AccountStore.remember()` cannot
-  give it one. When the erase throws, the "Signing out…" screen stays with "Couldn't remove this phone's
-  data. Try again." and a "Try again" button that runs the whole erase again (and then the rest of the
-  sign-out, or local mode after "Use without an account" on the rejection screen); it never returns to the
-  account's screens, whose writes would fail without a user id.
+  give it one. When the erase throws, its screen ("Erasing this phone's data…", or "Signing out…" after the
+  rejection screen) stays with "Couldn't remove this phone's data. Try again." and a "Try again" button that
+  runs the whole erase again and then continues with what it was for (the welcome screen, local mode after
+  "Use without an account" on the rejection screen, or the other account's sign-in); it never returns to the
+  previous account's screens, whose writes would fail without a user id. If the app dies during the erase
+  for another account's sign-in, the next start finishes the erase, drops the new session (a session without
+  an account) and opens the welcome screen.
 - After the erase the phone has no account. The first screen offers sign-in, account creation (when
   `SIGNUP_ENABLED`) and "Use without an account" again; each starts with an empty database. Before the
   phone gets an account that way, `AppViewModel` calls `LocalDataWiper.clearLeftovers()`: it finishes a
   recorded erase, and erases rows still on the phone (a writer that read the old user id before the erase
-  and committed after it, or a sign-out from before D155, which kept the rows) with the same steps.
+  and committed after it, or a sign-out in a build before D155, which forgot the account but kept its rows)
+  with the same steps.
 - Onboarding keeps its view models (the gym checklist) in a store of its own (`rememberViewModelStoreOwner`
   inside `OnboardingScreen`), cleared when onboarding leaves the screen, so a new account never sees the
   previous account's checklist. The main app's screens get theirs from the Navigation 3 entry decorator
   (`rememberViewModelStoreNavEntryDecorator`, lifecycle 2.11), whose store provider clears every entry's
-  store when `NavDisplay` leaves the composition while the Activity is not being recreated: the sign-out
-  replaces the main app with the "Signing out…" screen, so every screen of the next account starts fresh.
-  Only `AppViewModel` lives in the Activity's store, and it resets its state at sign-out.
+  store when `NavDisplay` leaves the composition while the Activity is not being recreated: the erase
+  replaces the main app with its own screen, so every screen of the next account starts fresh. Only
+  `AppViewModel` lives in the Activity's store, and it resets its state after the erase. A sign-out keeps the
+  main app and its screens, which still belong to the same account.
 - A local-only or moved phone does not switch accounts by signing in: right after the sign-in the UI calls
   `AccountMover.moveIntoSignedInAccount()`, which moves every row into the new account when that account
   has no fitness data on the server, and refuses it (signed out, phone unchanged) when it has
   (DATA_MODEL 11.14, D153). `AccountStore.remember` ignores another user id on such a phone, so a stray
-  sign-in cannot leave the rows under the old id.
+  sign-in cannot leave the rows under the old id. A local-only phone has no sign-out, and a moved one shows
+  its move instead of the sign-out: a moved account that signed out in an older build still moves, and the
+  finished move clears the flag.
 
 ---
 

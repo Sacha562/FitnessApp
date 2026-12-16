@@ -48,6 +48,13 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox")
     suspend fun depth(): Int
 
+    /** D155: the user's own changes waiting for upload, without the telemetry rows (`session_events`). */
+    @Query("SELECT COUNT(*) FROM outbox WHERE table_name <> 'session_events'")
+    suspend fun changeCount(): Int
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE table_name <> 'session_events'")
+    fun observeChangeCount(): Flow<Int>
+
     @Query("SELECT COUNT(*) FROM outbox WHERE next_attempt_at_ms <= :now")
     suspend fun readyCount(now: Long): Int
 

@@ -75,7 +75,7 @@ class SyncEngine(
     private class Stop(val outcome: RunOutcome, val state: SyncState, val pushOnly: Boolean = false) : Exception()
 
     /**
-     * D152/D155: the account stopped syncing during the run (the sign-out erase forgets it before it empties the
+     * D152/D155: the account stopped syncing during the run (it signed out; the erase forgets it before it empties the
      * tables; a move switches it). Checked inside every transaction that stores pulled rows or a cursor, so nothing
      * of the old account is written after the erase began.
      */

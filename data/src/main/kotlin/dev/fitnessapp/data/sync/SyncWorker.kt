@@ -96,7 +96,7 @@ class SyncScheduler(
 
     /**
      * Cancels every sync work already enqueued (D152): the app start calls it while the phone has no syncing account
-     * (local-only, moved or signed out), and the sign-out erase (D155) before it empties the database. A run that is
+     * (local-only, moved or signed out), the sign-out (D155), and the erase (D155) before it empties the database. A run that is
      * already executing stops at its next check of the account.
      */
     fun cancelAll() {

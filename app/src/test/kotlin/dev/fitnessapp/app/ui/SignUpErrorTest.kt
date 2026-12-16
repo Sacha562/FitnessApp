@@ -60,6 +60,9 @@ class SignUpErrorTest {
         // A syncing account: onboarded opens offline, otherwise the access check runs first.
         assertEquals(StartRoute.READY, startRoute(AccountMode.SERVER, moved = false, onboarded = true))
         assertEquals(StartRoute.CHECK, startRoute(AccountMode.SERVER, moved = false, onboarded = false))
+        // D155: a signed-out account opens offline by its profile, without the access check.
+        assertEquals(StartRoute.READY, startRoute(AccountMode.SERVER, moved = false, onboarded = true, signedOut = true))
+        assertEquals(StartRoute.ONBOARDING, startRoute(AccountMode.SERVER, moved = false, onboarded = false, signedOut = true))
     }
 
     @Test

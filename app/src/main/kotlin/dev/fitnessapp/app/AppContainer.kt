@@ -10,6 +10,7 @@ import dev.fitnessapp.algo.selection.catalog.Catalog
 import dev.fitnessapp.algo.selection.catalog.Taxonomy
 import dev.fitnessapp.data.account.AccountAdoption
 import dev.fitnessapp.data.account.AccountStore
+import dev.fitnessapp.data.account.SyncGate
 import dev.fitnessapp.app.notify.NotificationPresenter
 import dev.fitnessapp.app.platform.DeviceState
 import dev.fitnessapp.app.platform.Haptics
@@ -85,17 +86,28 @@ class AppContainer(private val context: Context) {
     /** The server this build talks to (D151). */
     val serverUrl: String get() = BuildConfig.SUPABASE_URL
 
-    /** D152: rows are queued and synced only for an account on this build's server (not local-only, not moved). */
-    fun syncActive(): Boolean = BuildConfig.SYNC_ENABLED && account.syncsWith(serverUrl)
+    /** The sync predicates (D152, D155; ANDROID 9.9). */
+    val syncGate: SyncGate = SyncGate(BuildConfig.SYNC_ENABLED, account, serverUrl)
+
+    /**
+     * D152/D155: rows are queued for upload for an account on this build's server (not local-only, not moved), also
+     * while it is signed out, so the changes upload once the same account signs in again. The outbox writer uses it.
+     */
+    fun queuesUploads(): Boolean = syncGate.queuesUploads()
+
+    /** D152/D155: sync runs only for an account on this build's server that is signed in. */
+    fun syncActive(): Boolean = syncGate.syncActive()
     val ids = UuidV7Generator({ clock.now().toEpochMilli() })
     private val zone: () -> ZoneId = { ZoneId.of("Europe/Amsterdam") }
 
     val db: FitnessDatabase by lazy { FitnessDatabase.open(context, clock.now().toEpochMilli()) }
-    val outbox: OutboxWriter by lazy { OutboxWriter(db) { syncActive() } }
+    val outbox: OutboxWriter by lazy { OutboxWriter(db) { queuesUploads() } }
     val writeContext: WriteContext by lazy {
         WriteContext(deviceIdentity, BuildConfig.VERSION_NAME.take(40), clock, zone, ids) {
             // D152/D153: a local-only or moved phone writes as its own id; the auth client may hold a stale session.
-            if (account.syncsWith(serverUrl)) supabase.auth.currentUserOrNull()?.id ?: account.userId() else account.userId()
+            // D155: so does a signed-out account, whose auth client may hold another account's session while the
+            // erase warning is open.
+            if (account.syncsWith(serverUrl) && !account.signedOut()) supabase.auth.currentUserOrNull()?.id ?: account.userId() else account.userId()
         }
     }
     val telemetry: TelemetryWriter by lazy { TelemetryWriter(db, outbox, writeContext, EventRegistry.bundled()) }
@@ -240,7 +252,7 @@ class AppContainer(private val context: Context) {
     /** D153: moves this phone's rows into the signed-in account on this build's server. */
     val accountMover: dev.fitnessapp.app.account.AccountMover by lazy { dev.fitnessapp.app.account.AccountMover(this) }
 
-    /** D155: erases the phone's fitness data at sign-out, and what is left on the phone before it gets an account. */
+    /** D155: erases the phone's fitness data (another account signs in, "Erase this phone's data"), and what is left before it gets an account. */
     val localWiper: dev.fitnessapp.app.account.LocalDataWiper by lazy { dev.fitnessapp.app.account.LocalDataWiper(this) }
     /** The calendar (ANDROID 16): reading, classification and the write-back to the test calendar (D39). */
     val calendar: dev.fitnessapp.app.calendar.CalendarSync by lazy { dev.fitnessapp.app.calendar.CalendarSync(this) }
