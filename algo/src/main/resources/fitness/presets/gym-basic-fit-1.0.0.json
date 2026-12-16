@@ -1,0 +1,642 @@
+{
+  "preset": "basic-fit",
+  "version": "1.0.0",
+  "description": "D154: the owner's Basic-Fit gym as of 2026-12-16 (37 stations), without its club name, keywords or opening hours. Portable items (dip belt, chalk) are not part of a gym preset.",
+  "gym": {
+    "name": "Basic-Fit",
+    "location_keywords": [
+      "basic-fit",
+      "basicfit"
+    ],
+    "opening_hours": {}
+  },
+  "equipment": [
+    {
+      "equipment_type": "ab_crunch_machine",
+      "label": "Ab crunch machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "adjustable_bench",
+      "label": "Adjustable bench",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "assisted_pullup_machine",
+      "label": "Assisted pull-up machine",
+      "available": true,
+      "calibration_source": "user_estimate",
+      "load_scheme": {
+        "type": "pin_assist",
+        "unit": "lb",
+        "step": 5,
+        "min": 0,
+        "max": null,
+        "offset_kg": 6.5,
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "back_extension",
+      "label": "Back extension bench",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "back_extension_machine",
+      "label": "Back extension machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "barbell",
+      "label": "Barbell",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "plates",
+        "unit": "kg",
+        "bar_kg": 20,
+        "plates": [
+          {
+            "kg": 20,
+            "count": 20
+          },
+          {
+            "kg": 10,
+            "count": 20
+          },
+          {
+            "kg": 5,
+            "count": 20
+          },
+          {
+            "kg": 2.5,
+            "count": 20
+          },
+          {
+            "kg": 1.25,
+            "count": 20
+          }
+        ]
+      }
+    },
+    {
+      "equipment_type": "cable_station",
+      "label": "Cable station",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "calf_machine",
+      "label": "Seated calf machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "plates",
+        "unit": "kg",
+        "bar_kg": null,
+        "plates": [
+          {
+            "kg": 20,
+            "count": 20
+          },
+          {
+            "kg": 10,
+            "count": 20
+          },
+          {
+            "kg": 5,
+            "count": 20
+          },
+          {
+            "kg": 2.5,
+            "count": 20
+          },
+          {
+            "kg": 1.25,
+            "count": 20
+          }
+        ]
+      }
+    },
+    {
+      "equipment_type": "calf_machine_standing",
+      "label": "Standing calf machine",
+      "available": true,
+      "calibration_source": "measured",
+      "load_scheme": {
+        "type": "plates",
+        "unit": "kg",
+        "bar_kg": null,
+        "plates": [
+          {
+            "kg": 20,
+            "count": 20
+          },
+          {
+            "kg": 10,
+            "count": 20
+          },
+          {
+            "kg": 5,
+            "count": 20
+          },
+          {
+            "kg": 2.5,
+            "count": 20
+          },
+          {
+            "kg": 1.25,
+            "count": 20
+          }
+        ],
+        "base_kg": 30.4
+      }
+    },
+    {
+      "equipment_type": "chest_press_machine",
+      "label": "Chest press machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "chest_supported_row",
+      "label": "Chest-supported row",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "dip_machine",
+      "label": "Dip machine",
+      "available": false,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "dip_station",
+      "label": "Dip station",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "dumbbells",
+      "label": "Dumbbells",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "dumbbells",
+        "unit": "kg",
+        "per": "hand",
+        "values": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          14,
+          16,
+          18,
+          20,
+          22,
+          24,
+          26,
+          28,
+          30,
+          32,
+          34,
+          36,
+          38,
+          40,
+          42,
+          44,
+          46,
+          48,
+          50
+        ]
+      }
+    },
+    {
+      "equipment_type": "fixed_neutral_handle",
+      "label": "Fixed neutral handle",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "hack_squat",
+      "label": "Hack squat",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 440,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "hip_abduction",
+      "label": "Hip abduction machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "hip_adduction",
+      "label": "Hip adduction machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "hip_thrust_machine",
+      "label": "Hip thrust machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 440,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "landmine",
+      "label": "Landmine (plates on one sleeve)",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "kg",
+        "start": 0,
+        "step": 1.25,
+        "max": 100,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "lat_pulldown",
+      "label": "Lat pulldown",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "lateral_raise_machine",
+      "label": "Lateral raise machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "leg_curl_lying",
+      "label": "Lying leg curl",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "leg_curl_seated",
+      "label": "Seated leg curl",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "leg_extension",
+      "label": "Leg extension",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "leg_press",
+      "label": "45° leg press",
+      "available": true,
+      "calibration_source": "measured",
+      "load_scheme": {
+        "type": "plates",
+        "unit": "kg",
+        "bar_kg": null,
+        "plates": [
+          {
+            "kg": 20,
+            "count": 20
+          },
+          {
+            "kg": 10,
+            "count": 20
+          },
+          {
+            "kg": 5,
+            "count": 20
+          },
+          {
+            "kg": 2.5,
+            "count": 20
+          },
+          {
+            "kg": 1.25,
+            "count": 20
+          }
+        ],
+        "base_kg": 75.7
+      }
+    },
+    {
+      "equipment_type": "leg_press_seated",
+      "label": "Seated leg press",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 440,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "pec_deck",
+      "label": "Pec deck",
+      "available": true,
+      "calibration_source": "measured",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 25,
+        "step": 15,
+        "max": 295,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "preacher_curl_machine",
+      "label": "Preacher curl machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "pullup_bar",
+      "label": "Pull-up bar",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "rings",
+      "label": "Rings (optional)",
+      "available": false,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "rower_erg",
+      "label": "Rowing machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    },
+    {
+      "equipment_type": "seated_cable_row",
+      "label": "Seated cable row",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "shoulder_press_machine",
+      "label": "Shoulder press machine",
+      "available": true,
+      "calibration_source": "measured",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 10,
+        "step": 10,
+        "max": 200,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "smith_machine",
+      "label": "Smith machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "plates",
+        "unit": "kg",
+        "bar_kg": null,
+        "plates": [
+          {
+            "kg": 20,
+            "count": 20
+          },
+          {
+            "kg": 10,
+            "count": 20
+          },
+          {
+            "kg": 5,
+            "count": 20
+          },
+          {
+            "kg": 2.5,
+            "count": 20
+          },
+          {
+            "kg": 1.25,
+            "count": 20
+          }
+        ]
+      }
+    },
+    {
+      "equipment_type": "triceps_extension_machine",
+      "label": "Triceps extension machine",
+      "available": true,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "stack",
+        "unit": "lb",
+        "start": 5,
+        "step": 5,
+        "max": 220,
+        "add_on_steps": [],
+        "ratio": 1
+      }
+    },
+    {
+      "equipment_type": "wide_bar",
+      "label": "Wide grip bar (optional)",
+      "available": false,
+      "calibration_source": "default",
+      "load_scheme": {
+        "type": "bodyweight"
+      }
+    }
+  ]
+}

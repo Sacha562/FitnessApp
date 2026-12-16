@@ -279,15 +279,18 @@ object WeekPlans {
 
     private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
-    /** `{day: [[from, to]]}` (DATA_MODEL 9.3.1) as one window per weekday; `{}` gives none. */
-    private fun days(json: String?): Map<String, Pair<LocalTime, LocalTime>> = runCatching {
+    /**
+     * `{day: [[from, to]]}` (DATA_MODEL 9.3.1) as one window per weekday; `{}` gives none, and a day without a window
+     * is not narrowed by [intersect] (D154: no opening hours known means no restriction, never closed).
+     */
+    internal fun days(json: String?): Map<String, Pair<LocalTime, LocalTime>> = runCatching {
         Json.parseToJsonElement(json ?: "{}").jsonObject.mapNotNull { (d, v) ->
             val w = v.jsonArray.firstOrNull()?.jsonArray ?: return@mapNotNull null
             d to (LocalTime.parse(w[0].jsonPrimitive.content) to LocalTime.parse(w[1].jsonPrimitive.content))
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    private fun intersect(w: Pair<LocalTime, LocalTime>, open: Pair<LocalTime, LocalTime>?): Pair<LocalTime, LocalTime>? {
+    internal fun intersect(w: Pair<LocalTime, LocalTime>, open: Pair<LocalTime, LocalTime>?): Pair<LocalTime, LocalTime>? {
         if (open == null) return w
         val a = maxOf(w.first, open.first)
         val b = minOf(w.second, open.second)

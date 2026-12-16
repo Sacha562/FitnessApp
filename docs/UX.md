@@ -638,7 +638,7 @@ Offline is the normal case in the gym. Everything works offline except:
 
 | Needs network | Offline behaviour |
 |---|---|
-| First sign-in and the allowlist check | "You need internet for the first sign-in." Retry button. |
+| First sign-in or account creation, and the access check (8.3) | The form shows "No internet. The first sign-in needs a connection." (sign-up: "No internet. Creating an account needs a connection.") and the user tries again; when the access check cannot reach the server, the "No connection" screen offers "Try again" (and "Sign out" when nothing waits for upload, 8.3). "Use without an account" (D152) needs no network. |
 | Pulling newer params, catalog or challenge definitions | Bundled defaults (default params, ~150-exercise catalog, OAP definition) are used; the app pins the params version per session (critique gap). |
 | Upload | Queued in the outbox. |
 
@@ -687,8 +687,8 @@ is false. Tapping opens the matching onboarding permission step.
 | Calendar write failed | Week (Plan it), challenge write-back | Snackbar "Couldn't add to calendar" + "Retry" | Event `calendar_write_failed` |
 | Alarm could not be scheduled | Live Session | Rest card shows "Alarm unavailable: keep the app open" in advisory colour | Event `rest_alarm_failed` |
 | Database write failed (disk full) | Anywhere | Red banner "Phone storage is full. New sets cannot be saved." | Event cannot be stored; shown only |
-| Allowlist rejected | Onboarding | See 8.3 | Sign out |
-| Sign-in failed | Onboarding | Inline field error | Retry |
+| No access (the account is not allowlisted while registration is closed) | Onboarding | See 8.3 | Check again, sign out, or use the app without an account |
+| Sign-in or sign-up failed | Onboarding | Inline field error | Retry |
 | Session restored after the app was killed | Live Session | Info snackbar "Session restored. Rest timer kept running." | none needed |
 
 ---
@@ -698,49 +698,137 @@ is false. Tapping opens the matching onboarding permission step.
 ### 8.1 Overview
 
 Onboarding is a full-screen, resumable flow. Each step is saved when completed, so the app can be
-killed mid-way and resumes at the same step. Every step except sign-in can be revisited later from
-You (the "Revisit in" column). Nothing in onboarding assumes the user is the current owner: there
-are no sex- or age-specific defaults and no OAP-specific assumptions outside the challenge offer
-(D3).
+killed mid-way and resumes at the same step. It starts with the welcome screen (8.2), where the user
+creates an account, signs in, or chooses to use the app without an account (D151, D152). Everything
+after that account step is the same for every user: a local-only user goes through the same about,
+profile, permissions, equipment and later steps as a signed-in one. Every step except the account
+step can be revisited later from Settings (the "Revisit in" column). The account itself is managed
+in Settings > Account (15.12), where a local-only user can create an account or sign in later and
+take the data along (D153). Nothing in onboarding assumes the user is the current owner: there are
+no sex- or age-specific defaults and no OAP-specific assumptions outside the challenge offer (D3).
 
 | Order | Step id | Required | Can skip | Revisit in |
 |---|---|---|---|---|
-| 1 | `onboarding.signin` | yes | no | You > Account |
-| 2 | `onboarding.rejected` (only if not allowlisted) | - | - | - |
-| 3 | `onboarding.about` | yes (acknowledge disclaimer) | no | You > Account |
-| 4 | `onboarding.profile` | bodyweight recommended | yes | You > Preferences > Profile |
-| 5 | `onboarding.permissions` (6 sub-steps + timer self-test) | no, but warned | each sub-step | You > Rest and alerts > Reliability |
-| 6 | `onboarding.equipment` (F7) | confirm once (DECISIONS 5.6) | "Later" (then bodyweight and machine-only plans until confirmed) | You > Equipment |
-| 7 | `onboarding.setrep` | no (defaults apply) | yes | You > Preferences > Sets and reps |
-| 8 | `onboarding.goals` (D6) | yes (one preset tap is enough) | no | You > Preferences > Muscle goals |
-| 9 | `onboarding.calendars` | no | yes (planning without calendar) | You > Calendars |
-| 10 | `onboarding.defaults` | no | yes | You > Preferences, Rest and alerts, Prompts |
-| 11 | `onboarding.challenge` | no | "Not now" | Challenges tab |
-| 12 | `onboarding.done` | - | - | - |
+| 1 | `onboarding.welcome` (D151, D152) | yes (one of its three choices) | no | Settings > Account |
+| 2 | `onboarding.signup` or `onboarding.signin` (not after "Use without an account") | yes, for an account | back to the welcome screen | Settings > Account |
+| 3 | `onboarding.rejected` (only when the account has no access, 8.3) | - | - | - |
+| 4 | `onboarding.about` | yes (acknowledge disclaimer) | no | Settings > Account |
+| 5 | `onboarding.profile` | bodyweight recommended | yes | Settings > Preferences > Profile |
+| 6 | `onboarding.permissions` (6 sub-steps + timer self-test) | no, but warned | each sub-step | Settings > Rest and alerts > Reliability |
+| 7 | `onboarding.equipment` (F7) | confirm once (DECISIONS 5.6) | "Later" (then bodyweight and machine-only plans until confirmed) | Settings > Equipment |
+| 8 | `onboarding.setrep` | no (defaults apply) | yes | Settings > Preferences > Sets and reps |
+| 9 | `onboarding.goals` (D6) | yes (one preset tap is enough) | no | Settings > Preferences > Muscle goals |
+| 10 | `onboarding.calendars` | no | yes (planning without calendar) | Settings > Calendars |
+| 11 | `onboarding.defaults` | no | yes | Settings > Preferences, Rest and alerts, Prompts |
+| 12 | `onboarding.challenge` | no | "Not now" | Challenges tab |
+| 13 | `onboarding.done` | - | - | - |
 
-Progress is shown as a thin bar at the top ("Step 5 of 11"). The primary button is docked at the
-bottom ("Continue"); "Skip" is a text button next to it where skipping is allowed.
+The steps from About on show a thin progress bar at the top ("Step 5 of 11"). The primary button is
+docked at the bottom ("Continue"); "Skip" is a text button next to it where skipping is allowed.
 
-### 8.2 Sign in (`onboarding.signin`)
+### 8.2 Welcome, sign up and sign in (`onboarding.welcome`, `onboarding.signup`, `onboarding.signin`)
 
-**Purpose.** Sign in with the user's existing email account in the shared Supabase project
-(nuvjdvpqibqeyafzgaye). There is no sign-up in the app: accounts are created by the project owner,
-and access to the fitness schemas is controlled by an allowlist (D3, F1).
+**Purpose.** The first screen while the phone has no account. The app talks to one server, the
+Supabase project its build points at: the dedicated fitness project, where anyone can create an
+account in the app (D151), or, in builds made before that project exists, the shared project
+(nuvjdvpqibqeyafzgaye), where only allowlisted accounts get in (D3). Whether an account may use the
+fitness schemas is decided on the server after the sign-in (8.3).
+
+**Welcome (`onboarding.welcome`).**
 
 ```
 +-------------------------------------+
 |                                     |
 |  Fitness                            |
-|  Sign in with your existing account |
+|  Plans your gym week and suggests   |
+|  the weights, from what you log.    |
+|                                     |
+| [========= Create account ========] |
+| [            Sign in              ] |
+| [      Use without an account     ] |
+|                                     |
+|  Your data stays on this phone,     |
+|  with no backup. You can create an  |
+|  account later in Settings.         |
++-------------------------------------+
+```
+
+* "Create account" is shown only in builds with `SIGNUP_ENABLED` (`signup.enabled=true` in
+  `local.properties`), which are the builds that point at the dedicated project (D151). Without it,
+  "Sign in" is the filled button and the screen has two choices.
+* "Use without an account" (D152) makes a random local user id and an empty profile, and onboarding
+  continues at About. The phone never contacts the server for it: nothing is queued for upload and
+  nothing syncs. Planning, logging, challenges, the calendar and the export all work, from the data in
+  the APK (the bundled params, catalog and challenge definitions; a newer challenge definition arrives
+  with an app update). The line under the button says what that means. Emits `local_mode_started {}`.
+* Back on the sign-up or sign-in form returns to this screen (also with the back arrow at the top of
+  the form); back on this screen leaves the app.
+* The phone has no account on this screen, and the account each choice starts begins empty (D155). Before
+  "Use without an account", or a sign-in or sign-up, gives the phone its account, the app erases what is
+  still on the phone: a sign-out erase that did not finish, a row an unfinished background job wrote after
+  the erase, or the data of a sign-out from before D155, which kept it. Nothing shows for it; if the erase
+  fails the choice does not go ahead and its screen shows "Couldn't remove this phone's data. Try again."
+  (on "Use without an account": "Couldn't start the app without an account. Try again."), and the phone
+  stays without an account.
+
+**Sign up (`onboarding.signup`, D151).**
+
+```
++-------------------------------------+
+|  (<)                                |
+|  Fitness                            |
+|  Create your account                |
+|                                     |
+|  Email                              |
+|  [ you@example.com              ]   |
+|  Password                           |
+|  [ ************           (show) ]  |
+|  At least 8 characters.             |
+|                                     |
+|  Creating an account needs          |
+|  internet; after that the app works |
+|  offline.                           |
+|                                     |
+| [========= Create account ========] |
++-------------------------------------+
+```
+
+* Fields: email (keyboard type email, autofill hint `emailAddress`) and password (autofill hint
+  `newPassword`, so a password manager can suggest and save a new password; show/hide toggle). The
+  hint under the password reads "At least 8 characters.", and "Create account" stays disabled until the
+  email is filled in and the password is that long. The server's own minimum applies as well; when it
+  asks for more, its refusal names the number.
+* There is no email confirmation (D151): the new account is signed in at once and the app continues
+  exactly as after a sign-in, with the access check (8.3), the first sync and then About. A server that
+  still confirms emails returns no session; the app then opens the sign-in form with the email filled in
+  and the line "Check your inbox to confirm your email, then sign in."
+* The security check is the same sheet as on sign-in and runs only in builds with a Turnstile site key.
+* States: idle, submitting (the button becomes a progress indicator, fields disabled), error.
+* Errors (inline under the password field, never a dialog): "This email already has an account. Sign
+  in instead." / "Use at least N characters for the password." (N is the server's minimum; "Choose a
+  stronger password." when it names none) / "That email address doesn't look right." / "New accounts
+  can't be created at the moment." (sign-ups switched off on the server) / "Too many attempts. Wait a
+  minute and try again." / "No internet. Creating an account needs a connection." / "Security check
+  failed. Try again." / "Couldn't create the account. Try again later."
+* Emits: `signup_failed {error_class}` (no email in any payload). Like `signin_failed` it is written
+  only when the phone already has a user id, so in practice it records failures in the move flow of
+  15.12.
+
+**Sign in (`onboarding.signin`).**
+
+```
++-------------------------------------+
+|  (<)                                |
+|  Fitness                            |
+|  Sign in with your account          |
 |                                     |
 |  Email                              |
 |  [ you@example.com              ]   |
 |  Password                           |
 |  [ ************           (show) ]  |
 |                                     |
-|  You need internet for the first    |
-|  sign-in. After that the app works  |
-|  offline.                           |
+|  First sign-in needs internet;      |
+|  after that it works offline.       |
 |                                     |
 | [=========== Sign in =============] |
 +-------------------------------------+
@@ -749,15 +837,18 @@ and access to the fitness schemas is controlled by an allowlist (D3, F1).
 * Fields: email (keyboard type email, autofill hint `emailAddress`), password (autofill hint
   `password`, show/hide toggle). Password managers fill these through Android autofill; the app
   never stores the password, only the Supabase session (supabase-kt session manager).
-* States: idle, submitting (button shows a progress indicator, fields disabled), error.
+* States: idle, submitting (button shows a progress indicator, fields disabled), error. An
+  information line above the fields carries "Check your inbox to confirm your email, then sign in."
+  when the form was opened after a sign-up that needs confirmation.
 * Errors (inline under the field, never a dialog): "Email or password is wrong." / "No internet. The
   first sign-in needs a connection." / "Too many attempts. Wait a minute and try again." / "Server
   unreachable (it may be paused). Try again later." / "Security check failed. Try again." / "Security
   check could not load. Check your connection and try again."
-* **Security check (D95).** "Sign in" first opens a sheet "Checking that you're not a bot…" with Cancel,
-  where a Cloudflare Turnstile widget (WebView) gets a fresh token for this attempt; the widget is shown
-  only when Cloudflare asks for a click. The token goes with the password sign-in. Builds without a
-  Turnstile site key skip the sheet.
+* **Security check (D95).** In builds with a Turnstile site key, "Sign in" (and "Create account")
+  first opens a sheet "Checking that you're not a bot…" with Cancel, where a Cloudflare Turnstile widget
+  (WebView) gets a fresh token for this attempt; the widget is shown only when Cloudflare asks for a
+  click. The token goes with the password request. Builds without a site key skip the sheet entirely;
+  the dedicated project has no CAPTCHA for now (D151), so its builds carry no site key.
 * **Authenticator code (D116).** When the account has a verified TOTP factor, a correct password does not
   finish the sign-in: the form changes to "Enter the 6-digit code from your authenticator app" with a code
   field (numeric, autofill hint one-time code), "Verify" (enabled at 6 digits) and "Cancel". Errors: "Code is
@@ -765,7 +856,7 @@ and access to the fitness schemas is controlled by an allowlist (D3, F1).
   session out and shows the password form again. Accounts without a TOTP factor never see this step. The
   code makes the session `aal2`; a password-only session is deleted by the server whenever the user
   verifies MFA in another app of the shared project.
-* No "forgot password" link in v1 (Open issue OI-10).
+* There is no "forgot password" link and no password reset (D151, OI-10).
 * Emits: `onboarding_step_completed {step: signin, duration_ms}`, `signin_failed {error_class}` (no
   email in any payload).
 * Fed by: Supabase auth (`:data`).
@@ -773,35 +864,61 @@ and access to the fitness schemas is controlled by an allowlist (D3, F1).
   your data" and the "Sign in again" button on Data and sync (15.11) open this form over the app, with the
   remembered email filled in and the subtitle "Your sign-in expired. Sign in again to upload your data."
   Only the remembered account is accepted ("This phone holds the data of y***@e***.com. Sign in with that
-  account."); success closes the form and syncs at once, without the allowlist check or onboarding.
+  account."); success closes the form and syncs at once, without the access check or onboarding. Both
+  entries exist only while the phone syncs; a local-only or moved phone (D152, D153) never sees them.
 
-### 8.3 Allowlist rejection (`onboarding.rejected`)
+### 8.3 No access (`onboarding.rejected`)
 
-After a successful sign-in the app checks the allowlist with a read probe on a seeded reference table,
-because the `fitness` schema has no RPC functions (ANDROID section 10.4, DATA_MODEL section 5.4). If the
-account is not allowlisted:
+After a successful sign-in or sign-up the app checks access with a read probe on a seeded reference
+table, because the `fitness` schema has no RPC functions (ANDROID section 10.4, DATA_MODEL section
+5.4). The server lets an account in when it is on the allowlist, or, while registration is open, when it
+is any signed-in account that is not anonymous (`fitness_private.is_allowed()`, D151). Registration is
+open while `fitness_private.registration.open` is true (migration 093). That flag is the kill switch: the
+owner turns it off to close registration, and the shared project keeps it off, so there only the
+allowlist counts. If the account has no access:
 
 ```
 +-------------------------------------+
 |                                     |
-|  This account isn't enabled for     |
-|  the fitness app yet.               |
+|  This account can't use the app     |
+|  right now                          |
 |                                     |
-|  Your sign-in worked, but the app   |
-|  is limited to invited accounts.    |
-|  Ask the owner to add this email    |
-|  to the allowlist.                  |
+|  Registration is closed at the      |
+|  moment. Check again later, or use  |
+|  the app without an account.        |
 |                                     |
 |  Signed in as y***@e***.com         |
 |                                     |
 |  [ Check again ]                    |
-| [=========== Sign out =============]|
+|  [ Sign out ]                       |
+|  [ Use without an account ]         |
 +-------------------------------------+
 ```
 
-* Nothing is written locally (no profile, no outbox rows) until the account is allowlisted.
-* "Check again" re-runs the access probe (adding a friend later is one allowlist row, D3).
+* Nothing is written locally (no profile, no outbox rows) until the account has access; the only row
+  is the `allowlist_rejected` event.
+* "Check again" re-runs the access probe: reopening registration, or adding the account to the
+  allowlist (one row, D3), is enough.
+* "Sign out" ends the session and returns to the welcome screen. The upload check of 15.12 does not
+  apply here, because nothing of an account without access can upload, and the phone is emptied as on
+  every sign-out (D155).
+* "Use without an account" signs out in the same way and then starts local mode (D152) and onboarding,
+  as on the welcome screen.
 * Emits: `allowlist_rejected {}` (no email; the user id is in the envelope).
+
+**Other blocking screens before onboarding.** Two more screens use the same layout, each with the masked
+account:
+
+* "Server needs an update" ("The app can't use the server yet. Try again later.") when the server does
+  not expose the fitness schema, with "Check again".
+* "No connection" (the server error, or "The first sign-in needs internet.") when the access check could
+  not reach the server and the phone holds no profile yet, with "Try again".
+
+Both add "Sign out" below the retry only when nothing waits for upload and no dead letter is left: the
+rule of Settings' sign-out (15.12), which empties the phone (D155) and must never drop a change that is
+not uploaded. Whether to show it is decided when the screen opens (and again on every retry). "Sign out"
+erases the phone and opens the welcome screen, as in Settings; there is no confirmation dialog, because
+the account has not been used on this phone beyond the sign-in.
 
 ### 8.4 About and disclaimer (`onboarding.about`)
 
@@ -886,17 +1003,94 @@ Emits: `permission_requested {permission}`, `permission_result {permission, gran
 {maker, intent_ok}`, `oem_settings_confirmed {maker}`, `timer_selftest {latency_ms, felt, screen_off,
 alarm_mode, passed}`.
 
-### 8.7 Equipment checklist (`onboarding.equipment`, F7)
+### 8.7 Your gym (`onboarding.equipment`, F7, D154)
 
 **Purpose.** Make every prescribed load loadable on the user's real equipment, and know which
-stations exist (`requires_station` on every exercise). Basic-Fit defaults are prefilled; every value
-is editable; unknown values are asked, never guessed silently.
+stations exist (`requires_station` on every exercise). Someone who trains at Basic-Fit sets the whole
+gym up with one tap; anyone else fills in the checklist, where every value is editable and unknown
+values are asked, never guessed silently.
+
+**The choice (D154).** The step opens with two tiles and no buttons at the bottom. "I train at
+Basic-Fit" opens the Basic-Fit card; "Another gym" opens the checklist. From either, the system back
+gesture (and the card's "Back") returns to the choice. The step counts as done only through "Use
+Basic-Fit setup", "Confirm equipment" or "Later", so it stays resumable: after a restart the app
+comes back to this step and shows the choice again.
 
 ```
 +-------------------------------------+
 | Step 6 of 11 · Your gym             |
-| Basic-Fit Amersfoort Ierse Pond   > |
-| Mon-Fri 07:00-22:30 · Sat-Sun 09-16 |
+| Where do you train?                 |
+| +---------------------------------+ |
+| | I train at Basic-Fit            | |
+| | The Basic-Fit machines, weights | |
+| | and dumbbells are set up for    | |
+| | you; you can change anything    | |
+| | later.                          | |
+| +---------------------------------+ |
+| +---------------------------------+ |
+| | Another gym                     | |
+| | Tick what your gym has and set  | |
+| | its weights.                    | |
+| +---------------------------------+ |
++-------------------------------------+
+```
+
+**The Basic-Fit card.** The card lists what the preset sets up, read from the preset file itself (so
+a new preset version updates the card): the number of available stations, the unit of the machine
+stacks, the plate sizes and the bar, the dumbbell range and the assisted pull-up machine. Its only
+question is "I bring my own dip belt", off by default, with the hint "For weighted pull-ups and
+dips." "Use Basic-Fit setup" applies the preset, clears the "Equipment not confirmed yet" reminder
+and moves on to the next step; "Back" returns to the choice.
+
+```
++-------------------------------------+
+| Step 6 of 11 · Your gym             |
+| Basic-Fit                           |
+| SET UP FOR YOU                      |
+| 34 stations, machines and free      |
+| weights                             |
+| Machine stacks in lb                |
+| Plates 20, 10, 5, 2.5 and 1.25 kg,  |
+| a 20 kg bar                         |
+| Dumbbells 1-50 kg                   |
+| Assisted pull-up machine            |
+| You can change anything later in    |
+| Settings, Equipment.                |
+|                                     |
+| I bring my own dip belt       [ o] |
+| For weighted pull-ups and dips.     |
+| [ Back ] [== Use Basic-Fit setup ==]|
++-------------------------------------+
+```
+
+Applying the preset writes the bundled file `presets/gym-basic-fit-1.0.0.json` (DATA_MODEL 9.3.2)
+through the checklist's own save, confirmed, so calibration revisions and the equipment events behave
+exactly as after "Confirm equipment". The gym is a default gym named "Basic-Fit" with the location
+keywords `basic-fit` and `basicfit` and no opening hours; when the phone already has a gym, that gym
+keeps its name, and its keywords and opening hours whenever they are set. The 37 stations are written
+exactly as the file lists them: availability (the dip machine, rings and wide grip bar are off),
+labels, load schemes, the measured 45° leg press sled (75.7 kg) and standing calf machine start
+(30.4 kg), the measured pec deck and shoulder press stacks, the landmine's kg plate grid and the
+assisted pull-up machine's 6.5 kg offset. The dip belt and chalk are the person's own, so the preset
+does not contain them: with the switch on, the dip belt is written with the checklist's belt defaults
+(at most 60 kg and 4 items, dumbbells allowed on the belt, the preset's plate sizes); with the switch
+off it is written as not available. Chalk keeps the value the phone already had (yes when there was
+none). The profile's default gym becomes this gym. Besides `equipment_confirmed`, the app records
+`gym_preset_applied {preset, preset_version, own_belt}`.
+
+Because the dip belt and chalk rows are built by the checklist from the preset's own values, opening
+the checklist afterwards and saving it unchanged rewrites nothing, and the start-up step that adds
+equipment types from a newer catalog finds nothing missing.
+
+**Another gym: the checklist.** A new gym starts neutral (D154): it is named "My gym", has no
+location keywords, no opening hours and no dip belt. Saving the checklist for a gym that already
+exists keeps that gym's keywords and opening hours as they are; only its name is edited here.
+
+```
++-------------------------------------+
+| Step 6 of 11 · Your gym             |
+| YOUR GYM                            |
+| [My gym                           ] |
 |                                     |
 | STATIONS (untick what's missing)    |
 | [x] Pull-up bar (narrow)            |
@@ -910,31 +1104,33 @@ is editable; unknown values are asked, never guessed silently.
 |                              Edit > |
 | MACHINE STACKS  [kg] [lb]  step 10  |
 | SMITH BAR  Ask me the first time  > |
-| YOUR OWN  [x] Dip belt  [x] Chalk   |
+| YOUR OWN  [ ] Dip belt  [x] Chalk   |
 |           Belt plates             > |
-| [======== Confirm equipment =======]|
+| [ Later ] [=== Confirm equipment ===]|
 +-------------------------------------+
 ```
 
 | Item | Default (editable) | Status | Notes |
 |---|---|---|---|
-| Gym | Basic-Fit Amersfoort Ierse Pond, hours Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 | engineering-fact (Basic-Fit site) | Hours feed the gym-hours constraint of `challenge.plan` |
-| Stations | Common Basic-Fit stations ticked | unverified (machine list not verifiable online) | User unticks missing ones; "narrow bar: no archer / typewriter" noted |
+| Gym | "My gym", no location keywords, no opening hours (D154) | user | An existing gym keeps its keywords and opening hours when the checklist is saved. No opening hours means no restriction, never closed: the week planner keeps the user's training windows as they are, and the calendar's slot matcher counts every start as within the gym's hours |
+| Stations | The common stations ticked (the usual Basic-Fit set) | unverified (machine list not verifiable online) | User unticks missing ones; "narrow bar: no archer / typewriter" noted |
 | Gym plates | 25, 20, 15, 10, 5, 2.5 kg | unverified | One editable list of sizes; the user adds 1.25 kg if the gym has it. Plates are assumed unlimited (no count per size, F7) |
 | Dumbbells | 2-10 kg in 2 kg steps, then 12.5-40 kg in 2.5 kg steps | unverified, expert guess | Must be confirmed in the gym; first use of a dumbbell exercise asks "Is X kg available?" while unconfirmed |
 | Machine stacks | 10 lb steps; unit kg or lb | user (F7, 2026-10-09) | Most stacks are marked in lb; the set card shows the lb value with the kg equivalent. First use of a machine asks for its smallest step while unconfirmed. Each machine can get its own stack (unit, step, lightest, heaviest) from the live exercise menu, "Stack setup" (D43); this setting then no longer changes it |
 | Smith bar weight | unknown -> "Ask me the first time" | F7 | Smith exercises are prescribed only after it is entered |
-| 45° leg press sled | unknown (empty field "45° leg press sled (kg), optional") | D64; the user's sled weighs 75.7 kg | The 45° leg press is plate-loaded: a load shows only the plates ("140 kg") with the plates per side; the sled is counted in the background (D68). The seated leg press is its own station with a stack |
-| Calf machine start (standing, seated) | unknown (empty fields "Standing calf machine start (kg), optional", "Seated calf machine start (kg), optional") | D101; the user's standing calf machine starts at 30.4 kg | Both calf machines are plate-loaded stations of their own: a load shows only the plates, and the starting resistance is counted in the background (D68) |
+| 45° leg press sled | unknown (empty field "45° leg press sled (kg), optional") | D64; the owner's sled weighs 75.7 kg (in the Basic-Fit preset) | The 45° leg press is plate-loaded: a load shows only the plates ("140 kg") with the plates per side; the sled is counted in the background (D68). The seated leg press is its own station with a stack |
+| Calf machine start (standing, seated) | unknown (empty fields "Standing calf machine start (kg), optional", "Seated calf machine start (kg), optional") | D101; the owner's standing calf machine starts at 30.4 kg (in the Basic-Fit preset) | Both calf machines are plate-loaded stations of their own: a load shows only the plates, and the starting resistance is counted in the background (D68) |
 | Landmine | one sleeve of plates in kg, from 0 in steps of the smallest plate (no own field; Stack setup can change it) | D66 | T-bar / landmine row and landmine press: the entered value is the plates on the sleeve; the bar counts 10 kg |
-| Assisted pull-up machine | `{unit lb, step 5, min 0, max: ask, offsetKg 6.5, ratio 1.0}` | F7, C2; the offset is the user's estimate ("6-7 kg"), the ratio is assumed | Detail screen explains: "assist = pin x 0.4536 x ratio + 6.5 kg; at pin 0 the machine still helps about 6.5 kg." |
-| Dip belt | own: yes; maximum belt load 60 kg | F7 (the maximum is a P default from the challenge) | |
+| Assisted pull-up machine | `{unit lb, step 5, min 0, max: ask, offsetKg 6.5, ratio 1.0}` | F7, C2; the offset is the owner's estimate ("6-7 kg"), the ratio is assumed | Detail screen explains: "assist = pin x 0.4536 x ratio + 6.5 kg; at pin 0 the machine still helps about 6.5 kg." |
+| Dip belt | own: no (D154); maximum belt load 60 kg, at most 4 items once switched on | F7 (the maximum is a P default from the challenge) | The belt is the person's own, so nothing is assumed |
 | Belt plates | the gym plates above, unlimited per size (F7, 2026-10-09) | user | Limited only by the belt maximum and the items-on-belt cap; each load uses the fewest plates (so 47.5 = 20 + 20 + 5 + 2.5) |
 | Chalk | yes | | The hang rules mention chalk |
 
 "Confirm equipment" writes the versioned gym profile and emits `equipment_confirmed {profile_version,
 changed_from_default: [..]}` (DECISIONS 5.6). "Later" keeps the defaults but marks them unconfirmed;
-Today then shows a one-line reminder until confirmed.
+Today then shows a one-line reminder until confirmed. A row whose values do not change is not
+written again, and confirming keeps the confirmation time of a row that was already confirmed, so
+saving an unchanged checklist touches nothing.
 
 Fed by / writes: `load` (loadable sets), `catalog` (`requires_station`), `elig`.
 
@@ -1106,6 +1302,14 @@ default destination.
 For this user (D70) the Today card sits under the date header and the week strip, and the home habits, the status
 row, the bodyweight and This week tiles and Recent sessions stay below it; the strict order above is kept for a new
 account's design.
+
+**Account banners (D94, D152, D153).** The status row shows one line at most: a reliability problem first, then
+the sync line (failed uploads, waiting uploads, "Sign in again to upload your data" when the sign-in expired, or
+a server state). The sync lines appear only while the phone syncs, that is for an account on this build's server.
+A local-only phone (D152) has no sync line and no banner of its own. A moved phone (D153: an account whose server
+is not this build's, as the two accounts of the shared project are after D151) shows, above the status row, the
+advisory banner "The app moved to a new server. Set up your account to keep your backup." Tapping it opens the
+move flow of 15.12; the banner stays until the data has moved.
 
 ### 9.3 Card states
 
@@ -1382,6 +1586,7 @@ A swipe shows next ISO week's provisional plan (D70): challenge sessions placed 
   calendar" with "Connect".
 * Engine error: the ENGINE_ERROR state (7.5).
 * Offline: no visible difference (everything is local).
+* Local-only (D152): no visible difference either, except that no sync line ever shows (9.2).
 
 ### 9.10 Fed by
 
@@ -2979,7 +3184,9 @@ their `you.*` ids.
 ```
 
 Each row shows one status line only when there is something to say (a warning, a version, a sync
-state).
+state). The Data and sync row reads "On this phone only" while the phone does not sync, that is for a
+local-only phone (D152) and a moved one (D153); it never claims "Everything uploaded" then. The
+Account tile changes with the account mode (15.12).
 
 ### 15.2 Progress (`you.progress`)
 
@@ -3079,7 +3286,20 @@ live exercise menu's "Stack setup", D43), assisted machines
 (several are allowed, each with its own calibration; if more than one exists, a session using one asks
 "Which assisted machine today?" once), belt plates, the profile's version history and "Confirm".
 Changes are versioned (prescriptions record the profile version). Emits `equipment_changed {key,
-from, to}`, `equipment_confirmed`.
+from, to}`, `equipment_confirmed`. Saving keeps the gym's location keywords and opening hours as they
+are (D154), and saving an unchanged page writes no row.
+
+**Use the Basic-Fit setup (D154).** Under the gym name, the link "Use the Basic-Fit setup" opens a
+confirmation: "This replaces your stations and loads with the Basic-Fit ones. Your gym name and hours
+stay, and so do your logged sets." The dialog carries the same switch as onboarding, "I bring my own
+dip belt", which starts at the belt's current availability. "Use Basic-Fit setup" applies the preset
+exactly as onboarding does (8.7): every station and load takes the preset's value (a station whose
+load scheme changes gets a new calibration revision and an `equipment_calibration_changed` event, a
+station switched on or off an `equipment_changed` event), every row is confirmed, the gym keeps its
+name and, when they are set, its keywords and opening hours, and the app records `gym_preset_applied`.
+Logged sets keep the calibration revision they were logged with. The page then reloads from the saved
+rows and shows "The Basic-Fit setup is in place."; "Cancel" changes nothing. Edits on the page that
+were not saved yet are replaced by the preset.
 
 ### 15.6 Calendars (`you.calendars`)
 
@@ -3144,24 +3364,88 @@ setting. Reduced motion follows the system setting (information line).
 
 Sync state (7.1), outbox depth, last push and pull times, dead-letter rows with details, "Sync now";
 the data export (F4) with the last export date, no reminder (D128); "Export
-all data" (one gzip-compressed JSON file, `.json.gz`, C40); storage used on the phone; "Re-push all
-data" (user-triggered recovery after the server lost data, for example a restored or reset project: it
-queues every local row of every synced table again in dependency order; the action of ANDROID open issue
-OI-25 for DATA_MODEL restore scenario R1, shown with one line that explains when to use it); "Delete local
-data and sign out" (blocked while the outbox is not empty, then a confirmation dialog). Emits
+all data" (one gzip-compressed JSON file, `.json.gz`, C40); storage used on the phone; "Upload
+everything again" under Recovery (user-triggered recovery after the server lost data, for example a
+restored or reset project: it queues every local row of every synced table again in dependency order;
+the action of ANDROID open issue OI-25 for DATA_MODEL restore scenario R1, shown with one line that
+explains when to use it). Signing out, which also empties the phone, is on Account (15.12). Emits
 `sync_now_tapped`, `export_completed {export_id, kind: manual_full, rows, bytes}` (`monthly_full` only on exports before D128).
 
 Android Auto Backup is off (D16, F21): the app's data are never in the phone's Google backup. The
-screen says where the copies are instead: "Your data are on this phone and uploaded to your server
-when you are online. The monthly export is your offline copy. After a reinstall, signing in restores
-everything that was uploaded." This is why sign-out and local deletion are blocked while the outbox is
-not empty.
+screen says where the copies are instead: "The export is your offline copy; signing in after a
+reinstall restores the rest." Signing out erases the phone's data (D155), which is why sign-out is
+blocked while the outbox is not empty or a dead letter is left.
+
+**Without sync (D152, D153).** A local-only phone and a moved one do not sync, so the sync tile is
+replaced by one that says so: "Not synced: no account" (moved: "Not synced: no account on the new
+server"), one line ("Your data stays on this phone only. Create an account to back it up."; moved: the
+moved text of 15.12) and "Create account or sign in", which opens the move flow (15.12). "Sync now",
+"Retry failed uploads", the waiting-upload and "All changes uploaded" lines, "Sign in again" (D94) and
+the Recovery section are hidden. The export stays, with the line "The export is your only copy outside
+this phone."
+
+**Sandbox build (F27).** A build without sync has accounts that need no move. Its sync tile says "Sync is
+off in this build" and "Your changes stay on this phone." without a button; the move flow is never offered
+there. Which tile shows follows the account (local-only or moved), not whether the phone syncs (ANDROID
+9.9).
 
 ### 15.12 Account (`you.account`)
 
-Signed-in email, sign out (blocked while the outbox is not empty: "23 changes are not uploaded yet.
-Connect to the internet and sync first."; then a confirmation dialog), the disclaimer, about (app
-version, build, licences including Manrope OFL and free-exercise-db Unlicense), "Redo setup".
+The Account tile on Settings depends on the account mode (D152, D153, D155):
+
+* **Signed in and syncing.** "Signed in as y***@e***.com" and "Sign out". Sign-out is blocked while
+  changes wait for upload or a dead letter is left: a dialog "Not uploaded yet" says "Some changes
+  aren't uploaded yet and would be lost. Sync first." with "Sync now" and "Cancel". Otherwise a
+  confirmation dialog asks "Sign out?": "Your data will be removed from this phone. It is kept in your
+  account and comes back when you sign in again.", with "Sign out" and "Cancel". Signing out shows
+  "Signing out…" while it erases the phone's fitness data (every Room table and the per-account
+  preferences; device preferences stay, and the phone gets a new device id so that signing in again
+  brings back everything this phone uploaded, D155), then ends the session and opens the welcome screen
+  (8.2). The next account, or a local-only start, begins empty, and signing in again restores the data
+  from the server.
+* **Sign-out that did not finish.** If the phone's data cannot be erased, the screen stays on "Signing out
+  didn't finish" with "Your data is safe in your account. The app finishes removing it from this phone
+  when you try again, or the next time it opens.", the error line "Couldn't remove this phone's data. Try
+  again." and "Try again". The account is already gone from the phone at that point, so the screen never
+  returns to the app; "Try again" runs the whole erase again, and so does the next start if the app is
+  closed or dies mid-way.
+* **No account (local-only, D152).** "No account" with "Your data stays on this phone only." and
+  "Create account or sign in".
+* **Moved (D153).** "Not backed up" with "The app moved to a new server. Create an account there, or
+  sign in, to keep your data backed up. Until then it stays on this phone." and the same button.
+
+Below the tile: the disclaimer, About (app version, build, licences including Manrope OFL and
+free-exercise-db Unlicense, and "Check for updates", 15.13) and "Redo setup".
+
+**Move flow (D153).** "Create account or sign in" (on this tile or on Data and sync) and the Today
+banner of a moved phone (9.2) open a full-screen flow over the app. It moves everything on the phone
+into an account on this build's server:
+
+1. **Choose.** "Back up your data" (moved: "Set up your account"), the explanation ("Create an
+   account, or sign in, and everything on this phone moves into it and is backed up."; moved: the
+   moved text above), "Use an account that has no fitness data yet.", then "Create account" (only with
+   `SIGNUP_ENABLED`, D151), "Sign in" and "Not now".
+2. **Authenticate** with the sign-up or sign-in form of 8.2, on this build's server: the CAPTCHA only
+   with a site key, the authenticator code when the account has one (D116). Any account is accepted;
+   D94's "same account only" rule is for an expired sign-in, not for this flow. A moved phone's form
+   starts with the old account's email.
+3. **"Moving your data…"** The access check of 8.3 runs, then every row moves into the account
+   (DATA_MODEL 11, D153) and the upload starts. Back is blocked until it ends.
+4. **Outcome.**
+   * Moved: "Your data is in your account" / "Everything on this phone is now in your account and is
+     uploading." with "Done". From then on the phone is a normal signed-in account: the tile shows
+     "Signed in as", Data and sync shows the sync state, and the Today banner is gone.
+   * The account already has fitness data: "This account already has fitness data" / "Use a new
+     account, or keep using the app without one." with "Use another account" (back to step 1) and "Not
+     now". Nothing moved and the session is signed out.
+   * The server could not be reached: "Your data didn't move" / "Couldn't reach the server. Try
+     again." with "Try again" (the session is kept for the retry) and "Cancel".
+   * No access (registration closed, 8.3): "This account can't use the app right now" / "Registration
+     is closed at the moment. Your data stays on this phone." with "Close".
+
+Leaving the flow before the data moved (back, "Not now", "Cancel" or "Close") signs out any session it
+started, so the phone stays exactly as it was. The move itself records `account_adopted`
+(DATA_MODEL 9.8.1); a failed sign-in or sign-up in the flow records `signin_failed` or `signup_failed`.
 
 ---
 
@@ -4454,6 +4738,7 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 | `equipment_confirmed` | Confirm equipment (8.7, 15.5) | gym_equipment | `profile_version`, `changed_from_default[]` (keys only) |
 | `equipment_changed` | an equipment value is edited | gym_equipment | `key`, `from`, `to` |
 | `equipment_calibration_changed` | a calibration field of a machine changes (DATA_MODEL 9.3.3) | gym_equipment | `gym_equipment_id`, `from_scheme`, `to_scheme`, `from_rev`, `to_rev` |
+| `gym_preset_applied` | a bundled gym preset is applied: "I train at Basic-Fit" (8.7) or "Use the Basic-Fit setup" (15.5) (D154) | none | `preset` (basic-fit), `preset_version`, `own_belt` |
 | `rep_preference_changed` | set and rep preference saved (8.8, 15.4, exercise detail) | none | `scope` (global, class_compound, class_isolation, exercise), `exercise_id`?, `field` (sets, rep_range, rir, scheme, rest), `from`, `to`, `warning_rule_ids[]`, `preset_id`? (hypertrophy, strength; D50) |
 | `goal_changed` | a muscle goal or focus changes (8.9, 15.4) | none | `group`, `from`, `to`, `focus_from`, `focus_to`, `via` (preset, manual), `preset_id`? |
 | `preference_changed` | 5-state preference changed (13.4) | exercise | `exercise_id`, `from`, `to`, `surface` (detail, list, session) |
@@ -4468,8 +4753,11 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 |---|---|---|---|
 | `app_opened` | process start or return to foreground | none | `cold_start` |
 | `screen_viewed` | navigation to a screen or sheet (not on recomposition; at most once per `SCREEN_VIEW_MIN_GAP_MS`) | none | `iso_week_offset`? (Week), `tab_reselected`? |
-| `signin_failed` | sign-in error (8.2) | none | `error_class` (credentials, offline, rate_limited, captcha, captcha_widget, mfa_code, server) |
-| `allowlist_rejected` | the account is not allowlisted (8.3) | none | (empty; the user id is in the envelope) |
+| `signin_failed` | sign-in error (8.2), written only when the phone has a user id | none | `error_class` (credentials, offline, rate_limited, captcha, captcha_widget, mfa_code, server) |
+| `signup_failed` | sign-up error (8.2, D151), written only when the phone has a user id (in practice the move flow of 15.12) | none | `error_class` (offline, captcha, already_registered, weak_password, invalid_email, signup_disabled, rate_limited, server) |
+| `local_mode_started` | "Use without an account" on the welcome or the no-access screen (8.2, 8.3, D152) | none | (empty; the new local user id is in the envelope) |
+| `allowlist_rejected` | the account has no access (8.3) | none | (empty; the user id is in the envelope) |
+| `account_adopted` | the phone's rows moved into a new account in the move flow (15.12), or a move left unfinished completes at the next app start (DATA_MODEL 11.14, D153) | none | `from_mode` (local, moved), `rows`, `rederived` |
 | `permission_requested` | a runtime permission or settings page is requested | none | `permission` (notifications, exact_alarm, activity_recognition, calendar_read, calendar_write, battery_optimization, promoted_notifications) |
 | `permission_result` | the result returns (8.6) | none | `permission`, `granted`, `can_ask_again` |
 | `exact_alarm_status`, `battery_optimization_status` | checked on onboarding and on each app start | none | `allowed` / `ignoring` |
@@ -4591,7 +4879,8 @@ screen sections and in section 20.
 
 | Screen id | Reads (engine, snapshot kind) | ui modules, controllers | Writes or triggers | Layers |
 |---|---|---|---|---|
-| `onboarding.signin`, `onboarding.rejected` | Supabase auth, access probe (a read on a seeded reference table, ANDROID 10.4; `:data`) | TelemetryWriter | session token; nothing else until allowlisted | none |
+| `onboarding.welcome` | none | TelemetryWriter | "Use without an account": a local user id and an empty profile (D152) | none |
+| `onboarding.signup`, `onboarding.signin`, `onboarding.rejected` | Supabase auth, access probe (a read on a seeded reference table, ANDROID 10.4; `:data`) | TelemetryWriter | session token; nothing else until the access check passes | none |
 | `onboarding.about` | none | | disclaimer acknowledgement (profile) | none |
 | `onboarding.profile` | `bodyweight` | | profile, first `bw` observation | L0 |
 | `onboarding.permissions` | none (platform checks) | RestTimerController (self-test) | permission state, OEM confirmation, self-test result | none |
@@ -5703,7 +5992,7 @@ and marked "Resolved by ...".
 | OI-07 | Resolved by C63 | Test-day entries use "Record"; a 3RM is stored with RIR 0. | As in 14.9 (`rir_source = protocol`). | — |
 | OI-08 | Resolved by C54 | Platform controller constants outside the params JSON. | `PlatformConfig` (ANDROID section 25, including the hold-timer and display keys of 25.5); telemetry, accessibility and interaction constants of this document are also outside `params_hash`. | — |
 | OI-09 | Resolved by F25 | Language of calendar titles the app writes. | Challenge events use the definition's title template (Dutch for OAP, switchable at setup); general sessions English labels; descriptions English (8.10, 10.4, 14.8). | — |
-| OI-10 | Open | No "forgot password" in v1 (accounts are managed by the owner of the shared Supabase project). | None in v1 (8.2). | User confirmation. |
+| OI-10 | Resolved by D151 | No "forgot password" in v1. | No password reset in the app by decision (D151); on the dedicated project the owner resets a password from the Supabase dashboard (8.2). | — |
 | OI-11 | Resolved by CHALLENGE_ENGINE §8.5 | What logging against a hard rule means for a challenge ("Log a session anyway", "Add anyway"). | A warning and a `rule_override` record; any further consequence is decided by the definition's rules (9.3, 11.12). | — |
 | OI-12 | Resolved by C64 | Pain severity mapping Mild 2 / Moderate 5 / Sharp 8. | `ui.prompts.pain_severity_map` (16.2, 19.4). | — |
 | OI-13 | Resolved by CHALLENGE_ENGINE §3.7 | Meaning of "Shortest lowering". | The minimum lowering time of the set in `ecc_s_actual` (11.7.5). | — |

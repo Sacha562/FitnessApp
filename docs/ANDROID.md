@@ -97,7 +97,7 @@ must be tuned from logs).
 | Local database | Room is the source of truth on the phone; Supabase is a synced copy | F4, C23 |
 | Sync | Outbox push with plain PostgREST upsert, server `BEFORE UPDATE` LWW trigger keyed on `client_updated_at` with `device_id` tie-break, pull cursor on `server_updated_at` with 120 s overlap, append-only tables use ignore-duplicates | C23 |
 | Backend schema | Client `defaultSchema = "fitness"`, publishable key only, never `service_role` | F1, F2, C25 |
-| Auth | Email + password with the user's existing account in the shared project; allowlist enforced server-side | D3 |
+| Auth | Email + password. On the dedicated fitness project registration is open: any signed-in, non-anonymous account passes `is_allowed()` while the registration switch is on, enforced server-side; on the shared project only allowlisted accounts get in (10.4) | D3, D151 |
 | Session service | Foreground service type `health` (prerequisite ACTIVITY_RECOGNITION) with `specialUse` fallback, started only from a user action | C28 |
 | Rest timer | Timestamp state, `setAlarmClock` by default, `USE_EXACT_ALARM` with `canScheduleExactAlarms()` fallback, chronometer countdown notification, Android 16 Live Update promotion, actions −15 s / +15 s / Skip | C28, C18, F20 |
 | OEM hardening | Every reliability measure: FGS, `setAlarmClock`, battery-optimisation exemption, autostart guidance, recents lock, on-device Doze test | D2 |
@@ -857,7 +857,22 @@ In this order, each step idempotent and guarded by try/catch with a `session_eve
 (`app_startup_failed { step, error_class }`):
 
 1. Install the uncaught-exception handler (writes a local `crash_log` row: timestamp, exception class,
-   SHA-256 of the stack trace, first frame; then delegates to the default handler).
+   SHA-256 of the stack trace, first frame; then delegates to the default handler). The three account steps
+   follow at once, in this order, before any other write of the process (receivers, workers and the later
+   steps all start after `onCreate`):
+   - `account_wipe` (D155) runs only when `AccountStore` records a sign-out erase that did not finish
+     (`wipePending()`: the app died during it, or it threw). It then calls `LocalDataWiper.wipe()` through
+     `runBlocking`, which runs the whole erase again (DATA_MODEL 11.10); the start waits for it. If it fails
+     again the erase stays recorded: the phone has no account, and the welcome screen's choices finish it
+     before the phone gets one (`clearLeftovers()`). On every other start the step does not run.
+   - `account_move` (D153) runs only when `AccountStore` records a move into an account that did not finish
+     (`pendingAdoption()`) or the sweep after a finished move (`sweepFrom()`). It then calls
+     `AccountMover.resumePending()` through `runBlocking`, which finishes the recorded move or moves the rows
+     that a late writer wrote under the old user id (DATA_MODEL 11.14); the start waits for it. On every
+     other start the step does not run and blocks nothing.
+   - `sync_gate` (D152) calls `SyncScheduler.cancelAll()` when `syncActive()` is false (a build without
+     sync, or an account that is local-only, moved or signed out), so that sync work enqueued earlier does
+     not run.
 2. Create notification channels (section 13.1). Creating an existing channel is a no-op.
 3. Rest-timer recovery (section 12.6).
 4. Reschedule alarms whose `scheduled_alarm` rows are in the future but whose PendingIntent is missing
@@ -1056,6 +1071,8 @@ Soft delete is an update that sets `deleted_at`; there is no hard delete of sync
 - Pull: per table, rows with `server_updated_at >= cursor − 120 s`, ordered by `(server_updated_at, id)`,
   page size `sync.pullPageRows` (500, below PostgREST `max_rows` 1000). The 120 s overlap is canonical
   (C23) and covers commit-order skew of `now()`.
+- Sync runs only while the phone's account syncs with this build's server (`AppContainer.syncActive()`,
+  D152); a local-only, moved or signed-out phone queues nothing and never reaches the server (9.9).
 
 ### 9.2 Push algorithm
 
@@ -1093,6 +1110,11 @@ filter.
 Events written by the sync worker itself (`sync_run`, `sync_error`) are enqueued with `triggerSync =
 false` and only when the run pushed or pulled something or failed. Otherwise every sync would create a
 new event that requires another sync.
+
+Every trigger goes through `SyncScheduler`, which enqueues nothing while the account does not sync (9.9).
+The first request of a process while sync is on also makes sure `sync-periodic` exists, so an account that
+starts syncing mid-process (a sign-in, or a move into an account, D153) gets the periodic run without a
+restart.
 
 ### 9.4 Backoff and retry
 
@@ -1176,6 +1198,45 @@ is written once per row moved to `dead_letter`. Payloads never contain row conte
 the constants in 25.4 and detect a paused project, grant mistakes and clock skew (`client_updated_at`
 vs `server_updated_at`).
 
+### 9.9 Sync only for an account that syncs (D152, D153)
+
+`AppContainer.syncActive()` is `SYNC_ENABLED && account.syncsWith(serverUrl)`: the build syncs at all (not
+the sandbox flavour, F27), and the phone holds a `server` account whose stored server URL is the build's
+(DATA_MODEL 11.2). It is false for a local-only phone (D152), for a moved phone whose account belongs to
+another server until its data moves (D153), for a phone without an account (after a sign-out, D155), and
+for every account in the sandbox build. The UI therefore does not read "no account" from it: whether the
+phone's rows must move into an account first (the move flow, its entries on Settings, Data and sync and
+Today, and the sign-out of a session the flow started) follows `AccountStore.needsMove(serverUrl)`, which
+is true only for a local-only or moved phone. A sandbox account that does not sync is told "Sync is off in
+this build" on Data and sync (UX 15.11) and is never offered the move. Three places check
+`syncActive()`, so no path around it exists:
+
+- `OutboxWriter` queues nothing while it is false. The domain write itself still commits; a later move
+  into an account queues every row at once (DATA_MODEL 11.14).
+- `SyncScheduler` enqueues no `sync`, `sync-expedited` or `sync-periodic` work while it is false.
+- `SyncEngine.run` returns `STOPPED` with state `Idle` before it touches the auth client or the server.
+  A run already in flight checks the predicate again before each push batch and inside every transaction
+  that stores pulled rows or a pull cursor, and stops with `STOPPED` as soon as it is false. The sign-out
+  erase forgets the account before it empties the tables, so a pull in flight cannot put the previous
+  account's rows or cursors back.
+
+A run of a syncing account first runs its `beforePush` step: while the account store keeps the old user
+id of a finished move (`sweepFrom()`, D153), `AccountAdoption.sweep()` moves the rows a late writer wrote
+with it, so they upload under the new id instead of being dead-lettered as `owner_mismatch` until the next
+app start's sweep (DATA_MODEL 11.14). Without late rows it costs one count per table; a failure is
+ignored, because the app start sweeps again. The engine reads the device id per run, so a run after the
+sign-out erase pulls with the new id (DATA_MODEL 11.10).
+
+Work enqueued earlier can still sit in WorkManager (a phone that was signed in before a sign-out, or a
+build that moved to a new server). The app start therefore cancels the unique works `sync`,
+`sync-expedited` and `sync-periodic` (`SyncScheduler.cancelAll()`) whenever `syncActive()` is false, right
+after a recorded move has been resumed and before any other startup step. The sign-out erase cancels them
+as well. The daily maintenance posts N-SYNC ("changes not uploaded") only while the account syncs: a
+local-only phone queues nothing, and a moved phone may still hold the old server's queue until the move
+clears it. The other background work does not depend on the account: the update check is about the app,
+and the calendar refresh, the reminder horizon and the challenge tick synthesis write with the stored
+user id, which a local-only phone has as well.
+
 ---
 
 ## 10. Supabase client and authentication
@@ -1185,7 +1246,7 @@ vs `server_updated_at`).
 ```kotlin
 object SupabaseFactory {
     fun create(app: Application): SupabaseClient = createSupabaseClient(
-        supabaseUrl = BuildConfig.SUPABASE_URL,                 // https://nuvjdvpqibqeyafzgaye.supabase.co
+        supabaseUrl = BuildConfig.SUPABASE_URL,                 // https://mgentnlkiyjgfntheipt.supabase.co (D151)
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,     // sb_publishable_…, never a secret/service_role key
     ) {
         defaultSerializer = KotlinXSerializer(FitnessJson)       // explicitNulls=false, ignoreUnknownKeys=true
@@ -1214,7 +1275,16 @@ object SupabaseFactory {
   `captchaToken`. `local.properties` `turnstile.siteKey` (the chess app's public widget key) and
   `turnstile.baseUrl` (a hostname in that widget's list, default `https://chessanvil.com/`) reach
   `BuildConfig.TURNSTILE_SITE_KEY` / `TURNSTILE_BASE_URL`; an empty key builds without the check. The
-  secret key lives only in the Supabase dashboard. Token refreshes need no CAPTCHA.
+  secret key lives only in the Supabase dashboard. Token refreshes need no CAPTCHA. The Turnstile sheet runs
+  only when `BuildConfig.TURNSTILE_SITE_KEY` is not empty: builds for the shared project keep the key, and
+  builds for the dedicated fitness project carry none, because that project has no CAPTCHA for now (D151).
+- Account flags (D151, D153): `local.properties` `signup.enabled` (`true` or `false`, default false) reaches
+  `BuildConfig.SIGNUP_ENABLED`, which shows "Create account" on the welcome screen (UX 8.2) and in the move
+  flow (UX 15.12); it is set only in builds that point at the dedicated project.
+  `BuildConfig.LEGACY_SUPABASE_URL` is fixed in `app/build.gradle.kts` to the shared project's URL
+  (`https://nuvjdvpqibqeyafzgaye.supabase.co`): `AccountStore` assigns an account stored before D152, which
+  has no server URL of its own, to that server, so a build that points at another URL treats it as moved
+  (D153).
 - DTOs: hand-written `@Serializable` classes in `:data/remote/dto`. Supabase has no Kotlin type
   generator; `DtoSchemaDriftTest` parses `supabase/snapshots/fitness.types.ts` (generated through the
   Supabase MCP `generate_typescript_types` after each migration) and fails if a DTO's serial names differ
@@ -1222,9 +1292,10 @@ object SupabaseFactory {
 
 ### 10.2 Sign-in flow
 
-1. First launch shows "Sign in" (email + password). There is no sign-up, magic link, OTP or social login:
-   the user already has an account in the shared project (D3), and magic links would need deep links and
-   the rate-limited shared SMTP.
+1. First launch shows the welcome screen (UX 8.2) with "Create account" (only in builds with
+   `SIGNUP_ENABLED`, D151), "Sign in" and "Use without an account" (D152). Accounts use an email address and
+   a password; there is no magic link, OTP or social login, because those would need deep links and outgoing
+   mail.
 2. `supabase.auth.signInWith(Email) { email = …; password = … }`. The password is never stored by the app.
    Then, when `auth.mfa.getAuthenticatorAssuranceLevel()` is `AAL1 → AAL2` and the user has a verified TOTP
    factor, `auth.mfa.createChallengeAndVerify(factorId, code)` with the code the user types (D116, UX 8.2);
@@ -1235,8 +1306,8 @@ object SupabaseFactory {
    onboarding or Today.
 4. The first sign-in requires network. After that the app works offline indefinitely; access tokens are
    refreshed whenever the network returns.
-5. "Forgot password" is not implemented in v1 (the shared project's redirect URLs belong to the chess
-   app); the screen tells the user to reset the password through the Supabase dashboard or the chess app.
+5. There is no "forgot password" and no password reset in the app (D151). On the dedicated project the
+   owner resets a password from the Supabase dashboard.
 
 ### 10.3 Session persistence
 
@@ -1248,33 +1319,83 @@ Auto Backup and device-to-device transfer are off for the whole app (D16, F21, 2
 (key invalidated, file copied from elsewhere), the session is discarded and the user signs in again; local
 data is untouched.
 
-### 10.4 Allowlist rejection
+### 10.4 Access check (allowlist and registration switch)
 
-The allowlist lives server-side in `fitness_private` (D3, F1) and is enforced by RLS. The `fitness` schema
-has no RPC functions by design (DATA_MODEL §5.4, §15.2), so the access check is a read probe: after each
-sign-in and at every bootstrap pull the app requests `muscle_groups?select=id&limit=1` (a global reference
-table seeded by migration and readable by every allowlisted user). One row means allowed; an empty result
-means not allowlisted, because RLS returns `200 []` for every table to a non-allowlisted user (DATA_MODEL
-§5.4). `PGRST106` on the probe means the schema is not exposed yet (9.5), not a rejection.
+Access is decided server-side by `fitness_private.is_allowed()` (D3, D151, DATA_MODEL §5) and enforced by RLS. It passes
+an allowlisted account, and, while the registration switch `fitness_private.registration.open` is on, every signed-in
+account whose JWT is not an anonymous session. On the shared chess project the switch is off, so only its two
+allowlisted accounts pass; on the dedicated fitness project (D151) it is on, so every account created in the app passes
+at once, and closing it is the kill switch that returns that project to allowlist-only access. The app cannot see the
+switch or the allowlist and needs no build change for either state.
+
+The `fitness` schema has no RPC functions by design (DATA_MODEL §5.4, §15.2), so the access check is a read probe: after
+each sign-in or sign-up and at every bootstrap pull the app requests `muscle_groups?select=id&limit=1` (a global
+reference table seeded by migration and readable by every account that `is_allowed()` passes). One row means allowed;
+an empty result means not allowed, because RLS returns `200 []` for every table to such an account (DATA_MODEL §5.4).
+With the switch on, an empty result therefore only happens to an account that is not allowlisted after the switch has
+been closed; with the switch off it is any account that is not allowlisted. `PGRST106` on the probe means the schema is
+not exposed yet (9.5), not a rejection. A local-only phone (D152) has no server session and never runs the probe.
 
 | Result | App behaviour |
 |--------|---------------|
 | allowed | Continue. |
-| not allowed | Screen: "This account is not enabled for the fitness app. The owner can add it to the allowlist." Sign out, delete the stored session, write nothing locally. |
+| not allowed | The no-access screen (UX 8.3): "This account can't use the app right now", with "Check again", "Sign out" and "Use without an account". Nothing is written locally except the `allowlist_rejected` event; "Sign out" ends the session, deletes the stored session and empties the phone (D155). |
 | network error | Retry with backoff; the user stays on the sign-in screen with an offline message. |
 
 A `42501` during sync after a successful sign-in triggers the access check again before anything is
-dead-lettered (the allowlist row may have been removed, or the owner has not added a new account yet): not
-allowed stops the run with `not_allowed` and keeps the outbox, so the rows upload once the account is added; a
-failing check ends the run for a retry. Until 2026-11-07 the engine skipped this check for every table but
-`profiles`, and a new, not-yet-allowlisted account dead-lettered thousands of its own telemetry rows.
+dead-lettered (the allowlist row may have been removed, the switch may have been closed, or the owner has not added a
+new account yet): not allowed stops the run with `not_allowed` and keeps the outbox, so the rows upload once the account
+is allowed again (the switch reopens or the account is allowlisted); a failing check ends the run for a retry. Until
+2026-11-07 the engine skipped this check for every table but `profiles`, and a new, not-yet-allowlisted account
+dead-lettered thousands of its own telemetry rows.
 
 ### 10.5 Sign-out and account switching
 
-- Sign-out is refused while the outbox is not empty; the dialog shows the number of pending rows and
-  offers "Sync now" and "Export data".
-- Signing in as a different user than the owner of the local database is refused unless the user chooses
-  "Erase local data", which is only offered when the outbox is empty or right after an export.
+- Sign-out is refused while the outbox or the dead-letter table is not empty; the dialog "Not uploaded yet"
+  (UX 15.12) says that some changes are not uploaded yet and offers "Sync now" and "Cancel". The "Server
+  needs an update" and "No connection" screens before onboarding (UX 8.3) offer "Sign out" only under the
+  same rule, checked when the screen opens; otherwise they offer only the retry. The rejection screen's
+  "Sign out" is the exception, because an account without access cannot upload anything.
+- Sign-out erases the phone's fitness data (D155). Reads are not filtered by user, so rows left on the
+  phone would belong to nobody the next account can sync, yet be shown and edited by it. The server holds
+  every row at that point (nothing waits for upload), and signing in again pulls them back. The UI calls
+  `LocalDataWiper.wipe()` first, then the auth sign-out, then `AccountStore.forget()`. The wipe runs off
+  the main thread and cannot be cancelled half-way. It starts with `AccountStore.beginWipe()`, which forgets
+  the account and records the erase in one commit, so no writer has a user id while the tables empty and
+  sync stops at once; then it cancels the sync work, stops the live session service, cancels the rest
+  timer's alarms, the habit reminder and snooze alarms and the idle prompt alarm, removes the app's
+  notifications except N-UPDATE, clears the per-account preference files and the account keys of
+  `local_settings`, gives the phone a new device id, clears every Room table with `clearAllTables()`
+  (outside a transaction), deletes the pre-migration database copies in `files/db-backups`, rebuilds the
+  in-memory time calibration, and ends with `AccountStore.endWipe()`. Device preferences stay: the
+  reliability checks, the clock anchor, the timer self-test, and the LWW clock of `device_identity`, whose
+  device id is replaced (`DeviceIdentity.rotate()`): the pull skips rows with the phone's own device id, so
+  with the old one a later sign-in would get back nothing this phone wrote (DATA_MODEL 11.10).
+  DATA_MODEL 11.10 lists every preference file and its decision.
+- The erase is crash-safe. Each step can run again, and the record of the erase survives process death:
+  the next app start finishes it before anything else (startup step `account_wipe`, 7.7). While it is
+  recorded the phone has no account, and `AccountStore.startLocal()` and `AccountStore.remember()` cannot
+  give it one. When the erase throws, the "Signing out…" screen stays with "Couldn't remove this phone's
+  data. Try again." and a "Try again" button that runs the whole erase again (and then the rest of the
+  sign-out, or local mode after "Use without an account" on the rejection screen); it never returns to the
+  account's screens, whose writes would fail without a user id.
+- After the erase the phone has no account. The first screen offers sign-in, account creation (when
+  `SIGNUP_ENABLED`) and "Use without an account" again; each starts with an empty database. Before the
+  phone gets an account that way, `AppViewModel` calls `LocalDataWiper.clearLeftovers()`: it finishes a
+  recorded erase, and erases rows still on the phone (a writer that read the old user id before the erase
+  and committed after it, or a sign-out from before D155, which kept the rows) with the same steps.
+- Onboarding keeps its view models (the gym checklist) in a store of its own (`rememberViewModelStoreOwner`
+  inside `OnboardingScreen`), cleared when onboarding leaves the screen, so a new account never sees the
+  previous account's checklist. The main app's screens get theirs from the Navigation 3 entry decorator
+  (`rememberViewModelStoreNavEntryDecorator`, lifecycle 2.11), whose store provider clears every entry's
+  store when `NavDisplay` leaves the composition while the Activity is not being recreated: the sign-out
+  replaces the main app with the "Signing out…" screen, so every screen of the next account starts fresh.
+  Only `AppViewModel` lives in the Activity's store, and it resets its state at sign-out.
+- A local-only or moved phone does not switch accounts by signing in: right after the sign-in the UI calls
+  `AccountMover.moveIntoSignedInAccount()`, which moves every row into the new account when that account
+  has no fitness data on the server, and refuses it (signed out, phone unchanged) when it has
+  (DATA_MODEL 11.14, D153). `AccountStore.remember` ignores another user id on such a phone, so a stray
+  sign-in cannot leave the rows under the old id.
 
 ---
 

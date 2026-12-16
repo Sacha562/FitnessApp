@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import dev.fitnessapp.algo.core.clock.Clock
+import dev.fitnessapp.data.account.AccountAdoption
+import dev.fitnessapp.data.account.AccountStore
 import dev.fitnessapp.data.db.FitnessDatabase
 import dev.fitnessapp.data.db.entity.GymEntity
 import dev.fitnessapp.data.db.entity.SessionBlockEntity
@@ -15,6 +17,7 @@ import dev.fitnessapp.data.repo.WriteContext
 import dev.fitnessapp.data.telemetry.EventRegistry
 import dev.fitnessapp.data.telemetry.EventDraft
 import dev.fitnessapp.data.telemetry.TelemetryWriter
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.runBlocking
@@ -332,6 +335,51 @@ class SyncEngineTest {
         // the newer local row was re-enqueued, so the next run pushes it over the older server row
         engine.run("test")
         remote.rows("workout_sessions").getValue("s9")["notes"].toString() shouldBe "null"
+    }
+
+    @Test
+    fun `after the sign-out erase rotates the device id, rows this phone wrote come back`() = blocking {
+        val old = ctx.device.deviceId()
+        val mine = session("s5", device = old) // stamped by this phone's clock
+        remote.seed("workout_sessions", SyncJson.encodeToJsonElement(WorkoutSessionEntity.serializer(), mine) as JsonObject)
+        // The pull skips rows that carry the phone's own device id (it wrote them, so it has them).
+        engine.run("test")
+        db.sessions().get("s5") shouldBe null
+
+        // D155: the erase empties the database and gives the phone a new device id; the engine reads it per run.
+        db.clearAllTables()
+        ctx.device.rotate()
+        engine.run("test")
+        db.sessions().get("s5")!!.device_id shouldBe old
+        // The clock's high-water mark stayed: a new edit wins the LWW tuple over the row the old id wrote.
+        (ctx.nextClientMs() > mine.client_updated_at) shouldBe true
+    }
+
+    @Test
+    fun `a late row with the id of a finished move is moved before the push, not dead-lettered`() = blocking {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        app.getSharedPreferences("account", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        val account = AccountStore(app, "https://legacy.supabase.co")
+        val local = account.startLocal()
+        account.beginAdoption(uid, "n@b.c", "https://current.supabase.co")
+        account.completeAdoption() // the move finished; the store keeps the old id for the sweep
+        val adoption = AccountAdoption(db) { now }
+        val sweeping = SyncEngine(
+            db, remote, syncTables(db), outbox, telemetry, { ctx.device.deviceId() }, SyncConfig(pushBatchRows = 50), { now }, "0".repeat(64),
+            beforePush = { adoption.sweep(account) },
+        )
+        // A writer that read the old id before the move completed commits afterwards.
+        writeSession(session("s7").copy(user_id = local))
+
+        sweeping.run("test") shouldBe RunOutcome.SUCCESS
+        db.deadLetters().all().shouldBeEmpty()
+        db.sessions().get("s7")!!.user_id shouldBe uid
+        remote.rows("workout_sessions").getValue("s7")["user_id"]!!.jsonPrimitive.content shouldBe uid
+
+        // Without the sweep the same row is refused as another account's.
+        writeSession(session("s8").copy(user_id = local))
+        engine.run("test")
+        db.deadLetters().all().map { it.row_id } shouldBe listOf("s8")
     }
 
     /** In-memory PostgREST with the LWW trigger and injectable failures. */

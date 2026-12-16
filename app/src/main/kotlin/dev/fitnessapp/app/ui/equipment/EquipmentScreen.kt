@@ -1,5 +1,6 @@
 package dev.fitnessapp.app.ui.equipment
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,19 +9,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -44,14 +50,39 @@ class EquipmentViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<Checklist?> = _state
     val types get() = c.equipment.types
 
+    /** D154: what the Basic-Fit preset sets up, for its card and confirmation. */
+    val basicFitSummary: List<String> by lazy { BasicFitSetup.summary(c.equipment.basicFit) }
+
+    private var applying = false
+
     init {
-        viewModelScope.launch {
-            val gym = c.equipment.defaultGym()
-            _state.value = Checklist.fromRows(types, gym?.name, c.equipment.equipment())
-        }
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        _state.value = Checklist.fromRows(types, c.equipment.defaultGym(), c.equipment.equipment())
     }
 
     fun edit(change: (Checklist) -> Checklist) = _state.update { it?.let(change) }
+
+    /**
+     * D154 "Use Basic-Fit setup": applies the bundled preset (confirmed), makes its gym the profile's default like
+     * [save] does, and reloads the checklist from the stored rows. [ownBelt] is "I bring my own dip belt".
+     */
+    fun useBasicFit(ownBelt: Boolean, done: () -> Unit) {
+        if (applying) return
+        applying = true
+        viewModelScope.launch {
+            try {
+                BasicFitSetup.apply(c.equipment, ownBelt)
+                c.equipment.defaultGym()?.let { c.profiles.setDefaultGym(it.id) }
+                load()
+                done()
+            } finally {
+                applying = false
+            }
+        }
+    }
 
     /** "Confirm equipment" (confirmed) or "Later" (defaults kept, unconfirmed), UX 8.7. */
     fun save(confirmed: Boolean, done: () -> Unit) {
@@ -64,15 +95,25 @@ class EquipmentViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-/** UX 8.7 checklist content in Bento tiles (D31); the caller adds the Confirm / Later buttons. Everything with a default sits behind a [MoreSection] (D35). */
+/**
+ * UX 8.7 checklist content in Bento tiles (D31); the caller adds the Confirm / Later buttons. Everything with a default
+ * sits behind a [MoreSection] (D35). [offerBasicFit] shows "Use the Basic-Fit setup" (D154, UX 15.5); onboarding,
+ * which asked first, leaves it out.
+ */
 @Composable
-fun EquipmentContent(state: Checklist, vm: EquipmentViewModel) {
+fun EquipmentContent(state: Checklist, vm: EquipmentViewModel, offerBasicFit: Boolean = true) {
     val labels = vm.types.associate { it.key to it.labelEn }
+    val context = LocalContext.current
+    var confirmBasicFit by rememberSaveable { mutableStateOf(false) }
+    var applied by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Tile(spacing = 6.dp) {
             TileLabel("Your gym")
             BufferedField("Gym name", state.gymName, { it }, { it }) { v -> vm.edit { it.copy(gymName = v) } }
-            Hint("Mon-Fri 07:00-22:30 · Sat-Sun 09:00-16:00")
+            if (offerBasicFit) {
+                if (applied) Hint("The Basic-Fit setup is in place.")
+                LinkButton("Use the Basic-Fit setup", { confirmBasicFit = true })
+            }
         }
 
         Tile(spacing = 0.dp) {
@@ -133,6 +174,50 @@ fun EquipmentContent(state: Checklist, vm: EquipmentViewModel) {
                 }
             }
         }
+    }
+
+    if (confirmBasicFit) {
+        BasicFitDialog(initialBelt = state.ownDipBelt, onDismiss = { confirmBasicFit = false }) { ownBelt ->
+            confirmBasicFit = false
+            vm.useBasicFit(ownBelt) {
+                // Every row is confirmed now, so Today's "Equipment not confirmed yet" goes away (UX 8.7).
+                context.getSharedPreferences("onboarding", Context.MODE_PRIVATE).edit().putBoolean("equipment_later", false).apply()
+                applied = true
+            }
+        }
+    }
+}
+
+/** D154 (UX 15.5): the confirmation before the Basic-Fit preset replaces the stations and loads. */
+@Composable
+private fun BasicFitDialog(initialBelt: Boolean, onDismiss: () -> Unit, onConfirm: (ownBelt: Boolean) -> Unit) {
+    var ownBelt by rememberSaveable { mutableStateOf(initialBelt) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Use the Basic-Fit setup?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "This replaces your stations and loads with the Basic-Fit ones. Your gym name and hours stay, and so do your logged sets.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                BeltSwitch(ownBelt) { ownBelt = it }
+            }
+        },
+        confirmButton = { TextButton({ onConfirm(ownBelt) }) { Text("Use Basic-Fit setup") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** D154: "I bring my own dip belt" (the belt is the person's, not the gym's). */
+@Composable
+fun BeltSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onChange(!on) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("I bring my own dip belt", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = onChange)
     }
 }
 

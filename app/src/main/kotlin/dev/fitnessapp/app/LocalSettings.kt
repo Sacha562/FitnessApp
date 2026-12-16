@@ -121,6 +121,23 @@ class LocalSettings(context: Context) {
         get() = prefs.getFloat(KEY_PLAN_HOUR, dev.fitnessapp.app.ui.week.DEFAULT_HOUR_DP)
         set(v) = prefs.edit().putFloat(KEY_PLAN_HOUR, v).apply()
 
+    /**
+     * D155 (sign-out erases the phone): forgets every key that belongs to the person (calendar choices and consent,
+     * habit reminders, mesocycles, week plan state, telemetry marks, the platform config last logged for the account)
+     * and keeps what describes the phone and the app: the update check and the Plan grid's zoom. A new key is
+     * forgotten unless it is added here.
+     */
+    fun forgetAccount() {
+        val checkMs = prefs.getLong(KEY_UPDATE_CHECK, 0L).takeIf { prefs.contains(KEY_UPDATE_CHECK) }
+        val notified = prefs.getInt(KEY_UPDATE_NOTIFIED, 0).takeIf { prefs.contains(KEY_UPDATE_NOTIFIED) }
+        val hourDp = prefs.getFloat(KEY_PLAN_HOUR, 0f).takeIf { prefs.contains(KEY_PLAN_HOUR) }
+        val edit = prefs.edit().clear()
+        checkMs?.let { edit.putLong(KEY_UPDATE_CHECK, it) }
+        notified?.let { edit.putInt(KEY_UPDATE_NOTIFIED, it) }
+        hourDp?.let { edit.putFloat(KEY_PLAN_HOUR, it) }
+        edit.commit()
+    }
+
     private companion object {
         const val KEY_PLAN_HOUR = "plan_hour_dp"
         const val KEY_UPDATE_CHECK = "update_check_ms"

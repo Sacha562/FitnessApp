@@ -56,8 +56,16 @@ class SyncEngine(
     private val config: SyncConfig,
     private val nowMs: () -> Long,
     private val platformConfigHash: String,
+    /** False for a phone without a syncing account (D152): a run does nothing. */
+    private val active: () -> Boolean = { true },
     /** Called after every run that pulled rows, with the counts per table (the challenge refold, 4.11). */
     private val afterPull: suspend (Map<String, Int>) -> Unit = {},
+    /**
+     * Runs before the push of every run of a syncing account: the sweep of a finished move (D153,
+     * [dev.fitnessapp.data.account.AccountAdoption.sweep]), so a late writer's row with the old user id is moved and
+     * uploaded instead of being dead-lettered as `owner_mismatch`. A failure is ignored: the app start sweeps again.
+     */
+    private val beforePush: suspend () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = _state
@@ -65,6 +73,15 @@ class SyncEngine(
     private var firstFailureAtMs: Long? = null
 
     private class Stop(val outcome: RunOutcome, val state: SyncState, val pushOnly: Boolean = false) : Exception()
+
+    /**
+     * D152/D155: the account stopped syncing during the run (the sign-out erase forgets it before it empties the
+     * tables; a move switches it). Checked inside every transaction that stores pulled rows or a cursor, so nothing
+     * of the old account is written after the erase began.
+     */
+    private fun checkActive() {
+        if (!active()) throw Stop(RunOutcome.STOPPED, SyncState.Idle)
+    }
 
     private class RunStats {
         val pushed = TreeMap<String, Int>()
@@ -74,6 +91,10 @@ class SyncEngine(
     }
 
     suspend fun run(trigger: String): RunOutcome {
+        if (!active()) {
+            _state.value = SyncState.Idle
+            return RunOutcome.STOPPED
+        }
         remote.awaitAuthLoaded()
         val uid = remote.userId()
         if (uid == null) {
@@ -86,6 +107,11 @@ class SyncEngine(
         }
         _state.value = SyncState.Running
         val started = nowMs()
+        try {
+            beforePush()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
         val before = db.outbox().depth()
         val oldest = db.outbox().oldestEnqueuedAt()
         val stats = RunStats()
@@ -101,6 +127,7 @@ class SyncEngine(
                 finalState = s.state
             }
             pull(uid, stats)
+            checkActive()
             resolveDeadLetters(stats)
             if (pushAllowed) drain(uid, stats)
         } catch (s: Stop) {
@@ -115,7 +142,7 @@ class SyncEngine(
             firstFailureAtMs = null
         }
         _state.value = finalState ?: SyncState.Synced(now)
-        if (stats.pulled.isNotEmpty()) {
+        if (stats.pulled.isNotEmpty() && active()) {
             try {
                 afterPull(stats.pulled)
             } catch (e: Exception) {
@@ -179,6 +206,7 @@ class SyncEngine(
     private suspend fun pushTable(t: SyncTable<SyncedRow>, uid: String, stats: RunStats) {
         var batchSize = config.pushBatchRows
         while (true) {
+            checkActive()
             val entries = db.outbox().batch(t.name, nowMs(), batchSize)
             if (entries.isEmpty()) return
             val rows = t.dao.byIds(entries.map { it.row_id }).associateBy { it.id }
@@ -269,6 +297,7 @@ class SyncEngine(
         if (stale.isEmpty()) return
         val server = remote.selectByIds(t.name, stale)
         db.withTransaction {
+            checkActive()
             for (obj in server) {
                 val local = pairs.firstOrNull { it.second.id == obj["id"]?.jsonPrimitive?.contentOrNull }?.second
                 val remoteRow = t.fromPulled(obj)
@@ -323,6 +352,7 @@ class SyncEngine(
         if (page.isEmpty()) return
         var maxTs = cursor?.server_updated_at
         db.withTransaction {
+            checkActive()
             for (obj in page) {
                 val row = try {
                     SyncJson.decodeFromJsonElement(ChallengeDefinitionEntity.serializer(), obj).copy(source = "server")
@@ -336,7 +366,12 @@ class SyncEngine(
             }
         }
         stats.pulled[table] = (stats.pulled[table] ?: 0) + page.size
-        if (maxTs != null && maxTs != cursor?.server_updated_at) db.cursors().put(SyncCursorEntity(table, maxTs!!, null, nowMs()))
+        if (maxTs != null && maxTs != cursor?.server_updated_at) {
+            db.withTransaction {
+                checkActive()
+                db.cursors().put(SyncCursorEntity(table, maxTs!!, null, nowMs()))
+            }
+        }
     }
 
     private suspend fun pullTable(t: SyncTable<SyncedRow>, uid: String, device: String, stats: RunStats) {
@@ -365,6 +400,7 @@ class SyncEngine(
             }
             if (page.isEmpty()) break
             db.withTransaction {
+                checkActive()
                 for (obj in page) applyPulled(t, obj)
             }
             stats.pulled[t.name] = (stats.pulled[t.name] ?: 0) + page.size
@@ -380,7 +416,10 @@ class SyncEngine(
             afterId = lastId
         }
         if (maxTs != null && maxTs != cursor?.server_updated_at) {
-            db.cursors().put(SyncCursorEntity(t.name, maxTs, maxId, nowMs()))
+            db.withTransaction {
+                checkActive()
+                db.cursors().put(SyncCursorEntity(t.name, maxTs, maxId, nowMs()))
+            }
         }
     }
 

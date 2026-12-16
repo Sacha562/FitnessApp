@@ -8,6 +8,7 @@ import dev.fitnessapp.app.platform.GuardedClock
 import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.selection.catalog.Catalog
 import dev.fitnessapp.algo.selection.catalog.Taxonomy
+import dev.fitnessapp.data.account.AccountAdoption
 import dev.fitnessapp.data.account.AccountStore
 import dev.fitnessapp.app.notify.NotificationPresenter
 import dev.fitnessapp.app.platform.DeviceState
@@ -79,14 +80,23 @@ class AppContainer(private val context: Context) {
     val accessCheck: AccessCheck by lazy { AccessCheck(supabase) }
 
     val deviceIdentity: DeviceIdentity = DeviceIdentity(context)
-    val account: AccountStore = AccountStore(context)
+    val account: AccountStore = AccountStore(context, BuildConfig.LEGACY_SUPABASE_URL)
+
+    /** The server this build talks to (D151). */
+    val serverUrl: String get() = BuildConfig.SUPABASE_URL
+
+    /** D152: rows are queued and synced only for an account on this build's server (not local-only, not moved). */
+    fun syncActive(): Boolean = BuildConfig.SYNC_ENABLED && account.syncsWith(serverUrl)
     val ids = UuidV7Generator({ clock.now().toEpochMilli() })
     private val zone: () -> ZoneId = { ZoneId.of("Europe/Amsterdam") }
 
     val db: FitnessDatabase by lazy { FitnessDatabase.open(context, clock.now().toEpochMilli()) }
-    val outbox: OutboxWriter by lazy { OutboxWriter(db) }
+    val outbox: OutboxWriter by lazy { OutboxWriter(db) { syncActive() } }
     val writeContext: WriteContext by lazy {
-        WriteContext(deviceIdentity, BuildConfig.VERSION_NAME.take(40), clock, zone, ids) { supabase.auth.currentUserOrNull()?.id ?: account.userId() }
+        WriteContext(deviceIdentity, BuildConfig.VERSION_NAME.take(40), clock, zone, ids) {
+            // D152/D153: a local-only or moved phone writes as its own id; the auth client may hold a stale session.
+            if (account.syncsWith(serverUrl)) supabase.auth.currentUserOrNull()?.id ?: account.userId() else account.userId()
+        }
     }
     val telemetry: TelemetryWriter by lazy { TelemetryWriter(db, outbox, writeContext, EventRegistry.bundled()) }
 
@@ -115,21 +125,27 @@ class AppContainer(private val context: Context) {
     val reasons: ReasonVocabulary by lazy { ReasonVocabulary.parse(resource("/fitness/reference/reason_codes.json")) }
 
     val syncScheduler: SyncScheduler by lazy {
-        SyncScheduler({ WorkManager.getInstance(context) }, platformConfig.sync, enabled = BuildConfig.SYNC_ENABLED)
+        SyncScheduler({ WorkManager.getInstance(context) }, platformConfig.sync) { syncActive() }
     }
     val syncEngine: SyncEngine by lazy {
         SyncEngine(
             db, PostgrestSyncRemote(supabase), syncTables(db), outbox, telemetry, { deviceIdentity.deviceId() },
-            platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash,
-        ) { pulled ->
-            // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
-            if (pulled.keys.any { it.startsWith("challenge_") }) {
-                challenges.reconcile()
-                // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
-                appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
-            }
-        }
+            platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash, active = { syncActive() },
+            afterPull = { pulled ->
+                // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
+                if (pulled.keys.any { it.startsWith("challenge_") }) {
+                    challenges.reconcile()
+                    // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
+                    appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
+                }
+            },
+            // D153: rows a late writer wrote with the id of a finished move upload under the new id.
+            beforePush = { accountAdoption.sweep(account) },
+        )
     }
+
+    /** D153: moves rows from one user id to another (the move into an account and its sweeps). */
+    val accountAdoption: AccountAdoption by lazy { AccountAdoption(db) { clock.now().toEpochMilli() } }
 
     val catalog: CatalogRepository by lazy { CatalogRepository.bundled() }
 
@@ -220,6 +236,12 @@ class AppContainer(private val context: Context) {
         ExportRepository(db, outbox, telemetry, writeContext, syncScheduler, syncTables(db), { catalog.version }, { listOf(PARAMS_VERSION) })
     }
     val settings: LocalSettings by lazy { LocalSettings(context) }
+
+    /** D153: moves this phone's rows into the signed-in account on this build's server. */
+    val accountMover: dev.fitnessapp.app.account.AccountMover by lazy { dev.fitnessapp.app.account.AccountMover(this) }
+
+    /** D155: erases the phone's fitness data at sign-out, and what is left on the phone before it gets an account. */
+    val localWiper: dev.fitnessapp.app.account.LocalDataWiper by lazy { dev.fitnessapp.app.account.LocalDataWiper(this) }
     /** The calendar (ANDROID 16): reading, classification and the write-back to the test calendar (D39). */
     val calendar: dev.fitnessapp.app.calendar.CalendarSync by lazy { dev.fitnessapp.app.calendar.CalendarSync(this) }
     val idle: dev.fitnessapp.app.session.IdleWatcher by lazy { dev.fitnessapp.app.session.IdleWatcher(this) }

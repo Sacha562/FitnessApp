@@ -106,6 +106,7 @@ class PreferenceRepository(
         /** C26 order, as the segmented control shows it. */
         val STATES = listOf("favorite", "like", NEUTRAL, "dislike", "never")
 
+        /** UUIDv5 `user_exercise_prefs:<uid>:<exercise_id>` (DATA_MODEL 6.4, 9.3.6); the D153 move derives it again. */
         fun idOf(userId: String, exerciseId: String): String = Ids.fitness("user_exercise_prefs:$userId:$exerciseId").toString()
     }
 }

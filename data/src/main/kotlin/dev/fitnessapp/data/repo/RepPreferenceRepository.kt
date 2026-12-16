@@ -135,6 +135,7 @@ class RepPreferenceRepository(
     companion object {
         const val GLOBAL = "global"
 
+        /** UUIDv5 `rep_preferences:<uid>:<scope_key>` (DATA_MODEL 6.4, 9.3.4); the D153 move derives it again. */
         fun idOf(userId: String, scopeKey: String): String = Ids.fitness("rep_preferences:$userId:$scopeKey").toString()
 
         fun values(r: RepPreferenceEntity) = RepPrefValues(

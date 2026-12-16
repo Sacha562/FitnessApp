@@ -44,6 +44,7 @@ import dev.fitnessapp.algo.EngineVersion
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.BuildConfig
 import dev.fitnessapp.app.ui.AppViewModel
+import dev.fitnessapp.app.ui.auth.MOVED_LINE
 import dev.fitnessapp.app.ui.auth.mask
 import dev.fitnessapp.app.ui.common.DockedBar
 import dev.fitnessapp.app.ui.common.FitScaffold
@@ -59,10 +60,10 @@ import dev.fitnessapp.app.ui.reliability.ReliabilityContent
 import dev.fitnessapp.app.ui.today.WeighInDialog
 import dev.fitnessapp.app.ui.today.pendingLine
 import dev.fitnessapp.app.ui.theme.Fit
+import dev.fitnessapp.data.account.AccountMode
 import dev.fitnessapp.data.export.ExportRepository
 import dev.fitnessapp.data.sync.PendingStatus
 import dev.fitnessapp.data.sync.SyncState
-import io.github.jan.supabase.auth.auth
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -87,8 +88,12 @@ fun YouRoute(
     onPrompts: () -> Unit = {},
     onProgress: () -> Unit = {},
     onChallenges: () -> Unit = {},
+    onSetUpAccount: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val app by appVm.state.collectAsState()
+    // D152/D153: (mode, moved) decide whether this phone syncs; re-read when they change (a finished move).
+    val syncing = remember(app.mode, app.moved) { c.syncActive() }
     // The Challenges row's subtitle (D114): the open challenge's name, else an invitation to browse.
     var challenge by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -103,6 +108,7 @@ fun YouRoute(
     val pending = PendingStatus.of(syncState, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync)
     var weighIn by remember { mutableStateOf(false) }
     var signOutBlocked by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,12 +132,7 @@ fun YouRoute(
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Prompts", "Questions before and after a session", onPrompts)
             TileDivider(Modifier.padding(horizontal = 10.dp))
-            NavRow("Data and sync", when {
-                dead > 0 -> failedLine(dead)
-                pending is PendingStatus.Offline -> "Offline · ${pending.count} saved on this phone"
-                pending is PendingStatus.Long -> "Upload retrying · oldest ${pending.oldestAgeH} h"
-                else -> "Everything uploaded"
-            }, onDataSync)
+            NavRow("Data and sync", dataSyncSubtitle(syncing, dead, pending), onDataSync)
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Equipment", "Your gym and what it has", onEquipment)
             TileDivider(Modifier.padding(horizontal = 10.dp))
@@ -141,12 +142,27 @@ fun YouRoute(
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Log bodyweight", "Used for pull-ups, dips and assisted machines", { weighIn = true })
         }
+        // UX 15.12 by account mode (D152, D153, D155).
         Tile(spacing = 8.dp) {
             TileLabel("Account")
-            Text("Signed in as " + ((c.supabase.auth.currentUserOrNull()?.email ?: c.account.email())?.let(::mask) ?: "—"), style = MaterialTheme.typography.bodyMedium)
-            TonalButton("Sign out", {
-                scope.launch { if (appVm.canSignOut()) appVm.signOut() else signOutBlocked = true }
-            })
+            when {
+                app.mode == AccountMode.LOCAL -> {
+                    Text("No account", style = MaterialTheme.typography.titleMedium)
+                    Text("Your data stays on this phone only.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
+                    TonalButton("Create account or sign in", onSetUpAccount)
+                }
+                app.moved -> {
+                    Text("Not backed up", style = MaterialTheme.typography.titleMedium)
+                    Text(MOVED_LINE, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
+                    TonalButton("Create account or sign in", onSetUpAccount)
+                }
+                else -> {
+                    Text("Signed in as " + ((app.email ?: c.account.email())?.let(::mask) ?: "—"), style = MaterialTheme.typography.bodyMedium)
+                    TonalButton("Sign out", {
+                        scope.launch { if (appVm.canSignOut()) confirmSignOut = true else signOutBlocked = true }
+                    })
+                }
+            }
         }
         Tile(spacing = 4.dp) {
             Text("This app does not give medical advice.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
@@ -160,6 +176,14 @@ fun YouRoute(
         weighIn = false
         scope.launch { c.bodyweight.logWeighIn(kg) }
     }
+    // D155: signing out erases the phone's fitness data; the server keeps it.
+    if (confirmSignOut) AlertDialog(
+        onDismissRequest = { confirmSignOut = false },
+        title = { Text("Sign out?") },
+        text = { Text(SIGN_OUT_CONFIRM) },
+        confirmButton = { TextButton(onClick = { confirmSignOut = false; appVm.signOut() }) { Text("Sign out") } },
+        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+    )
     if (signOutBlocked) AlertDialog(
         onDismissRequest = { signOutBlocked = false },
         title = { Text("Not uploaded yet") },
@@ -167,6 +191,22 @@ fun YouRoute(
         confirmButton = { TextButton(onClick = { signOutBlocked = false; c.sync.syncNow() }) { Text("Sync now") } },
         dismissButton = { TextButton(onClick = { signOutBlocked = false }) { Text("Cancel") } },
     )
+}
+
+/** D155 / UX 15.12: the sign-out confirmation. */
+internal const val SIGN_OUT_CONFIRM =
+    "Your data will be removed from this phone. It is kept in your account and comes back when you sign in again."
+
+/**
+ * The Data and sync row's status line (UX 15.1): "On this phone only" while the phone does not sync (D152, D153),
+ * else failed uploads, then waiting uploads, else "Everything uploaded".
+ */
+internal fun dataSyncSubtitle(syncing: Boolean, dead: Int, pending: PendingStatus): String = when {
+    !syncing -> "On this phone only"
+    dead > 0 -> failedLine(dead)
+    pending is PendingStatus.Offline -> "Offline · ${pending.count} saved on this phone"
+    pending is PendingStatus.Long -> "Upload retrying · oldest ${pending.oldestAgeH} h"
+    else -> "Everything uploaded"
 }
 
 @Composable
@@ -193,9 +233,18 @@ private fun SubScreen(title: String, onBack: () -> Unit, bottom: (@Composable ()
     }
 }
 
-/** You > Data and sync (UX 15.11, ANDROID.md 9.7 and 20.4, D17); the export is on demand only (D128). */
+/**
+ * You > Data and sync (UX 15.11, ANDROID.md 9.7 and 20.4, D17); the export is on demand only (D128). A phone that does
+ * not sync ([syncing] false) shows that instead of the sync state, "Sync now", the retries and the recovery: with the
+ * way to an account when its rows must move first ([movable]: local-only, D152, or moved, D153), or "Sync is off in
+ * this build" for an account in a build without sync (the sandbox, F27).
+ */
 @Composable
-fun DataSyncRoute(c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {}) {
+fun DataSyncRoute(
+    c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {},
+    syncing: Boolean = c.syncActive(), moved: Boolean = false, onSetUpAccount: () -> Unit = {},
+    movable: Boolean = c.account.needsMove(c.serverUrl),
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lastExport by remember { c.exports.observeLastFull() }.collectAsState(initial = null)
@@ -228,7 +277,19 @@ fun DataSyncRoute(c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {}
     var confirmRepush by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     SubScreen("Data and sync", onBack) {
-        Tile(spacing = 8.dp) {
+        if (!syncing && !movable) Tile(spacing = 8.dp) {
+            TileLabel("Sync")
+            Text("Sync is off in this build", style = MaterialTheme.typography.titleLarge)
+            Text("Your changes stay on this phone.", style = MaterialTheme.typography.bodyMedium)
+        } else if (!syncing) Tile(spacing = 8.dp) {
+            TileLabel("Sync")
+            Text(if (moved) "Not synced: no account on the new server" else "Not synced: no account", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (moved) MOVED_LINE else "Your data stays on this phone only. Create an account to back it up.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TonalButton("Create account or sign in", onSetUpAccount, Modifier.fillMaxWidth().padding(top = 4.dp))
+        } else Tile(spacing = 8.dp) {
             TileLabel("Sync")
             Text(describe(state), style = MaterialTheme.typography.titleLarge)
             Text(
@@ -247,7 +308,11 @@ fun DataSyncRoute(c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {}
         }
         Tile(spacing = 8.dp) {
             TileLabel("Backup")
-            Text("The export is your offline copy; signing in after a reinstall restores the rest.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+            Text(
+                if (syncing) "The export is your offline copy; signing in after a reinstall restores the rest."
+                else "The export is your only copy outside this phone.",
+                style = MaterialTheme.typography.bodySmall, color = Fit.Muted,
+            )
             val last = lastExport?.period_end
             Text(
                 if (last == null) "No export yet" else lastExportLine(last, System.currentTimeMillis()),
@@ -257,7 +322,7 @@ fun DataSyncRoute(c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {}
             exportMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             Text("Storage on this phone: " + phoneStorage(context), style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
         }
-        Tile(spacing = 8.dp) {
+        if (syncing) Tile(spacing = 8.dp) {
             MoreSection("Recovery") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Only if the server lost data: upload everything on this phone again.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)

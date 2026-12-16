@@ -38,8 +38,6 @@ class CalendarRepository(
     /** Classified kinds stored on the server (E21; `busy` never, `ignored` only as an override). */
     private val stored = setOf(AnchorKind.CHALLENGE_SESSION, AnchorKind.PLANNED_GYM, AnchorKind.RUN)
 
-    fun eventId(userId: String, instanceKey: String): String = Ids.fitness("calendar_events:$userId:$instanceKey").toString()
-
     /**
      * Stores one refresh: the cache rows of the window, `calendar_classified` for each instance whose classification
      * changed, and the synced rows of classified events (only when their content changed, so a refresh that finds the
@@ -139,7 +137,8 @@ class CalendarRepository(
                 }
             }
             for (e in db.calendarEvents().between(Week.localDate(Instant.ofEpochMilli(windowFromMs), zone).toString(), Week.localDate(Instant.ofEpochMilli(windowToMs), zone).toString())) {
-                if (e.instance_key in byKey || e.missing_since != null || e.source_device_id != ctx.device.deviceId()) continue
+                // Only this phone's calendar can tell an event is gone; its rows from before a new device id count (D155).
+                if (e.instance_key in byKey || e.missing_since != null || !ctx.device.isThisDevice(e.source_device_id)) continue
                 upsert(e.copy(missing_since = now, client_updated_at = ctx.nextClientMs()))
                 wrote = true
             }
@@ -364,6 +363,9 @@ class CalendarRepository(
         private const val PLANNED_LINK = "created_from_plan"
         /** ANDROID 8.3: cache rows older than 60 days are purged. */
         private const val PURGE_MS = 60L * 24 * 3600 * 1000
+
+        /** The id of a stored instance (DATA_MODEL 9.7.3): UUIDv5 `calendar_events:<uid>:<instance_key>`; the D153 move derives it again. */
+        fun eventId(userId: String, instanceKey: String): String = Ids.fitness("calendar_events:$userId:$instanceKey").toString()
 
         /** `planned_families` of a session type (`push`, `pull`, `legs`, `core`, `full`; the server CHECK). */
         fun families(type: String?): List<String> = when (type) {

@@ -31,6 +31,8 @@ Conventions used throughout:
 
 All facts below were checked on 2026-10-07 with read-only `SELECT` queries through the Supabase MCP (no DDL, no DML, no other users' data printed), or come from the research probe of the same day where marked.
 
+**Planned move to a dedicated project (D151, 2026-12-16).** The fitness app moves to a Supabase project of its own, on a new Supabase account that the user creates (the current account has reached its limit of two projects). On that project anyone can create an account in the app, which the shared project cannot offer: there every new `auth.users` row also becomes a chess account through the chess trigger below, and the confirmation mail, redirect URLs, mail limits and CAPTCHA belong to the chess app. The dedicated project is built by replaying the fitness migrations as `supabase/bootstrap/README.md` lists them (every applied migration except the eleven that repair or allowlist the two users of this project, three of them replaced by their reference-data part), then opening the registration switch of migration 093 (5.2). The existing accounts move their data with D153. This project then keeps its fitness schemas as a read-only archive with the switch closed. Until the move, every fact in the table below describes the shared project, which is still the live one; the dedicated project has no chess schemas, no chess trigger and no shared migration history, and its own facts are recorded in the bootstrap README's verification step when it exists.
+
 | Fact | Value | Consequence for this design |
 |------|-------|-----------------------------|
 | Project | `nuvjdvpqibqeyafzgaye` ("ChessAnalysis"), region eu-west-1, PostgreSQL 17.6, org plan **Free** | Shared with the chess app. No backups, read-only mode above 500 MB, pause after 7 quiet days (F4). |
@@ -112,16 +114,19 @@ Supabase stops auto-granting new `public` tables to API roles on 2026-10-30 for 
 
 ---
 
-## 5. Access control: allowlist and RLS (D3)
+## 5. Access control: allowlist, registration switch and RLS (D3, D151)
 
 ### 5.1 Requirements
 
-- Only allowlisted users can read or write any fitness row, including global reference data. The allowlist holds the owner and, since migration 062 (2026-11-07), one member. Adding a friend is one row (D3): resolve their `auth.users.id` with a read-only lookup of their exact email and insert only the UUID with role `member`.
-- The 5 other chess accounts can authenticate against the shared `auth.users`, but every fitness policy denies them. They see empty results and every write fails with `42501`.
-- The allowlist itself is invisible and unmodifiable from the app.
+- Every fitness row, including global reference data, is reachable only when `fitness_private.is_allowed()` is true for the caller. Since migration 093 (D151) that function passes two kinds of account: an allowlisted account (D3), and, while the registration switch `fitness_private.registration.open` is true, any signed-in account that is not a Supabase anonymous session. Within either kind, the owner predicate and the composite foreign keys (section 3, principle 5) keep every user to their own rows.
+- On the shared chess project the switch stays closed, so nothing changed there with 093: only the allowlist counts. The allowlist holds the owner and, since migration 062 (2026-11-07), one member. Adding a friend is one row (D3): resolve their `auth.users.id` with a read-only lookup of their exact email and insert only the UUID with role `member`. The 5 other chess accounts can authenticate against the shared `auth.users`, but every fitness policy denies them: they see empty results and every write fails with `42501`.
+- On the dedicated fitness project (D151, section 2) the switch is open, so anyone who creates an account in the app can use it at once. Closing the switch is the kill switch: one `update` by `postgres`, effective on the next statement, after which only allowlisted accounts reach any row (5.4). No deploy and no policy change is involved.
+- The allowlist and the switch are invisible and unmodifiable from the app.
 - The helper must be cheap: it runs once per statement, not once per row.
 
-### 5.2 Allowlist table and helper
+### 5.2 Allowlist table, registration switch and helper
+
+The allowlist table is unchanged since migration 002:
 
 ```sql
 create table fitness_private.allowed_users (
@@ -134,8 +139,27 @@ create table fitness_private.allowed_users (
 create unique index allowed_users_one_owner on fitness_private.allowed_users (role) where role = 'owner';
 revoke all on table fitness_private.allowed_users from public, anon, authenticated;
 grant select on table fitness_private.allowed_users to service_role;
+```
 
-create function fitness_private.is_allowed()
+Migration 093 adds the registration switch, a table with exactly one row, seeded closed, with the same grants as the allowlist:
+
+```sql
+create table fitness_private.registration (
+  id          smallint primary key default 1 check (id = 1),
+  open        boolean not null default false,
+  changed_at  timestamptz not null default now(),
+  note        text check (note is null or length(note) <= 200)
+);
+revoke all on table fitness_private.registration from public, anon, authenticated;
+grant select on table fitness_private.registration to service_role;
+insert into fitness_private.registration (id, open, note) values (1, false, 'closed: allowlist only (D151)')
+on conflict (id) do nothing;
+```
+
+and replaces the body of the helper (002 had only the first `exists`):
+
+```sql
+create or replace function fitness_private.is_allowed()
 returns boolean
 language sql
 stable
@@ -143,40 +167,57 @@ security definer
 set search_path = ''
 as $$
   select exists (
-    select 1
-    from fitness_private.allowed_users a
-    where a.user_id = (select auth.uid())
-  );
+           select 1
+           from fitness_private.allowed_users a
+           where a.user_id = (select auth.uid())
+         )
+      or (
+           (select auth.uid()) is not null
+           and coalesce((select auth.jwt()) ->> 'is_anonymous', 'false') <> 'true'
+           and exists (
+                 select 1
+                 from fitness_private.registration r
+                 where r.id = 1 and r.open
+               )
+         );
 $$;
-revoke all on function fitness_private.is_allowed() from public;
+revoke all on function fitness_private.is_allowed() from public, anon;
 grant execute on function fitness_private.is_allowed() to authenticated, service_role;
 ```
 
 Notes:
 
-- `security definer` lets the function read `allowed_users` although `authenticated` has no grant on it. `set search_path = ''` and fully qualified names prevent search-path hijacking (advisor lint 0011).
+- `security definer` lets the function read both private tables although `authenticated` has no grant on them. `set search_path = ''` and fully qualified names prevent search-path hijacking (advisor lint 0011).
+- The function is null-safe: each branch is an `exists`, an `is not null` test or a `coalesce`d comparison, so it returns true or false and never null. A JWT without a subject never passes the second branch. GoTrue writes the claim `is_anonymous` into every access token (false for an email account, true for an anonymous sign-in); a token without the claim counts as not anonymous, and both the JSON value `true` and the string `"true"` count as anonymous. The app never uses anonymous sign-ins (D152's local mode has no server session at all), and the dedicated project has them switched off; the test only guarantees that turning them on by mistake opens nothing.
 - The function returns only a boolean about the caller, so even a direct call would leak nothing; it is not reachable over HTTP because `fitness_private` is not exposed.
-- RLS is not enabled on `allowed_users` (no grants exist for `anon`/`authenticated`, and the schema is unexposed), which avoids an `rls_enabled_no_policy` notice.
-- The owner row is inserted by migration `fitness_003_allowlist_owner` using the owner's `auth.users.id` UUID literal. Claude resolves that UUID once with a read-only lookup by the owner's email at M0 and writes **only the UUID** into the migration file. The email address never appears in the repository.
+- RLS is not enabled on `allowed_users` or `registration` (no grants exist for `anon`/`authenticated`, and the schema is unexposed), which avoids an `rls_enabled_no_policy` notice.
+- The switch is changed only by `postgres` (through the MCP `execute_sql`): `update fitness_private.registration set open = <true|false>, changed_at = now(), note = '<why>' where id = 1;`. `changed_at` and `note` are set by that statement; nothing else writes the row.
+- On the shared project the owner row was inserted by migration `fitness_003_allowlist_owner` using the owner's `auth.users.id` UUID literal, resolved once with a read-only lookup by the owner's email at M0; only the UUID is in the repository, never the email address. The dedicated project skips 003 and 062 (`supabase/bootstrap/README.md`); allowlisting an account there is optional and only matters when the switch is closed.
 
 ### 5.3 Policy predicate
 
-Every policy on every fitness table starts with the allowlist predicate, wrapped in a scalar sub-select so PostgreSQL evaluates it once per statement (initPlan; research benchmark: security-definer function wrapped in `select` 178 s to 12 ms):
+Every policy on every fitness table starts with the access predicate, wrapped in a scalar sub-select so PostgreSQL evaluates it once per statement (initPlan; research benchmark: security-definer function wrapped in `select` 178 s to 12 ms):
 
 ```sql
 (select fitness_private.is_allowed())
 ```
 
-User-owned rows add the owner predicate `user_id = (select auth.uid())`. Global reference rows need only the allowlist predicate (this also satisfies advisor lint 0024, which flags `using (true)`). Mixed tables use `(user_id is null or user_id = (select auth.uid()))` for reads.
+User-owned rows add the owner predicate `user_id = (select auth.uid())`. Global reference rows need only the access predicate (this also satisfies advisor lint 0024, which flags `using (true)`). Mixed tables use `(user_id is null or user_id = (select auth.uid()))` for reads. The registration switch lives inside the helper, so migration 093 changed none of the 77 policies.
 
-### 5.4 What a non-allowlisted user experiences
+### 5.4 What an outsider experiences
 
-| Action | Result |
-|--------|--------|
-| `GET /rest/v1/<any fitness table>` | `200 []` (RLS filters everything, including reference data) |
-| `POST` (insert or upsert) | `403` / `42501 new row violates row-level security policy` |
-| App behaviour | After the first sync attempt the app shows "This account is not enabled for the fitness app" and keeps working offline. No data is lost; the outbox stays intact. |
-| Access check without an RPC | `GET /rest/v1/muscle_groups?select=id&limit=1` with `Accept-Profile: fitness` returns one row for an allowlisted user (reference data is seeded by migration 005) and `[]` for anyone else; `PGRST106` means the schema is not exposed yet. The `fitness` schema has no functions (4.1), so no access-check RPC is created; ANDROID.md 10.4 uses exactly this read probe (open issue 24, resolved). |
+An outsider is a signed-in account that is not allowlisted. What it experiences depends on the switch; an anonymous session (JWT `is_anonymous` true) and a request without a user JWT are treated as with the switch closed in every case.
+
+| Action | Switch closed (the shared project; the dedicated project after the kill switch) | Switch open (the dedicated project) |
+|--------|----------------------------------------|-------------------------------------|
+| `GET /rest/v1/<reference table>` | `200 []` (RLS filters everything, including reference data) | The rows, like an allowlisted user |
+| `GET /rest/v1/<user table>` | `200 []` | Its own rows only; another user's rows are never returned |
+| `POST` (insert or upsert) of an own row | `403` / `42501 new row violates row-level security policy` | Accepted (the app upserts its profile lazily on first sign-in) |
+| Insert with another `user_id`, upsert over another user's id, update of another user's row | `42501` / 0 rows | `42501` / 0 rows, exactly as for an allowlisted user |
+| App behaviour | After the access check (ANDROID.md 10.4) the app shows the no-access screen of UX 8.3 ("This account can't use the app right now") with "Check again", "Sign out" and "Use without an account", and writes nothing but the local `allowlist_rejected` event; a phone that already holds an account keeps working offline, its outbox stays intact, and its rows upload once the account is allowed again. | Works like the owner's account. |
+| Access check without an RPC | `GET /rest/v1/muscle_groups?select=id&limit=1` with `Accept-Profile: fitness` returns `[]`. | The same probe returns one row. |
+
+The read probe returns one row for every account that `is_allowed()` passes (reference data is seeded by migration 005) and `[]` for anyone else; `PGRST106` means the schema is not exposed yet. The `fitness` schema has no functions (4.1), so no access-check RPC is created; ANDROID.md 10.4 uses exactly this read probe (open issue 24, resolved). Closing the switch takes effect on the next statement: an outsider who was using the app sees its next sync refused with `42501`, the app runs the access check again (ANDROID.md 10.4) and stops syncing, and the rows that account already uploaded stay on the server, invisible to it until the switch opens again or the account is allowlisted.
 
 ---
 
@@ -693,6 +734,7 @@ These domains are canonical for every stored code (C38): challenge definitions, 
 | 36 | `session_events` | fitness | APPEND | APPEND | Insert-only | 015 | UI-12 telemetry |
 | 37 | `exercise_model_state` | fitness | CACHE | LWW | Rebuildable | 015 | Estimator caches |
 | 38 | `exports` | fitness | APPEND | APPEND | Insert-only | 015 | F4 export log |
+| 39 | `registration` | fitness_private | PRIV | NONE | Migration / `postgres` update | 093 | RLS helper (`is_allowed()`) |
 
 Unless stated otherwise, every USER/CACHE table has the S-MUT columns, the `a_sync` trigger, the USER policy template (7.8), `index (user_id, server_updated_at)` and `unique (id, user_id)`. Every APPEND table has the S-APP columns, the `a_append` trigger, the APPEND template and `index (user_id, server_updated_at)`. Every REF table has the S-REF columns, the `a_touch` trigger and the REF template. These are not repeated in each table below.
 
@@ -1103,14 +1145,55 @@ Index: `(default_gym_id, user_id)`.
 |--------|------|------|---------|-----------|-------|
 | S-MUT | | | | | |
 | `name` | text | not null | | length 1-80 | |
-| `location_keywords` | text[] | not null | `'{}'` | | Calendar classifier location match, for example `basic-fit`, `ierse pond`. |
+| `location_keywords` | text[] | not null | `'{}'` | | Calendar classifier location match, for example `basic-fit`, `ierse pond`. A new checklist gym has none; the Basic-Fit preset writes `basic-fit` and `basicfit` (D154). |
 | `address_note` | text | null | | length <= 200 | |
-| `opening_hours` | jsonb | not null | `'{}'` | object, same shape as `availability` | Basic-Fit Ierse Pond default: Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 (club website, engineering-fact as of 2026-10). |
+| `opening_hours` | jsonb | not null | `'{}'` | object, same shape as `availability` | `{}` means no hours are known, which is no restriction and never "closed"; a day without a window is likewise unrestricted (D154). A new checklist gym and the Basic-Fit preset write `{}`. The owner's club, Basic-Fit Ierse Pond, keeps its stored Mon-Fri 07:00-22:30, Sat-Sun 09:00-16:00 (club website, engineering-fact as of 2026-10). |
 | `is_default` | boolean | not null | `false` | | `unique (user_id) where is_default and deleted_at is null`. |
+
+The client keeps one gym per user, the default. The equipment checklist (UX 8.7) reads the stored
+gym and writes its name back as edited and its location keywords and opening hours unchanged; it
+never writes another club's values over them. A new gym from the checklist is named "My gym" and has
+no keywords and no opening hours (D154). The opening hours are stored as canonical JSON, and a save
+that would not change the gym does not write it.
+
+Opening hours have two readers, and both treat a missing window as open: the week planner narrows
+the user's training windows by a day's window and leaves a day without one as it is, and the calendar
+slot matcher (CHALLENGE_ENGINE 9.3) gives the "start within gym opening hours" evidence for every
+start on a day without a window.
+
+**Gym presets (D154).** A gym preset is versioned reference data bundled with the app at
+`algo/src/main/resources/fitness/presets/gym-<key>-<version>.json` and read from the classloader
+like the other bundled JSON. The shape is `{preset, version, description, gym: {name,
+location_keywords, opening_hours}, equipment: [{equipment_type, label, available,
+calibration_source, load_scheme}]}`. The loader rejects a file in which a row names an unknown or
+portable equipment type, names a type twice, has a label outside 1-80 characters, a calibration
+source outside E34, or a load scheme that the `load` module cannot parse. The only preset so far is
+`gym-basic-fit-1.0.0.json` (`preset` `basic-fit`): the owner's gym on 2026-12-16 without its club
+name, keywords or opening hours, that is the gym "Basic-Fit" with the keywords `basic-fit` and
+`basicfit`, no opening hours, and 37 stations (34 available; the dip machine, rings and wide grip bar
+off) whose rows are jsonb-equal to the owner's. Portable items (the dip belt, chalk) are never part
+of a preset.
+
+Applying a preset is a one-time copy, not a link: no row refers to the preset afterwards, and a newer
+preset version is a new file that changes nothing until it is applied. The client writes it through
+the checklist's save with every row confirmed, so `calibration_rev` and the `equipment_changed`,
+`equipment_calibration_changed` and `equipment_confirmed` events follow 9.3.3 as for the checklist.
+The gym takes the preset's name, keywords and opening hours when the phone has no gym yet; an
+existing gym keeps its name, and its keywords and opening hours when they are set (empty keywords
+take the preset's). The dip belt and chalk rows are written alongside from the checklist's values:
+with "I bring my own dip belt" on, the belt gets the checklist's defaults on the preset's plate sizes;
+with it off, the belt row is not available. The profile's `default_gym_id` is set to the gym, and a
+`gym_preset_applied {preset, preset_version, own_belt}` event records the step.
 
 #### 9.3.3 `fitness.gym_equipment`
 
 Equipment and load schemes per gym, plus portable equipment (`gym_id` null) such as the user's dip belt and belt plates (F7, C2).
+
+The checklist writes one row per equipment type except the home bar, the portable dip belt and chalk
+included, and matches stored rows by type and by gym or portable. A row whose label, availability,
+scheme and source would not change is not written again, so saving an unchanged checklist touches no
+row (D154). A new checklist writes the dip belt as not available ("own dip belt" is off until the
+user switches it on, D154). A gym preset (9.3.2) writes its stations exactly as its file lists them.
 
 | Column | Type | Null | Default | Check / FK | Notes |
 |--------|------|------|---------|-----------|-------|
@@ -1123,7 +1206,7 @@ Equipment and load schemes per gym, plus portable equipment (`gym_id` null) such
 | `load_scheme` | jsonb | not null | | object | Shapes below. |
 | `calibration_rev` | int | not null | `1` | >= 1 | Incremented by the client whenever a numeric calibration field changes; `set_logs.equipment_calibration_rev` snapshots it, and a `session_events` row `equipment_calibration_changed` stores old and new schemes so historic assist kg can be recomputed. |
 | `calibration_source` | text | not null | `'default'` | E34 | |
-| `confirmed_at` | timestamptz | null | | | First-run checklist confirmation (F7). |
+| `confirmed_at` | timestamptz | null | | | First-run checklist confirmation (F7). Set when the checklist, a gym preset (D154) or Stack setup confirms the row. The checklist and a preset leave the time of a row that is already confirmed and does not change. |
 
 Indexes: `(gym_id, user_id)`, `(equipment_type)`.
 
@@ -1132,7 +1215,7 @@ Load scheme shapes (validated by the `load` module and, optionally, by `pg_jsons
 | type | Shape | Example / defaults |
 |------|-------|--------------------|
 | `plates` | `{type, unit:"kg", bar_kg, base_kg?, plates:[{kg, count}]}` (`count` = total plates owned; pairs are formed by the loader; `base_kg`, D68: a plate-loaded machine's own mass, counted but not shown, never together with `bar_kg`) | Barbell 20 kg, plates 25/20/15/10/5/2.5/1.25 x 20, i.e. unlimited (LOAD-1 default, params 1.0.1). The F7 checklist writes `count` 20 per size: gym plates are treated as unlimited |
-| `belt` | `{type, unit:"kg", plates:[{kg, count}], max_kg, max_items, dumbbells_on_belt}` | User's own belt plates (unknown, checklist); `max_kg 60`, `max_items 4` (**expert-opinion**, tunable by the user) |
+| `belt` | `{type, unit:"kg", plates:[{kg, count}], max_kg, max_items, dumbbells_on_belt}` | User's own belt plates: the gym's plate sizes with `count` = `max_items` (unlimited per size); `max_kg 60`, `max_items 4`, `dumbbells_on_belt true` (**expert-opinion**, tunable by the user). The Basic-Fit preset's belt uses the preset's plate sizes |
 | `dumbbells` | `{type, unit, values:[...], per:"hand"}` | Values from the checklist |
 | `stack` | `{type, unit:"kg"\|"lb"\|"level", start, step, max, add_on_steps:[...], ratio, level_kg?}` | F7 checklist default `unit lb, step 10`, `max` the kg cap converted to lb and floored to the step. `ratio 1.0` unless calibrated. `level_kg` (optional, only for `unit = "level"`): kg per level. Without it a level stack is ordinal: DOUBLE mode on the level, excluded from SSE-1 (C43). |
 | `pin_assist` | `{type, unit:"lb", step, min, max, offset_kg, ratio}` | C2/F7: `{unit lb, step 5, min 0, max null, offset_kg 6.5, ratio 1.0}`; `max` asked at the checklist |
@@ -1883,6 +1966,7 @@ Event registry. This table is canonical (C39): it is the union of the event name
 | config | `equipment_confirmed` | UX 20.8 (F7) | `profile_version`, `changed_from_default` |
 | config | `equipment_changed` | UX 20.8 | `key`, `from`, `to` |
 | config | `equipment_calibration_changed` | UX 20.8, 9.3.3 | `gym_equipment_id`, `from_scheme`, `to_scheme`, `from_rev`, `to_rev` |
+| config | `gym_preset_applied` | UX 8.7, 20.8 (D154: a bundled gym preset applied through the checklist save) | `preset`, `preset_version`, `own_belt` |
 | config | `rep_preference_changed` | UX 20.8 | `scope`, `exercise_id?`, `field`, `from`, `to`, `warning_rule_ids` |
 | config | `goal_changed` | UX 20.8 | `group`, `from`, `to`, `focus_from`, `focus_to`, `via`, `preset_id?` |
 | config | `preference_changed` | UX 20.8 (C26); `field: warmup_sets` for the warm-up count (D107) | `exercise_id`, `from`, `to`, `surface`, `field` |
@@ -1897,7 +1981,10 @@ Event registry. This table is canonical (C39): it is the union of the event name
 | system | `app_crash` | ANDROID 8.3, 20.2 (summarised at the next start) | `exception_class`, `stack_sha256`, `top_frame`, `crashed_at`, `crash_app_version` |
 | system | `screen_viewed` | UX 20.9 | `iso_week_offset?`, `tab_reselected?` |
 | system | `signin_failed` | UX 20.9 | `error_class` |
+| system | `signup_failed` | UX 8.2, 20.9 (D151: creating an account in the app failed) | `error_class` |
 | system | `allowlist_rejected` | UX 20.9 | none (the user id is in the envelope) |
+| system | `local_mode_started` | UX 8.2, 20.9 (D152: "Use without an account" started a local-only user) | none (the new local user id is in the envelope) |
+| system | `account_adopted` | 11.14 (D153: the phone's rows moved into a new account on the build's server) | `from_mode` (`local`, `moved`), `rows`, `rederived` |
 | system | `permission_requested` | UX 20.9 | `permission` |
 | system | `permission_result` | UX 20.9 (result of a request) | `permission`, `granted`, `can_ask_again` |
 | system | `permission_state` | ANDROID 15.5 (snapshot at each app start) | `permission`, `granted` |
@@ -2007,7 +2094,7 @@ Log of data exports (F4). The export file itself stays on the device or in the u
 
 ### 9.9 `fitness_private` tables
 
-Only `fitness_private.allowed_users` (5.2). It is never synced and never exported by the app.
+`fitness_private.allowed_users` and `fitness_private.registration` (5.2). Neither is synced or exported by the app.
 
 ---
 
@@ -2101,6 +2188,10 @@ fun localWrite(table, row):                                // one Room transacti
 The outbox stores no payload: the push reads the current entity when it builds the batch, which coalesces many edits of one row into one push (ANDROID.md 8.3, C40). The sync protocol requires one guard from that design, and ANDROID.md 8.3 provides it: every enqueue of an already queued row increments the entry's `gen` counter, and after a successful push an outbox entry is deleted only if its `(seq, gen)` still equals the value read for the batch; otherwise the entry stays and the newer version is pushed in the next batch (open issue 23, resolved).
 
 The client never sends `server_updated_at` or `server_checksum`; the request lists the writable columns explicitly (`columns=` parameter), so a missing key can never null a column.
+
+**Account modes and the server URL (D152, D153).** The phone's rows belong to one user id, which `AccountStore` keeps together with a mode and, for a signed-in account, the server it belongs to. There are three modes. `none` means nobody yet: a new install, the phone after a sign-out (D155), or a phone whose sign-out erase has not finished (the `wipe_pending` marker, 11.10), which can get no account until the erase ends; no repository writes without a user id. `local` means "Use without an account" (D152): the store makes a random UUID as the user id, keeps no email and no server, and the phone never talks to the server. `server` means a signed-in account, stored with its user id, its email and the normalized URL of the Supabase project it belongs to (trimmed, without a trailing slash, lower case). An install from before D152 stored only the user id and the email; it reads as a `server` account on the shared project's URL, which the build carries as `LEGACY_SUPABASE_URL`.
+
+The whole sync path depends on one predicate, `AccountStore.syncsWith(serverUrl)`, which is true only for a `server` account whose stored URL equals the URL of the build (`AppContainer.syncActive()`). While it is false, the outbox writer queues nothing (the write itself still happens in the same transaction), the sync scheduler enqueues no work, and a sync run returns at once without reaching the server. It is false for a `local` phone and for a "moved" phone: a `server` account whose stored URL is not the build's, which is what the two existing accounts become when a build points at the new project (D151). A moved phone keeps working locally like a local one until its rows move into an account on the new server (11.14). Whether a phone's rows must move first is a separate question (`AccountStore.needsMove(serverUrl)`: `local`, or `server` with a moved server), which the UI asks instead of "does it sync": the sandbox build syncs nothing (F27), yet its accounts need no move. While the account does not sync, the write context uses the stored user id, never the auth client's user, so a sign-in on the new server cannot change the id of new rows before the move has run. `AccountStore.remember` refuses to switch a `local` or moved phone to another user id for the same reason: only the move does that switch.
 
 ### 11.3 Push
 
@@ -2238,7 +2329,7 @@ After a bootstrap the client refolds every enrollment from its events and compar
 |-----------|-----------|--------|
 | Success | 2xx | Remove the sent outbox entries, except rows changed since they were read (11.2). Run 11.4 for mutable tables. |
 | Expired or missing session | any 401 (`PGRST301`/`PGRST303`, or `42501`: the request went out as `anon`, without the user's token) | Refresh the session once and retry the run with backoff. If refresh fails, stop syncing and ask the user to sign in; the outbox is kept. Nothing is dead-lettered. |
-| Not allowlisted / RLS / missing grant | 403 with `42501` | If the very first push of a profile fails this way, show "This account is not enabled for the fitness app" and stop syncing. Otherwise move the row to the dead-letter table (it is a bug) and continue. On pull, log the error, skip that table and pull the others. |
+| Not allowed (`is_allowed()` false) / RLS / missing grant | 403 with `42501` | The access check of ANDROID 10.4 runs before anything is dead-lettered. If the refused table is `profiles` or the check fails, stop syncing in the state "not allowed" and keep the outbox (the Today banner reads "This account is not enabled for upload"); the rows upload once the account passes again. If the check passes, the refusal is a bug: move the rows to the dead-letter table and continue. If the check itself cannot reach the server, end the run for a retry. On pull, log the error, skip that table and pull the others. |
 | Schema not exposed | `PGRST106` | Stop syncing; banner "Server not configured: the fitness schema is not exposed" (F2 not done yet); retry at each app start. |
 | App newer than database | `PGRST204` or `42703` (unknown column) / `PGRST205` (unknown table) | Stop syncing that table and every later table that depends on it; banner "Server update needed"; retry hourly. |
 | Parent not on the server yet | `23503` | Keep in the outbox, `attempts += 1`, next attempt after `2^attempts` minutes; dead-letter after `sync.fkRetryAttempts` (5) attempts (ANDROID.md 9.5). |
@@ -2268,7 +2359,29 @@ Sync never blocks the UI and never runs on the main thread. A visible sync chip 
 
 ### 11.10 Outbox safety (sign-out, reinstall, updates)
 
-- **Sign-out** is disabled while the outbox or the dead-letter table is not empty. The screen shows the count with "Sync now" and "Export, then sign out".
+- **Sign-out** is disabled while the outbox or the dead-letter table is not empty. The dialog "Not uploaded yet" (UX 15.12) says that some changes are not uploaded yet and offers "Sync now" and "Cancel". The same rule decides whether the "Server needs an update" and "No connection" screens before onboarding offer "Sign out" (UX 8.3); while something waits for upload they offer only the retry.
+- **Sign-out erases the phone's fitness data (D155).** Reads are not filtered by user, so rows left behind would be shown to, and edited by, the next account or a local-only start, and their uploads would then fail. Because sign-out is allowed only when nothing waits for upload, the server holds every row, and signing in again restores them by the pull. `LocalDataWiper.wipe()` runs before the auth sign-out, off the main thread and not cancellable, in this order: `AccountStore.beginWipe()` forgets the account and records the erase (the `wipe_pending` marker) in one commit, so from then on no writer has a user id, nothing can add a row while the tables empty, sync stops, and the phone has no account until the erase ends; the sync work is cancelled; the live session service stops; the rest timer's alarms, the habit reminder alarms (with their snoozes) and the idle prompt alarm are cancelled, read from `scheduled_alarm` before that table empties; every notification of the app is removed except N-UPDATE, which concerns the app rather than the account; the per-account preference files and the account keys of `local_settings` are cleared; the phone gets a new device id (`DeviceIdentity.rotate()`); every Room table is cleared with `clearAllTables()`, outside a transaction; the database copies of earlier migrations in `files/db-backups` are deleted, because they hold the previous account's rows; the in-memory time calibration is rebuilt from the now empty history; and `AccountStore.endWipe()` removes the marker. The auth sign-out and `AccountStore.forget()` follow (the second is then a no-op).
+- **A new device id, the same clock.** The pull skips rows that carry the phone's own device id (11.5), because the phone wrote them and so already has them. After an erase that is no longer true: with the old id, signing in again would bring back nothing this phone wrote, `profiles.ensure()` would create a default profile whose newer LWW tuple overwrites the server's on the next push, and onboarding again would overwrite the muscle goals and the other settings. The erase therefore rotates the device id, so the next account's pull fetches every row. The high-water mark of `client_updated_at` (`last_client_updated_ms`) stays, so the new id's writes still follow, and win over, everything the old id wrote. The old id is kept in `device_identity` as a former id of the phone (`DeviceIdentity.isThisDevice`), so the calendar refresh still marks a pulled `calendar_events` row that this phone's calendar produced as missing when its event disappears. Every reader asks `DeviceIdentity.deviceId()` per use; no component keeps the id from before a rotation.
+- **The erase is crash-safe.** Every step can run again, and the marker survives process death. `FitnessApplication.onCreate` finishes a recorded erase first (startup step `account_wipe`, ANDROID 7.7), before the resume of a move and before anything else of the process can write. While the marker is set the account mode is `none`, `AccountStore.startLocal()` refuses and `AccountStore.remember()` changes nothing, so no account can start on a half-emptied phone. If the erase throws, the sign-out screen stays with the error and "Try again", which runs the whole erase again (UX 15.12). The per-account preferences are cleared before the tables, so an erase stopped half-way cannot leave the old onboarding progress (the next onboarding could open at its last step and skip the disclaimer) next to an empty database.
+- **Leaving the no-account state erases what is left.** Before a phone without an account gets one (`AccountStore.startLocal()` for "Use without an account", `AccountStore.remember()` after a sign-in or a sign-up), the app calls `LocalDataWiper.clearLeftovers()`. It finishes a recorded erase, and otherwise, when any table still holds a row of an account, runs the same erase without the marker: the work and alarms stop, the per-account preferences are cleared, the device id is rotated and the tables, the backups and the calibration are cleared. Such rows come from a writer that read the old user id before the erase and committed after it (an estimation run reads the id, replays and then writes; a calendar refresh does the same), and from phones signed out before D155, which kept their rows. "A row of an account" is a row with a user id in a table that has the column, or any row in the other tables (the outbox, the dead letters, the cursors, the rest timer, the alarms, the live challenge session, the calendar links); the bundled challenge definitions (no user id), the crash log and the calendar instance cache (the phone's own calendar, which the app also reads without an account) do not count, so a phone with nothing left is not erased again.
+- **Which preferences the sign-out erases.** Every SharedPreferences file of the app is decided one by one, and the test `PreferenceFilesTest` fails when a new file appears in the sources without a decision:
+
+  | File | Owner | On sign-out | Why |
+  |------|-------|-------------|-----|
+  | `account` | `AccountStore` | forgotten | Whose rows these are; the phone returns to mode `none`. The `wipe_pending` marker stays from the start of the erase to its end. |
+  | `challenge_auto_update` | `ChallengeAutoUpdater` | cleared | "Needs a newer app" marks per enrollment of the account. |
+  | `challenge_setup` | `SetupViewModel` | cleared | Unfinished challenge setup drafts. |
+  | `idle_watch` | `IdleWatcher` | cleared | The live session's idle prompt state. |
+  | `live_focus` | `LiveFocusStore` | cleared | The live session's current exercise. |
+  | `onboarding` | onboarding, Today, You | cleared | Onboarding step and "equipment later", so the next account onboards afresh. |
+  | `session_notification` | `NotificationPresenter` | cleared | The live session's notification texts. |
+  | `local_settings` | `LocalSettings` | cleared key by key | `forgetAccount()` clears the calendar choices and consent, habit reminders, mesocycles, the week plan state, the sync notice date, telemetry marks and the platform config hash last logged for the account; it keeps the update check (`update_check_ms`, `update_notified_code`) and the Plan grid's zoom (`plan_hour_dp`), which describe the app and the phone. A new key is cleared unless it is added to the kept ones. |
+  | `device_identity` | `DeviceIdentity` | kept, device id rotated | The phone's device id, its former ids and its LWW clock (6.2). The erase gives the phone a new device id and keeps the clock's high-water mark (see above). |
+  | `reliability` | Reliability screen | kept | The OEM battery checks the user confirmed for this phone. |
+  | `session_clock` | `GuardedClock` | kept | The wall/elapsed clock anchor of this phone (D108). |
+  | `timer_selftest` | `SelfTestStore` | kept | This phone's rest-alarm self-test result. |
+
+  The auth session itself lives in the `session` DataStore of `KeystoreSessionManager`, which the auth sign-out empties. The APK download cache (`cache/updates`) belongs to the app and stays.
 - **Uninstall cannot be blocked by an app.** Mitigations: (1) the stable release keystore (F17) means updates install in place (`adb install -r`) and keep the database; (2) debug builds write `files/sync_status.json` `{outbox_depth, oldest_enqueued_at, dead_letters}` on every change, and the developer install script refuses `adb uninstall` or a signature-changing reinstall while `outbox_depth > 0` (it reads the file with `adb shell run-as dev.fitnessapp cat files/sync_status.json`; application id per F22); (3) a persistent "unsynced data" chip; (4) the monthly JSON export (F4).
 - **App updates** must ship Room migrations for every local schema change; `fallbackToDestructiveMigration` is forbidden (test `RoomMigrationTest`).
 
@@ -2285,6 +2398,27 @@ New `algo_params`, `user_algo_params` and `challenge_definitions` rows are pulle
 ### 11.13 Multi-device
 
 Convergence works for any number of devices (LWW on mutable rows, idempotent inserts on append-only rows, deterministic ids for natural keys and synthesized ticks, deterministic challenge folds ordered by `(occurred_at, id)`). v1 still assumes one primary phone (D2). If events from another device arrive with an `occurred_at` earlier than the last folded event, the enrollment is refolded and `fold_generation` increments.
+
+### 11.14 Moving a phone's data into an account (D153)
+
+A local-only phone (D152) and a moved phone (11.2) keep their rows under a user id the build's server does not know. When the user creates or signs into an account on the build's server from Settings (or from the Today banner of a moved phone), `AccountMover.moveIntoSignedInAccount()` moves every row to the new account's user id and starts the upload. The UI calls it right after the sign-in and must not call `AccountStore.remember` for the new account first, because the move reads the old id from the store.
+
+**Preconditions and refusal.** The phone must be `local`, or `server` with a moved server, and the auth client must hold a user of the build's server whose id differs from the stored one. The mover first runs the access check of ANDROID 10.4; a refused account (`not_allowed`), a schema the server does not expose (`schema_not_exposed`) or a failed request ends the move with that code, nothing changes, and the sign-in stays so the user can retry. It then asks the server whether the account already has a fitness profile (`select id from profiles where id = <new id> limit 1`; RLS shows only the caller's own row). A request that fails ends the move the same way. An account that has a profile is refused: the auth session is signed out locally, the result is `AccountHasData`, and the phone stays exactly as it was, because merging two histories is not supported. Other result codes: `no_account` (nothing to move), `not_movable` (the account already syncs with this server), `not_signed_in` and `same_user`.
+
+**The move.** The mover records the move in the account store (`beginAdoption`: old id, new id, email, server URL) before any row changes, then runs `AccountAdoption.adopt(old, new)`, one Room transaction with these steps:
+
+1. Every id that contains the user id is derived again for the new id, with the producer the repositories use (one producer per value, principle 3 of section 1): the profile (its id is the user id), `muscle_goals` (`GoalRepository.idOf`), `user_exercise_prefs` (`PreferenceRepository.idOf`), `rep_preferences` (`RepPreferenceRepository.idOf`), `calendar_events` (`CalendarRepository.eventId`), `params_snapshots` (`EngineFacts.paramsSnapshotId`) and `exercise_model_state` (`EstimationRunner.stateId`). When a row with the new id is already on the phone (a leftover of that account), the newer row by the LWW tuple `(client_updated_at, device_id)` stays and the other is deleted; for the append-only `params_snapshots` the existing row stays, since the same id means the same content.
+2. Every reference to a changed id follows it. The only column that can hold one is `session_events.entity_id` (calendar telemetry names its event, profile and preference events their rows).
+3. `user_id` is rewritten in every table that has the column. The tables are read from the schema itself (`sqlite_master` and `PRAGMA table_info`), so a table added later cannot be missed; rows of any other user id stay as they are. Synced rows lose their `server_updated_at`, since the new server has not stored them yet.
+4. The outbox, the dead letters and the pull cursors are cleared, and every row of the new id in every pushed table is queued in the push order of 11.3, directly through the outbox DAO (the outbox writer still queues nothing at this point). Rows of other user ids are not queued: the server would refuse them as `owner_mismatch`.
+
+Recommendation ids also contain the user id, but they stay as they are: many rows reference them (sessions, set logs, calendar events, supersede chains), and append-only rows are never rewritten. The next estimation run under the new id derives new ids for the same snapshots and records them once, each superseding its old twin; model states and the params snapshot keep their re-derived ids, so nothing else is duplicated. This is a one-time upload cost after a move.
+
+After the transaction the store completes the move (`completeAdoption`: the new user id, email, mode `server` and the build's server URL), the event `account_adopted { from_mode: local | moved, rows, rederived }` is written (after the completion, so it carries the new id and is queued), the periodic sync is ensured and an immediate sync is requested. The result is `Moved(rows, rederived)`. If the transaction fails it rolls back, the recorded move is dropped (`cancelAdoption`) and the result is `Failed` with the exception's class.
+
+**No row with the wrong id.** Until the completion, every write uses the old id and queues nothing; after it, every write uses the new id. Room runs one write transaction at a time, so a write that commits before the move's transaction is moved by it. The remaining case is a writer that read the old id just before the completion and commits after the transaction: the rest timer's alarm, the idle watcher, the daily maintenance, a calendar refresh, an estimation run or a telemetry event of another coroutine. Sweeps catch it. The mover runs `adopt(old, new)` again right after the completion, and the store keeps the old id (`sweepFrom`) so that the next app start runs it once more before any other write of that process and then forgets it. Until then every sync run also runs it before it pushes (`AccountAdoption.sweep`, the engine's `beforePush` step), so a late row is moved and uploaded under the new id instead of being dead-lettered as `owner_mismatch` (the push refuses a row of another user id) until the next start. `adopt` is idempotent: when no row carries the old id it changes nothing (one count per table), and when it finds late rows it moves them and queues every row again.
+
+**Resuming.** `AccountMover.resumePending()` runs first in `FitnessApplication.onCreate`, before any other startup step, worker, receiver or service of the process can write; it blocks the start only when a move or a sweep is recorded. A recorded move whose completion never happened (the app died mid-way) is run again: if the transaction had committed, `adopt` finds nothing and the move just completes; otherwise it moves everything. Then the move completes, `account_adopted` is written and sync starts, as above. If the transaction fails again, the move stays recorded for the next start and nothing else changes. Only after the resume does the start cancel any sync work enqueued earlier while the account does not sync (ANDROID 9.9).
 
 ---
 
@@ -2451,6 +2585,7 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 090 | `fitness_090_definition_auto_update_event` (reference data; applied 2026-12-09, version 20261209182437) | D145 | Registers `challenge_definition_auto_update` (system, payload `enrollment_id`, `from_version`, `to_version`, `outcome`, `reason`): the app applied a newer challenge definition version by itself, deferred it, or left it to a newer app. | Asserts the active row with its payload keys. Rollback: set `active = false` on the row. |
 | 091 | `fitness_091_oap_v1_17_0` (data; applied 2026-12-09, version 20261209182629) | D146 | `oap@1.17.0`: 4 jsonb operations on the 1.16.0 row (version, P28's `ifDeclined`, `rules[43]` `prog.pallof` replaced: tag A with `uses: [P28]`, adopts the load lifted on every Pallof set when it is heavier, the P28 step on top when easy; the empty migration from 1.16.0). Proven by `server_checksum`. No engine change. | Checks inside the migration (the 1.16.0 checksum, the ids at their indexes, the new row's `jcs_sha256`, `engine_range` and `server_checksum`); a dry run matched the file's checksum first; advisors. |
 | 092 | `fitness_092_params_1_0_10_autoreg_1_5_0` (data; applied 2026-12-09, version 20261209190459) | D147, D149 | `algo_params` 1.0.10 = 1.0.9 with `autoreg.raise_max_rel` 0.10, the new `autoreg.raise_min_steps` 1, `sse.rho` 0.95, `sse.sg0` 0.02 and `sse.q_g` 0.005 (635 keys, hash `ef12c23b…c3a6`; 1.0.9 superseded). Registers `autoreg@1.5.0` (ENGINE_VERSION 1.37.0, constants_hash `0b922060…abf3`): after easier sets a load proposal plans from the last set's own capacity. `sse` stays 1.2.0 (params-only). No user rows. | Guard blocks (key count, only the 5 keys differ from 1.0.9, their values, hash, one active params version, the module row); advisors. |
+| 093 | `fitness_093_open_registration` (schema and reference data; applied 2026-12-16, version 20261216170407; on the dedicated project 20261216170425) | D151, D152, D153, D154 | New table `fitness_private.registration` (one row, `open` false, `changed_at`, `note`; grants as `allowed_users`: nothing for `anon` or `authenticated`, select for `service_role`, RLS off). `fitness_private.is_allowed()` replaced: an allowlisted caller, or, while the switch is open, any caller with `auth.uid()` set and a JWT whose `is_anonymous` is not true (5.2); stable, security definer, `search_path = ''`, grants restated (execute for `authenticated` and `service_role`). Event registry: `signup_failed` (system, `error_class`, sort 1650), `local_mode_started` (system, no keys, 1660), `account_adopted` (system, `from_mode`, `rows`, `rederived`, 1670), `gym_preset_applied` (config, `preset`, `preset_version`, `own_belt`, 1680). On the shared project the switch stays closed, so access there does not change; the dedicated project opens it after the bootstrap (`supabase/bootstrap/README.md`). | Asserts one switch row, no API-role privilege on it, the function grants and the four event rows. RLS-24 to RLS-29 (19.3; `FITNESS_DB_TESTS_PASSED 95 (local)`, 82 in live mode); the fresh-project replay (`run_local.sh --fresh`) equals the shared project except for this migration's two objects. Advisors. Rollback: the 002 body of `is_allowed()`, drop the table, set `active = false` on the four rows. |
 | 094 | `fitness_094_autoreg_1_6_0_stop_floor_next_load` (data; applied 2026-12-16, version 20261216172342 shared, 20261216172345 dedicated) | D157 | Registers `autoreg@1.6.0`, ENGINE_VERSION 1.38.0 (default params 1.0.10, constants_hash of the `autoreg` slice unchanged): the fatigue stop's load floor follows the next set's planned load. No DDL, no params change. | Checks inside the migration (constants_hash equal to 1.5.0, one module row for engine 1.38.0); advisors. |
 
 The user exposes the schema (F2, action 3) after 004 so the app can read reference data; the exposure can happen any time before the first app sync. Later migrations continue at 019 with the same process.
@@ -3579,7 +3714,7 @@ P2 is the same pattern on `session_events` with `payload = '{"pruned": true}'::j
 | L4 Pre-migration dump | `supabase db dump --db-url "$FITNESS_DB_URL" --schema fitness --data-only -f <dir>/fitness-data-<yyyyMMdd-HHmm>.sql` (F3); if the CLI cannot run its container, the equivalent `pg_dump "$FITNESS_DB_URL" --data-only --schema=fitness --no-owner --no-privileges -f ...` | Before every migration once real data exists | The user's machine outside the repository (default `%USERPROFILE%\FitnessBackups\`); the newest 10 dumps are kept | Claude Code runs the command; the user provides `FITNESS_DB_URL` as an environment variable, so the database password never appears in the repository, a command line in the transcript, or chat |
 | L5 Android Auto Backup | **Off** (D16, F21): `android:allowBackup="false"` and data-extraction rules that exclude everything (ANDROID.md 20.3) | n/a | n/a | No training or health data goes to the user's Google backup, and a reinstall never restores a stale database that would conflict with sync; L2 and L3 are the backups (open issue 17, resolved) |
 
-`fitness_private.allowed_users` is not dumped: migration 003 recreates it. Dumps and exports are never committed (21: `.gitignore` patterns).
+`fitness_private.allowed_users` is not dumped. On the shared project migration 003 recreates it; on the dedicated project (D151), which skips 003 and 062, its rows come from step 4.5 of `supabase/bootstrap/README.md`. `fitness_private.registration` is not dumped either: migration 093 reseeds it closed, so a restore on the dedicated project must reopen the switch (5.2) before anyone who is not allowlisted can use the app again. Dumps and exports are never committed (21: `.gitignore` patterns).
 
 Restore scenarios:
 
@@ -3713,7 +3848,7 @@ delete from fitness_private.allowed_users where user_id = :uid;
 commit;
 ```
 
-`:uid` stands for the UUID literal (the Supabase SQL editor has no psql variables). The order deletes referencing rows before their targets (plain foreign keys use `no action`). Whether the app should offer this as a user-facing action is open issue 15. Removing only the allowlist row blocks access without deleting anything.
+`:uid` stands for the UUID literal (the Supabase SQL editor has no psql variables). The order deletes referencing rows before their targets (plain foreign keys use `no action`). Whether the app should offer this as a user-facing action is open issue 15. Removing only the allowlist row blocks access without deleting anything, but only while the registration switch is closed (5.2); while it is open, every signed-in account keeps access without an allowlist row.
 
 ### 16.7 Files outside the database
 
@@ -3914,7 +4049,7 @@ The tests of 19.3 run as one forced-rollback block (19.2) with three actors:
 |-------|-------------|-----------------------------------------------|---------------------|
 | A, owner | yes (`owner`) | fixture user `fixture-user:owner` (19.6) | the real owner from `allowed_users` (the user's own id, read into a variable, never printed) |
 | B, second allowlisted user | yes (`member`, inserted inside the rolled-back transaction) | fixture user `fixture-user:member` (19.6), created in the local stack's own `auth.users` by the test setup | **not run** (see below) |
-| C, outsider | no | fixture user `fixture-user:outsider` | a synthetic UUID (`gen_random_uuid()`) that exists only in the JWT claims of the rolled-back transaction (an outsider never owns a row, and RLS rejects its writes before any foreign-key check, so no `auth.users` row is needed) |
+| C, outsider | no (with the registration switch closed; RLS-25 to RLS-27 open it inside the block) | fixture user `fixture-user:outsider` | a synthetic UUID (`gen_random_uuid()`) that exists only in the JWT claims of the rolled-back transaction (with the switch closed RLS rejects its writes before any foreign-key check, so no `auth.users` row is needed; with the switch open its own profile passes RLS and RLS-26 expects the `auth.users` foreign key to stop it, 23503) |
 
 C61: RLS tests use synthetic UUIDs inside rolled-back transactions and never the real id of another user of the shared project. On the live project a synthetic B cannot be allowlisted or own rows, because `allowed_users.user_id` and every `user_id` column reference `auth.users`, and the live `auth.users` is never written (inserting a user would also fire the chess trigger `on_auth_user_created`, section 2; CLAUDE.md allows only the three fitness schemas). The live run therefore covers the actors A and C: every outsider, grant, append-only, trigger, LWW and CHECK test. The tests whose actor column in 19.3 or 19.5 names B (isolation between two allowlisted users and cross-user composite foreign keys: RLS-02 to RLS-06, RLS-16 to RLS-18, the B part of RLS-22, RLS-23, FK-01, FK-05, FK-06) run only on a local Docker stack (`supabase start`, `supabase db reset` with the fitness migrations only), which is the preferred environment whenever Docker is available (open issue 14).
 
@@ -4006,6 +4141,8 @@ This register lists every numeric constant that this document introduces or reli
 | Privilege checks (17.4) | Live project | Catalog queries, no data | After every migration |
 | Kotlin `:data` tests (19.10) | JVM (Robolectric for Room) | Validators mirroring every CHECK, DTO round trips, LWW comparator, pull overlap, export determinism, privacy rules, the same fixtures | Every build |
 | Fixture files | `fixtures/db/real-week-2026-W41.json`, `fixtures/db/dst-2026-10-25.json` | One source for SQL inserts (generated by `:sim` `fixturegen`) and Kotlin tests | Shared |
+
+On the local stack, `supabase/tests/run_local.sh` applies the same migration list as a new fitness project (`supabase/bootstrap/README.md`: every applied migration except the user-specific ones in `supabase/bootstrap/fresh_skip.txt`, three of them replaced by their reference-data part, then `supabase/migrations/pending/`), plus the local fixture users in place of 003. The user-specific migrations cannot run there: they guard on, or repair, rows of the shared project's two users (045 stopped the local replay until 2026-12-16). `run_local.sh --fresh` replays the same list without the fixture users and runs the bootstrap verification instead of the tests.
 
 pgTAP is not installed on the shared project and is not added for tests (no extension changes beyond F5). The tests use PL/pgSQL `assert` and expected-exception blocks, which gives the same "plan, assert, report" structure.
 
@@ -4118,6 +4255,14 @@ Conventions:
 | RLS-21 | A | Select `fitness_review.v_set_facts` | 42501 (no `USAGE` on `fitness_review`) |
 | RLS-22 | A | Update an own row with a newer tuple and `user_id = B` | Row keeps `user_id = A` (trigger resets immutable columns, 7.1); B still sees nothing |
 | RLS-23 | B after `postgres` deletes B's allowlist row inside the block | Select B's own row from RLS-06 | 0 rows (the allowlist is evaluated on every statement) |
+| RLS-24 | A, `anon` | Select or update `fitness_private.registration`; privilege check | 42501; no privilege for `anon` or `authenticated` |
+| RLS-25 | C, switch open | `is_allowed()`; select `muscle_groups`, a global exercise, the published definition, A's fixture rows and every user table's rows with `user_id <> C` | true; reference and global rows visible; 0 rows of A or of any other user |
+| RLS-26 | C, switch open | Insert an own `profiles` row (local: success, and A then sees 0 rows for it; live: the synthetic C passes RLS and stops at the `auth.users` foreign key, 23503); insert a row with `user_id = A`; upsert with the id of A's gym; update A's session | 42501, 42501, 0 rows affected |
+| RLS-27 | C with `is_anonymous` true (JSON and string), and a JWT without `sub`, switch open | `is_allowed()`; select `muscle_groups` and C's own profile; insert a row | false; 0 rows; 42501 |
+| RLS-28 | C after the switch is closed again | `is_allowed()`; select `muscle_groups` and C's own profile; insert a row | false; 0 rows; 42501 (closing takes effect on the next statement) |
+| RLS-29 | A, then B (local) | `is_allowed()` and A's 16 fixture rows (B: reference data visible, A's session invisible) with the switch open and closed | Unchanged in both states: allowlisted users do not depend on the switch |
+
+RLS-24 to RLS-29 cover migration 093 (D151). The suite closes the switch at its start, so RLS-07 to RLS-10 and every other test run against the allowlist alone on either project, and it restores the original value before its final message; the block is rolled back anyway. The tests were also checked against four deliberately broken bodies of `is_allowed()` on the local stack (the 002 body, a body without the switch value, one without the `is_anonymous` test and one without the subject test): each makes RLS-25, RLS-07 or RLS-27 fail.
 
 ### 19.4 LWW and trigger tests
 

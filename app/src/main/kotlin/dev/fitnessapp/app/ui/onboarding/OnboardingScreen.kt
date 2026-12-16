@@ -1,6 +1,7 @@
 package dev.fitnessapp.app.ui.onboarding
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -40,8 +44,10 @@ import dev.fitnessapp.app.ui.common.MoreSection
 import dev.fitnessapp.app.ui.common.PrimaryButton
 import dev.fitnessapp.app.ui.common.ProgressBar
 import dev.fitnessapp.app.ui.common.Tile
+import dev.fitnessapp.app.ui.common.TileLabel
 import dev.fitnessapp.app.ui.common.TonalButton
 import dev.fitnessapp.app.ui.theme.Fit
+import dev.fitnessapp.app.ui.equipment.BeltSwitch
 import dev.fitnessapp.app.ui.equipment.EquipmentContent
 import dev.fitnessapp.app.ui.equipment.EquipmentViewModel
 import dev.fitnessapp.app.ui.reliability.ReliabilityContent
@@ -50,9 +56,19 @@ import kotlinx.coroutines.launch
 /** The M1a onboarding steps (UX 8.1); set/rep, goals, calendars and the challenge offer follow later milestones. */
 private enum class Step(val title: String) { ABOUT("About"), PROFILE("Profile"), RELIABILITY("Reliability"), EQUIPMENT("Your gym"), DONE("Done") }
 
-/** Resumable: the step index is saved after each completed step (UX 8.1). */
+/**
+ * Resumable: the step index is saved after each completed step (UX 8.1). The steps' view models (the gym checklist)
+ * live in a store of their own that is cleared when onboarding leaves the screen, not in the Activity's: an
+ * Activity-scoped one loaded the previous account's gym after a sign-out and a new account (D155). Like the entries of
+ * the main navigation, the store survives a configuration change.
+ */
 @Composable
 fun OnboardingScreen(c: AppContainer, onDone: () -> Unit) {
+    CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) { OnboardingSteps(c, onDone) }
+}
+
+@Composable
+private fun OnboardingSteps(c: AppContainer, onDone: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("onboarding", Context.MODE_PRIVATE) }
     var stepIndex by rememberSaveable { mutableIntStateOf(prefs.getInt("step", 0).coerceIn(0, Step.entries.size - 1)) }
@@ -82,22 +98,7 @@ fun OnboardingScreen(c: AppContainer, onDone: () -> Unit) {
                     Text("Optional, but the timer is only as reliable as these settings.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
                     ReliabilityContent(c)
                 }
-                Step.EQUIPMENT -> {
-                    val vm: EquipmentViewModel = viewModel(factory = viewModelFactory { initializer { EquipmentViewModel(c) } })
-                    val state by vm.state.collectAsState()
-                    Scrolling(
-                        primary = "Confirm equipment", onPrimary = {
-                            prefs.edit().putBoolean("equipment_later", false).apply()
-                            vm.save(confirmed = true) { next() }
-                        },
-                        secondary = "Later", onSecondary = {
-                            prefs.edit().putBoolean("equipment_later", true).apply()
-                            vm.save(confirmed = false) { next() }
-                        },
-                    ) {
-                        state?.let { EquipmentContent(it, vm) }
-                    }
-                }
+                Step.EQUIPMENT -> EquipmentStep(c, prefs) { next() }
                 Step.DONE -> Scrolling(primary = "Open Today", onPrimary = {
                     scope.launch {
                         c.profiles.completeOnboarding()
@@ -115,10 +116,76 @@ fun OnboardingScreen(c: AppContainer, onDone: () -> Unit) {
     }
 }
 
+/** Where the "Your gym" step is (D154): the choice first, then the Basic-Fit card or the checklist. */
+private enum class GymPath { CHOICE, BASIC_FIT, OTHER }
+
+/**
+ * UX 8.7 "Your gym" (D154): a choice between "I train at Basic-Fit" (the bundled preset, with the one question "I bring
+ * my own dip belt") and "Another gym" (the checklist with Confirm equipment / Later). Back returns to the choice. The
+ * step stays resumable: it is only marked done by one of the buttons, and the choice shows again after a restart.
+ */
+@Composable
+private fun EquipmentStep(c: AppContainer, prefs: android.content.SharedPreferences, onDone: () -> Unit) {
+    val vm: EquipmentViewModel = viewModel(factory = viewModelFactory { initializer { EquipmentViewModel(c) } })
+    val state by vm.state.collectAsState()
+    var path by rememberSaveable { mutableStateOf(GymPath.CHOICE) }
+    var ownBelt by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = path != GymPath.CHOICE) { path = GymPath.CHOICE }
+    when (path) {
+        GymPath.CHOICE -> Scrolling(primary = null) {
+            Text("Where do you train?", style = MaterialTheme.typography.headlineLarge)
+            Tile(spacing = 6.dp, onClick = { path = GymPath.BASIC_FIT }) {
+                Text("I train at Basic-Fit", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "The Basic-Fit machines, weights and dumbbells are set up for you; you can change anything later.",
+                    style = MaterialTheme.typography.bodyMedium, color = Fit.Muted,
+                )
+            }
+            Tile(spacing = 6.dp, onClick = { path = GymPath.OTHER }) {
+                Text("Another gym", style = MaterialTheme.typography.titleMedium)
+                Text("Tick what your gym has and set its weights.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
+            }
+        }
+        GymPath.BASIC_FIT -> Scrolling(
+            primary = "Use Basic-Fit setup", onPrimary = {
+                vm.useBasicFit(ownBelt) {
+                    prefs.edit().putBoolean("equipment_later", false).apply()
+                    onDone()
+                }
+            },
+            secondary = "Back", onSecondary = { path = GymPath.CHOICE },
+        ) {
+            Text("Basic-Fit", style = MaterialTheme.typography.headlineLarge)
+            Tile(spacing = 6.dp) {
+                TileLabel("Set up for you")
+                vm.basicFitSummary.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                Text("You can change anything later in Settings, Equipment.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+            }
+            Tile(spacing = 0.dp) {
+                BeltSwitch(ownBelt) { ownBelt = it }
+                Text("For weighted pull-ups and dips.", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+            }
+        }
+        GymPath.OTHER -> Scrolling(
+            primary = "Confirm equipment", onPrimary = {
+                prefs.edit().putBoolean("equipment_later", false).apply()
+                vm.save(confirmed = true) { onDone() }
+            },
+            secondary = "Later", onSecondary = {
+                prefs.edit().putBoolean("equipment_later", true).apply()
+                vm.save(confirmed = false) { onDone() }
+            },
+        ) {
+            state?.let { EquipmentContent(it, vm, offerBasicFit = false) }
+        }
+    }
+}
+
+/** A scrolling step with its buttons at the bottom; without [primary] (a choice of tiles) there are none. */
 @Composable
 private fun Scrolling(
-    primary: String,
-    onPrimary: () -> Unit,
+    primary: String?,
+    onPrimary: () -> Unit = {},
     secondary: String? = null,
     onSecondary: () -> Unit = {},
     enabled: Boolean = true,
@@ -129,9 +196,11 @@ private fun Scrolling(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) { content() }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (secondary != null) TonalButton(secondary, onSecondary, height = 58.dp)
-            PrimaryButton(primary, onPrimary, Modifier.weight(1f), enabled = enabled)
+        if (primary != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (secondary != null) TonalButton(secondary, onSecondary, height = 58.dp)
+                PrimaryButton(primary, onPrimary, Modifier.weight(1f), enabled = enabled)
+            }
         }
     }
 }

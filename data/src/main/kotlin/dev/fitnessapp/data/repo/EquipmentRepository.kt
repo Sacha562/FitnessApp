@@ -52,6 +52,9 @@ class EquipmentRepository(
 ) {
     val types: List<EquipmentType> by lazy { parseTypes(resource("/fitness/reference/equipment_types.json")) }
 
+    /** D154: the bundled Basic-Fit preset, validated against [types]. */
+    val basicFit: GymPreset by lazy { GymPreset.load(GymPreset.BASIC_FIT, types) }
+
     fun observeGyms(): Flow<List<GymEntity>> = db.gyms().observeAll()
     fun observeEquipment(): Flow<List<GymEquipmentEntity>> = db.gymEquipment().observeAll()
 
@@ -60,74 +63,123 @@ class EquipmentRepository(
 
     /** Writes the gym and every checklist row in one transaction (onboarding "Confirm equipment"). */
     suspend fun saveChecklist(gym: GymDraft, items: List<EquipmentDraft>, confirmed: Boolean) {
+        db.withTransaction { write({ gym }, items, confirmed) }
+        scheduler.request()
+    }
+
+    /**
+     * D154: applies a gym preset through the checklist's save, confirmed, so calibration revisions and the equipment
+     * events behave as for "Confirm equipment", and records `gym_preset_applied {preset, preset_version, own_belt}`.
+     * The preset's stations replace the gym's; [portable] (the dip belt and chalk rows, built by the checklist) are
+     * written with them. An existing gym keeps its name, and its keywords and opening hours when they are set; a new
+     * gym takes the preset's.
+     */
+    suspend fun applyPreset(preset: GymPreset, portable: List<EquipmentDraft>) {
+        val byKey = types.associateBy { it.key }
+        require(portable.all { byKey[it.equipmentType]?.portable == true }) { "only portable rows may join a preset" }
+        db.withTransaction {
+            write({ existing -> presetGym(preset.gym, existing) }, preset.equipment + portable, confirmed = true)
+            val ownBelt = portable.any { it.equipmentType == "dip_belt" && it.available }
+            telemetry.write(
+                EventDraft(
+                    type = "gym_preset_applied", entityType = "none",
+                    payload = mapOf(
+                        "preset" to JsonPrimitive(preset.preset),
+                        "preset_version" to JsonPrimitive(preset.version),
+                        "own_belt" to JsonPrimitive(ownBelt),
+                    ),
+                ),
+            )
+        }
+        scheduler.request()
+    }
+
+    /**
+     * The checklist save inside the caller's transaction: the gym (from [gymOf] of the stored gym) and every item.
+     * A row that would not change is not written, and confirming keeps the confirmation time of a row that is
+     * already confirmed and unchanged, so saving an unchanged checklist touches no row (D154).
+     */
+    private suspend fun write(gymOf: (GymEntity?) -> GymDraft, items: List<EquipmentDraft>, confirmed: Boolean) {
         val uid = ctx.requireUser()
         val now = ctx.nowMs()
-        db.withTransaction {
-            val existingGym = db.gyms().all().firstOrNull()
-            val gymRow = GymEntity(
+        val existingGym = db.gyms().all().firstOrNull()
+        val gym = gymOf(existingGym)
+        val hours = JsonText.canonical(Json.parseToJsonElement(gym.openingHoursJson))
+        val sameGym = existingGym != null && existingGym.deleted_at == null && existingGym.is_default &&
+            existingGym.name == gym.name && existingGym.location_keywords == gym.locationKeywords &&
+            runCatching { JsonText.canonical(Json.parseToJsonElement(existingGym.opening_hours)) }.getOrNull() == hours
+        val gymRow = if (sameGym) {
+            existingGym
+        } else {
+            GymEntity(
                 id = existingGym?.id ?: ctx.ids.next(), user_id = uid, client_updated_at = ctx.nextClientMs(),
                 device_id = ctx.device.deviceId(), app_version = ctx.appVersion, name = gym.name,
-                location_keywords = gym.locationKeywords, opening_hours = gym.openingHoursJson, is_default = true,
-            )
-            db.gyms().upsert(gymRow)
-            outbox.enqueue("gyms", gymRow.id, now)
-            val existing = db.gymEquipment().all().associateBy { it.equipment_type to (it.gym_id == null) }
-            val changed = mutableListOf<String>()
-            for (d in items) {
-                val type = types.first { it.key == d.equipmentType }
-                val old = existing[d.equipmentType to type.portable]
-                val scheme = JsonText.canonical(d.loadScheme)
-                val calibrationChanged = old != null && old.load_scheme != scheme
-                val row = GymEquipmentEntity(
-                    id = old?.id ?: ctx.ids.next(), user_id = uid, client_updated_at = ctx.nextClientMs(),
-                    device_id = ctx.device.deviceId(), app_version = ctx.appVersion,
-                    gym_id = if (type.portable) null else gymRow.id, equipment_type = d.equipmentType,
-                    label = d.label, available = d.available, scheme_type = d.loadScheme["type"]!!.jsonPrimitive.content,
-                    load_scheme = scheme, calibration_rev = (old?.calibration_rev ?: 1) + if (calibrationChanged) 1 else 0,
-                    calibration_source = d.calibrationSource,
-                    confirmed_at = if (confirmed) now else old?.confirmed_at,
-                )
-                if (old != null && old == row.copy(client_updated_at = old.client_updated_at, server_updated_at = old.server_updated_at)) continue
-                db.gymEquipment().upsert(row)
-                outbox.enqueue("gym_equipment", row.id, now)
-                if (old != null && old.available != row.available) {
-                    // UX 20.8 `equipment_changed {key, from, to}`: a station switched on or off in the checklist.
-                    telemetry.write(
-                        EventDraft(
-                            type = "equipment_changed", entityType = "gym_equipment", entityId = row.id,
-                            payload = mapOf("key" to JsonPrimitive(row.equipment_type), "from" to JsonPrimitive(old.available), "to" to JsonPrimitive(row.available)),
-                        ),
-                    )
-                }
-                if (calibrationChanged) {
-                    telemetry.write(
-                        EventDraft(
-                            type = "equipment_calibration_changed", entityType = "gym_equipment", entityId = row.id,
-                            payload = mapOf(
-                                "gym_equipment_id" to JsonPrimitive(row.id),
-                                "from_rev" to JsonPrimitive(old!!.calibration_rev),
-                                "to_rev" to JsonPrimitive(row.calibration_rev),
-                                "from_scheme" to Json.parseToJsonElement(old.load_scheme),
-                                "to_scheme" to Json.parseToJsonElement(row.load_scheme),
-                            ),
-                        ),
-                    )
-                }
-                if (old == null || d.changedFromDefault) changed += d.equipmentType
+                location_keywords = gym.locationKeywords, address_note = existingGym?.address_note,
+                opening_hours = hours, is_default = true,
+            ).also {
+                db.gyms().upsert(it)
+                outbox.enqueue("gyms", it.id, now)
             }
-            if (confirmed) {
+        }
+        val existing = db.gymEquipment().all().associateBy { it.equipment_type to (it.gym_id == null) }
+        for (d in items) {
+            val type = types.first { it.key == d.equipmentType }
+            val old = existing[d.equipmentType to type.portable]
+            val scheme = JsonText.canonical(d.loadScheme)
+            val calibrationChanged = old != null && old.load_scheme != scheme
+            val kept = GymEquipmentEntity(
+                id = old?.id ?: ctx.ids.next(), user_id = uid, client_updated_at = ctx.nextClientMs(),
+                device_id = ctx.device.deviceId(), app_version = ctx.appVersion,
+                gym_id = if (type.portable) null else gymRow.id, equipment_type = d.equipmentType,
+                label = d.label, available = d.available, scheme_type = d.loadScheme["type"]!!.jsonPrimitive.content,
+                load_scheme = scheme, calibration_rev = (old?.calibration_rev ?: 1) + if (calibrationChanged) 1 else 0,
+                calibration_source = d.calibrationSource, confirmed_at = old?.confirmed_at,
+            )
+            // Only the columns the checklist decides: the stamps (device, app version, times) of a row pulled from
+            // another phone, written by an older build or by a migration do not make it "changed".
+            val unchanged = old != null && old.deleted_at == null && old.user_id == kept.user_id &&
+                old.gym_id == kept.gym_id && old.label == kept.label && old.available == kept.available &&
+                old.scheme_type == kept.scheme_type && old.load_scheme == kept.load_scheme &&
+                old.calibration_source == kept.calibration_source
+            if (unchanged && (!confirmed || old.confirmed_at != null)) continue
+            val row = if (confirmed) kept.copy(confirmed_at = now) else kept
+            db.gymEquipment().upsert(row)
+            outbox.enqueue("gym_equipment", row.id, now)
+            if (old != null && old.available != row.available) {
+                // UX 20.8 `equipment_changed {key, from, to}`: a station switched on or off in the checklist.
                 telemetry.write(
                     EventDraft(
-                        type = "equipment_confirmed", entityType = "none",
+                        type = "equipment_changed", entityType = "gym_equipment", entityId = row.id,
+                        payload = mapOf("key" to JsonPrimitive(row.equipment_type), "from" to JsonPrimitive(old.available), "to" to JsonPrimitive(row.available)),
+                    ),
+                )
+            }
+            if (calibrationChanged) {
+                telemetry.write(
+                    EventDraft(
+                        type = "equipment_calibration_changed", entityType = "gym_equipment", entityId = row.id,
                         payload = mapOf(
-                            "profile_version" to JsonPrimitive(1),
-                            "changed_from_default" to JsonArray(items.filter { it.changedFromDefault }.map { JsonPrimitive(it.equipmentType) }),
+                            "gym_equipment_id" to JsonPrimitive(row.id),
+                            "from_rev" to JsonPrimitive(old!!.calibration_rev),
+                            "to_rev" to JsonPrimitive(row.calibration_rev),
+                            "from_scheme" to Json.parseToJsonElement(old.load_scheme),
+                            "to_scheme" to Json.parseToJsonElement(row.load_scheme),
                         ),
                     ),
                 )
             }
         }
-        scheduler.request()
+        if (confirmed) {
+            telemetry.write(
+                EventDraft(
+                    type = "equipment_confirmed", entityType = "none",
+                    payload = mapOf(
+                        "profile_version" to JsonPrimitive(1),
+                        "changed_from_default" to JsonArray(items.filter { it.changedFromDefault }.map { JsonPrimitive(it.equipmentType) }),
+                    ),
+                ),
+            )
+        }
     }
 
     /**
@@ -235,6 +287,20 @@ class EquipmentRepository(
         private val CLASS_STATIONS = linkedMapOf(
             "barbell" to "barbell", "dumbbell" to "dumbbells", "cable" to "cable_station", "smith" to "smith_machine",
         )
+
+        /**
+         * D154: the gym a preset is applied to. A new gym takes the preset's name, keywords and opening hours; an
+         * existing gym keeps its name, and its keywords and opening hours unless they are empty.
+         */
+        fun presetGym(preset: GymDraft, existing: GymEntity?): GymDraft {
+            if (existing == null) return preset
+            val hoursSet = runCatching { Json.parseToJsonElement(existing.opening_hours).jsonObject.isNotEmpty() }.getOrDefault(false)
+            return GymDraft(
+                name = existing.name.ifBlank { preset.name },
+                locationKeywords = existing.location_keywords.ifEmpty { preset.locationKeywords },
+                openingHoursJson = if (hoursSet) existing.opening_hours else preset.openingHoursJson,
+            )
+        }
 
         fun parseScheme(text: String): LoadScheme? = try {
             LoadScheme.parse(Json.parseToJsonElement(text).jsonObject)
