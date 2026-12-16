@@ -490,6 +490,8 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
                 session = snap.s, items = items, focusedId = focus, card = card, rest = activeRest,
                 pendingCount = snap.pending,
                 addOn = addOn, overrun = overrun,
+                // D156: the rule line goes once its item has no working sets left.
+                ruleLine = it.ruleLine?.takeIf { l -> ruleLineLive(l, items) },
             )
         }
         updateNotification(snap.s, card)
@@ -1438,6 +1440,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         c.appScope.launch { c.challengeSessions.undo(sessionId, line.seId, line.app, reasonCode, AppClock.nowMs() - line.at) }
     }
 
+    /** D156: X on the rule line hides it without undoing the rule; nothing is logged. */
     fun dismissRuleLine() = _ui.update { it.copy(ruleLine = null) }
 
     fun dismissRuleNotice() = _ui.update { it.copy(ruleNotice = null) }
@@ -2027,6 +2030,16 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     companion object {
         const val DEFAULT_REPS = 8
+
+        /**
+         * D156: the rule line's item still has working sets for the line to explain: it is open and, when it has a
+         * planned count, not all planned working sets are logged. A removed item (absent from [items]) has none.
+         */
+        fun ruleLineLive(line: RuleLine, items: List<ExerciseItem>): Boolean =
+            items.firstOrNull { it.se.id == line.seId }?.let { it.open && (it.planned == 0 || it.workingDone < it.planned) } == true
+
+        /** D156: the rule line shows only on the card of the item the rule changed ([cardSeId] the current card's item). */
+        fun ruleLineShows(line: RuleLine, cardSeId: String?): Boolean = cardSeId == line.seId
 
         /** How often the waiting next set's target is refitted (B13.7, D69); D140: 30 s, it moves only in overtime or without a timer. */
         private const val REST_FIT_TICK_MS = 30_000L

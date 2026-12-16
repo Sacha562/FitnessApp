@@ -24,14 +24,14 @@ the shared project (DATA_MODEL 13.1).
 
 Rehearse first on the local Docker stack: `supabase/tests/run_local.sh --fresh` replays exactly the list of section 2
 on an empty local database (no fixture users, no tests), prints the files it applied and the output of `verify.sql`,
-and writes the schema signature to `.localstack/fresh_signature.txt`. It must finish with `FRESH_REPLAY_APPLIED 111
+and writes the schema signature to `.localstack/fresh_signature.txt`. It must finish with `FRESH_REPLAY_APPLIED 112
 files` and the values of section 5 (with `registration open` false, because the rehearsal does not run the post-steps).
 Afterwards `supabase/tests/run_local.sh` (without an option) runs the SQL test suite on the same list plus the local
 fixture users and must print `FITNESS_DB_TESTS_PASSED 95 (local)`.
 
 ## 2. Migrations to apply, in this order
 
-Apply the 111 files below one by one with the MCP `apply_migration`, in exactly this order, and stop at the first error.
+Apply the 112 files below one by one with the MCP `apply_migration`, in exactly this order, and stop at the first error.
 The `name` of each call is the file name without its version prefix and without `.sql` (for example
 `fitness_001_schemas_and_roles`, `fitness_045_leg_press_plates_reference`, `fitness_093_open_registration`); the new
 project assigns its own versions. The order is the order in which the shared project received the migrations (the
@@ -155,6 +155,7 @@ those groups must run complete and in order. Migration 093 was applied to the sh
 | 109 | `supabase/migrations/20261209182629_fitness_091_oap_v1_17_0.sql` | `fitness_091_oap_v1_17_0` |
 | 110 | `supabase/migrations/20261209190459_fitness_092_params_1_0_10_autoreg_1_5_0.sql` | `fitness_092_params_1_0_10_autoreg_1_5_0` |
 | 111 | `supabase/migrations/20261216170407_fitness_093_open_registration.sql` | `fitness_093_open_registration` |
+| 112 | `supabase/migrations/20261216172342_fitness_094_autoreg_1_6_0_stop_floor_next_load.sql` | `fitness_094_autoreg_1_6_0_stop_floor_next_load` |
 
 ### How the bootstrap of 2026-12-16 was applied
 
@@ -173,8 +174,8 @@ editor route again must follow them:
 Afterwards the schema signature (`schema_signature.sql`) and a content fingerprint of every global row matched the
 shared project exactly, apart from timestamps. Because the dashboard route does not write
 `supabase_migrations.schema_migrations`, `list_migrations` on the new project starts with the first migration applied
-through the MCP; the authoritative registry of applied migrations stays DATA_MODEL 13.2. Migration 093 (place 111) is
-applied through the MCP.
+through the MCP; the authoritative registry of applied migrations stays DATA_MODEL 13.2. Migrations 093 (place 111) and 094 (place 112, D157) were
+applied through the MCP, to both projects.
 
 ## 3. Migrations that the new project skips, and why
 
@@ -268,7 +269,7 @@ same values, except where the table says otherwise.
 | rows fitness.muscle_groups / muscle_regions / equipment_types / reason_codes | 19 / 35 / 40 / 18 |
 | rows fitness.metric_defs / body_regions / symptom_codes | 16 / 15 / 9 |
 | rows fitness.session_event_types | 170 (the shared project has 166 until 093 is applied there) |
-| rows fitness.algo_params / algorithm_versions / catalog_releases | 11 / 98 / 9 |
+| rows fitness.algo_params / algorithm_versions / catalog_releases | 11 / 99 / 9 (98 before 094) |
 | rows fitness.exercises (global) / exercise_stimulus (global) / exercise_transfer_ratios | 162 / 546 / 34 |
 | rows fitness.challenge_definitions (global), published oap versions | 19, 19 |
 | active algo_params version, latest catalog release | 1.0.10, 1.0.8 |

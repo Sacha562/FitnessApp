@@ -566,7 +566,7 @@ that define them. A flag is not a reason; it is a fact about the set that rules 
 | Side logged (unilateral) | "Left logged · Undo" | 6 s |
 | Exercise skipped / removed / moved later | "Leg press skipped · Undo" | 6 s |
 | Suggestion applied (general item) | "Next sets: BW + 25 kg · Undo" | 6 s |
-| Challenge rule applied automatically (D14) | not a snackbar: the set card shows "Rule: pin 35 -> 40 lb · Undo" (11.10) | until the item's last set is logged |
+| Challenge rule applied automatically (D14) | not a snackbar: the set card shows "Rule: pin 35 -> 40 lb · Undo" (11.10) | on that item's card only, until the item's last set is logged or the item ends, or until dismissed with X (D156) |
 | Sets changed ("Add/remove sets", C63, D132) | none: the dialog's Cancel is the undo | — |
 | Session abandoned | "Session abandoned, 8 sets kept · Undo" | 10 s |
 | Calendar event written (Plan it) | "Added to calendar · Undo" | 6 s |
@@ -2279,7 +2279,11 @@ card shows the same line for the set that triggered it):
 ```
 
 * The prefill of every remaining set of that item already shows the new value; the "Rule: ..." line
-  stays on each of those sets so the user always sees why the value changed. Tapping the line (`>`)
+  stays on each of those sets so the user always sees why the value changed. It shows only on that
+  item's card, never on another exercise, and goes away once the item's last planned working set is
+  logged or the item is ended, skipped, swapped or removed (D156). An X beside Undo dismisses it for
+  the rest of the session without undoing the rule: the values stay, nothing is logged and Undo is no
+  longer offered for that application (D156). Tapping the line (`>`)
   opens the Why sheet with the rule text, its tag (A = from your program, P = approved proposal), the
   bindings it read and the rule id (for example `ins.A.oaa.calibrate`).
 * Every application is logged as `challenge_rule_applied {rule_id, rule_tag, proposal_id?,
