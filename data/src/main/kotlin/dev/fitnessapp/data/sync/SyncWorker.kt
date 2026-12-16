@@ -42,8 +42,12 @@ class SyncScheduler(
     /** Resolved on first use, so a disabled scheduler (sandbox, tests) never touches WorkManager. */
     private val workManagerProvider: () -> WorkManager,
     private val config: SyncConfig,
-    private val enabled: Boolean,
+    /** Read per call (D152): false in the sandbox build and for a phone without a syncing account. */
+    private val isEnabled: () -> Boolean,
 ) {
+    constructor(workManagerProvider: () -> WorkManager, config: SyncConfig, enabled: Boolean) : this(workManagerProvider, config, { enabled })
+
+    private val enabled: Boolean get() = isEnabled()
     private val workManager: WorkManager by lazy(workManagerProvider)
     private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 

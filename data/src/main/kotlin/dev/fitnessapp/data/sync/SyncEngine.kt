@@ -56,6 +56,8 @@ class SyncEngine(
     private val config: SyncConfig,
     private val nowMs: () -> Long,
     private val platformConfigHash: String,
+    /** False for a phone without a syncing account (D152): a run does nothing. */
+    private val active: () -> Boolean = { true },
     /** Called after every run that pulled rows, with the counts per table (the challenge refold, 4.11). */
     private val afterPull: suspend (Map<String, Int>) -> Unit = {},
 ) {
@@ -74,6 +76,10 @@ class SyncEngine(
     }
 
     suspend fun run(trigger: String): RunOutcome {
+        if (!active()) {
+            _state.value = SyncState.Idle
+            return RunOutcome.STOPPED
+        }
         remote.awaitAuthLoaded()
         val uid = remote.userId()
         if (uid == null) {

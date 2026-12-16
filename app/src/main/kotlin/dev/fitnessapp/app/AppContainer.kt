@@ -79,14 +79,23 @@ class AppContainer(private val context: Context) {
     val accessCheck: AccessCheck by lazy { AccessCheck(supabase) }
 
     val deviceIdentity: DeviceIdentity = DeviceIdentity(context)
-    val account: AccountStore = AccountStore(context)
+    val account: AccountStore = AccountStore(context, BuildConfig.LEGACY_SUPABASE_URL)
+
+    /** The server this build talks to (D151). */
+    val serverUrl: String get() = BuildConfig.SUPABASE_URL
+
+    /** D152: rows are queued and synced only for an account on this build's server (not local-only, not moved). */
+    fun syncActive(): Boolean = BuildConfig.SYNC_ENABLED && account.syncsWith(serverUrl)
     val ids = UuidV7Generator({ clock.now().toEpochMilli() })
     private val zone: () -> ZoneId = { ZoneId.of("Europe/Amsterdam") }
 
     val db: FitnessDatabase by lazy { FitnessDatabase.open(context, clock.now().toEpochMilli()) }
-    val outbox: OutboxWriter by lazy { OutboxWriter(db) }
+    val outbox: OutboxWriter by lazy { OutboxWriter(db) { syncActive() } }
     val writeContext: WriteContext by lazy {
-        WriteContext(deviceIdentity, BuildConfig.VERSION_NAME.take(40), clock, zone, ids) { supabase.auth.currentUserOrNull()?.id ?: account.userId() }
+        WriteContext(deviceIdentity, BuildConfig.VERSION_NAME.take(40), clock, zone, ids) {
+            // D152/D153: a local-only or moved phone writes as its own id; the auth client may hold a stale session.
+            if (account.syncsWith(serverUrl)) supabase.auth.currentUserOrNull()?.id ?: account.userId() else account.userId()
+        }
     }
     val telemetry: TelemetryWriter by lazy { TelemetryWriter(db, outbox, writeContext, EventRegistry.bundled()) }
 
@@ -115,12 +124,12 @@ class AppContainer(private val context: Context) {
     val reasons: ReasonVocabulary by lazy { ReasonVocabulary.parse(resource("/fitness/reference/reason_codes.json")) }
 
     val syncScheduler: SyncScheduler by lazy {
-        SyncScheduler({ WorkManager.getInstance(context) }, platformConfig.sync, enabled = BuildConfig.SYNC_ENABLED)
+        SyncScheduler({ WorkManager.getInstance(context) }, platformConfig.sync) { syncActive() }
     }
     val syncEngine: SyncEngine by lazy {
         SyncEngine(
             db, PostgrestSyncRemote(supabase), syncTables(db), outbox, telemetry, { deviceIdentity.deviceId() },
-            platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash,
+            platformConfig.sync, { clock.now().toEpochMilli() }, platformConfig.hash, active = { syncActive() },
         ) { pulled ->
             // Events or a newer fold from another device: refold the open enrollments (CHALLENGE_ENGINE 4.11).
             if (pulled.keys.any { it.startsWith("challenge_") }) {
@@ -220,6 +229,12 @@ class AppContainer(private val context: Context) {
         ExportRepository(db, outbox, telemetry, writeContext, syncScheduler, syncTables(db), { catalog.version }, { listOf(PARAMS_VERSION) })
     }
     val settings: LocalSettings by lazy { LocalSettings(context) }
+
+    /** D153: moves this phone's rows into the signed-in account on this build's server. */
+    val accountMover: dev.fitnessapp.app.account.AccountMover by lazy { dev.fitnessapp.app.account.AccountMover(this) }
+
+    /** D155: erases the phone's fitness data after a sign-out. */
+    val localWiper: dev.fitnessapp.app.account.LocalDataWiper by lazy { dev.fitnessapp.app.account.LocalDataWiper(this) }
     /** The calendar (ANDROID 16): reading, classification and the write-back to the test calendar (D39). */
     val calendar: dev.fitnessapp.app.calendar.CalendarSync by lazy { dev.fitnessapp.app.calendar.CalendarSync(this) }
     val idle: dev.fitnessapp.app.session.IdleWatcher by lazy { dev.fitnessapp.app.session.IdleWatcher(this) }

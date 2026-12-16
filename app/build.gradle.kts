@@ -45,6 +45,10 @@ android {
         buildConfigField("String", "TURNSTILE_BASE_URL", "\"${localProp("turnstile.baseUrl").ifEmpty { "https://chessanvil.com/" }}\"")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("boolean", "SYNC_ENABLED", "true")
+        // D151: "Create account" only in builds that point at the dedicated fitness project.
+        buildConfigField("boolean", "SIGNUP_ENABLED", "${localProp("signup.enabled") == "true"}")
+        // D153: accounts from before D151 belong to the shared project; a build on another URL moves their data.
+        buildConfigField("String", "LEGACY_SUPABASE_URL", "\"https://nuvjdvpqibqeyafzgaye.supabase.co\"")
         buildConfigField("boolean", "USER_CALENDAR_WRITES_ENABLED", "true")
         // In-app update check (D98): GitHub repository of the releases; automatic checks in the release build only.
         buildConfigField("String", "UPDATE_REPO", "\"Sacha562/FitnessApp\"")

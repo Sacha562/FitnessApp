@@ -81,7 +81,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             // Offline with an expired token the auth client reports no user while its refresh fails; the
             // remembered account keeps the app usable (offline-first) until an explicit sign-out.
             val user = c.supabase.auth.currentUserOrNull()
-            if (user != null) c.account.remember(user.id, user.email)
+            if (user != null) c.account.remember(user.id, user.email, c.serverUrl)
             if (c.account.userId() == null) {
                 _state.update { it.copy(gate = Gate.SIGNED_OUT) }
                 return@launch
@@ -93,7 +93,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun signIn(email: String, password: String, captchaToken: String?) = authenticate(email, password, captchaToken) {
-        c.supabase.auth.currentUserOrNull()?.let { u -> c.account.remember(u.id, u.email) }
+        c.supabase.auth.currentUserOrNull()?.let { u -> c.account.remember(u.id, u.email, c.serverUrl) }
         _state.update { it.copy(email = email.trim()) }
         check()
     }
@@ -117,7 +117,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         },
     ) {
         val u = c.supabase.auth.currentUserOrNull() ?: return@authenticate
-        c.account.remember(u.id, u.email)
+        c.account.remember(u.id, u.email, c.serverUrl)
         _state.update { it.copy(email = u.email ?: email.trim()) }
         c.sync.syncNow()
         onDone()
