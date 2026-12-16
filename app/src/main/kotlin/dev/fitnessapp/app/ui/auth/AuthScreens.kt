@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,24 +36,28 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fitnessapp.app.BuildConfig
+import dev.fitnessapp.app.ui.SIGNUP_MIN_PASSWORD
 import dev.fitnessapp.app.ui.common.FitTextField
 import dev.fitnessapp.app.ui.common.LinkButton
 import dev.fitnessapp.app.ui.common.PrimaryButton
+import dev.fitnessapp.app.ui.common.RoundIconButton
 import dev.fitnessapp.app.ui.common.Tile
 import dev.fitnessapp.app.ui.common.TonalButton
 import dev.fitnessapp.app.ui.theme.Fit
 
 /**
- * UX 8.2: sign in with the existing account; no sign-up, no stored password. With a Turnstile site key (D95)
- * "Sign in" first gets a fresh CAPTCHA token, which [onSignIn] receives; without one the token is null.
+ * UX 8.2: sign in with an email account; the password is never stored. With a Turnstile site key (D95) "Sign in"
+ * first gets a fresh CAPTCHA token, which [onSignIn] receives; without one the token is null. [notice] is an
+ * information line above the fields (D151: "Check your inbox ..."); [onBack] adds a back button.
  */
 @Composable
 fun SignInScreen(
     busy: Boolean, error: String?, onSignIn: (email: String, password: String, captchaToken: String?) -> Unit,
     onCaptchaError: (code: String) -> Unit,
-    initialEmail: String = "", subtitle: String = "Sign in with your existing account",
+    initialEmail: String = "", subtitle: String = "Sign in with your account",
     siteKey: String = BuildConfig.TURNSTILE_SITE_KEY, captchaBaseUrl: String = BuildConfig.TURNSTILE_BASE_URL,
     mfaPending: Boolean = false, onMfaCode: (code: String) -> Unit = {}, onMfaCancel: () -> Unit = {},
+    notice: String? = null, onBack: (() -> Unit)? = null,
 ) {
     if (mfaPending) {
         MfaCodeForm(busy, error, onMfaCode, onMfaCancel)
@@ -74,8 +80,10 @@ fun SignInScreen(
             Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (onBack != null) RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { if (!busy) onBack() })
             Text("Fitness", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp), color = Fit.Accent)
             Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = Fit.Muted)
+            if (notice != null) Tile(spacing = 4.dp) { Text(notice, style = MaterialTheme.typography.bodyMedium) }
             FitTextField(
                 value = email, onValueChange = { email = it }, label = "Email", singleLine = true, enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -97,6 +105,68 @@ fun SignInScreen(
                 PrimaryButton(
                     "Sign in", { if (siteKey.isEmpty()) onSignIn(email, password, null) else checking = true },
                     Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.isNotEmpty() && !checking,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * UX 8.2, D151: create an account with an email and a password. There is no email confirmation, so the account works
+ * at once; the CAPTCHA runs only in builds with a Turnstile site key (as on [SignInScreen]). The password must have
+ * at least [minPassword] characters before "Create account" is enabled.
+ */
+@Composable
+fun SignUpScreen(
+    busy: Boolean, error: String?, onSignUp: (email: String, password: String, captchaToken: String?) -> Unit,
+    onCaptchaError: (code: String) -> Unit,
+    initialEmail: String = "", subtitle: String = "Create your account",
+    siteKey: String = BuildConfig.TURNSTILE_SITE_KEY, captchaBaseUrl: String = BuildConfig.TURNSTILE_BASE_URL,
+    minPassword: Int = SIGNUP_MIN_PASSWORD, onBack: (() -> Unit)? = null,
+) {
+    var email by rememberSaveable { mutableStateOf(initialEmail) }
+    var password by rememberSaveable { mutableStateOf("") }
+    var show by rememberSaveable { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    if (checking) {
+        TurnstileDialog(
+            siteKey, captchaBaseUrl,
+            onToken = { t -> checking = false; onSignUp(email, password, t) },
+            onError = { c -> checking = false; onCaptchaError(c) },
+            onCancel = { checking = false },
+        )
+    }
+    Surface(Modifier.fillMaxSize(), color = Fit.Ground) {
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (onBack != null) RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", { if (!busy) onBack() })
+            Text("Fitness", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp), color = Fit.Accent)
+            Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = Fit.Muted)
+            FitTextField(
+                value = email, onValueChange = { email = it }, label = "Email", singleLine = true, enabled = !busy,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+            )
+            FitTextField(
+                value = password, onValueChange = { password = it }, label = "Password", singleLine = true, enabled = !busy,
+                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = { LinkButton(if (show) "Hide" else "Show", { show = !show }) },
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewPassword },
+                isError = error != null,
+                supportingText = {
+                    if (error != null) Text(error, color = Fit.Safety) else Text("At least $minPassword characters.", color = Fit.Muted)
+                },
+            )
+            Text("Creating an account needs internet; after that the app works offline.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
+            if (busy) {
+                Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp) }
+            } else {
+                PrimaryButton(
+                    "Create account", { if (siteKey.isEmpty()) onSignUp(email, password, null) else checking = true },
+                    Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.length >= minPassword && !checking,
                 )
             }
         }
@@ -135,12 +205,18 @@ private fun MfaCodeForm(busy: Boolean, error: String?, onCode: (String) -> Unit,
 
 private const val MFA_CODE_LENGTH = 6
 
-/** UX 8.3 and the other blocking states before onboarding. */
+/**
+ * UX 8.3, the other blocking states before onboarding and the steps of the move flow (D153): a message, the masked
+ * account, an optional [error] line and up to three actions.
+ */
 @Composable
-fun GateMessageScreen(title: String, body: String, email: String?, primary: String, onPrimary: () -> Unit, secondary: String?, onSecondary: () -> Unit) {
+fun GateMessageScreen(
+    title: String, body: String, email: String?, primary: String, onPrimary: () -> Unit, secondary: String?, onSecondary: () -> Unit,
+    tertiary: String? = null, onTertiary: () -> Unit = {}, error: String? = null,
+) {
     Surface(Modifier.fillMaxSize(), color = Fit.Ground) {
         Column(
-            Modifier.safeDrawingPadding().padding(16.dp),
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(32.dp))
@@ -149,8 +225,10 @@ fun GateMessageScreen(title: String, body: String, email: String?, primary: Stri
                 Text(body, style = MaterialTheme.typography.bodyLarge)
                 if (email != null) Text("Signed in as " + mask(email), style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
             }
+            if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = Fit.Safety)
             TonalButton(primary, onPrimary, Modifier.fillMaxWidth())
             if (secondary != null) TonalButton(secondary, onSecondary, Modifier.fillMaxWidth(), container = Fit.Tile)
+            if (tertiary != null) TonalButton(tertiary, onTertiary, Modifier.fillMaxWidth(), container = Fit.Tile)
         }
     }
 }
