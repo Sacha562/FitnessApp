@@ -127,6 +127,21 @@ class AccountMoverTest {
     }
 
     @Test
+    fun `a moved account that signed out (D155) still moves, and the new account is signed in`() = blocking {
+        store.remember("0a0a0a0a-0000-4000-8000-000000000001", "a@b.c", legacy)
+        store.markSignedOut()
+        seed("0a0a0a0a-0000-4000-8000-000000000001")
+
+        (mover.moveIntoSignedInAccount() is AccountMover.Outcome.Moved) shouldBe true
+
+        store.userId() shouldBe new
+        store.syncsWith(current) shouldBe true
+        store.signedOut() shouldBe false
+        deps.adopted.map { it.first } shouldBe listOf("moved")
+        deps.syncs shouldBe 1
+    }
+
+    @Test
     fun `an account with fitness data is refused and signed out, the phone stays as it was`() = blocking {
         val local = store.startLocal()
         seed(local)

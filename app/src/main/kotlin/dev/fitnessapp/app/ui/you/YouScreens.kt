@@ -48,6 +48,7 @@ import dev.fitnessapp.app.ui.auth.MOVED_LINE
 import dev.fitnessapp.app.ui.auth.mask
 import dev.fitnessapp.app.ui.common.DockedBar
 import dev.fitnessapp.app.ui.common.FitScaffold
+import dev.fitnessapp.app.ui.common.LinkButton
 import dev.fitnessapp.app.ui.common.MoreSection
 import dev.fitnessapp.app.ui.common.PrimaryButton
 import dev.fitnessapp.app.ui.common.Tile
@@ -89,11 +90,12 @@ fun YouRoute(
     onProgress: () -> Unit = {},
     onChallenges: () -> Unit = {},
     onSetUpAccount: () -> Unit = {},
+    onSignIn: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val app by appVm.state.collectAsState()
-    // D152/D153: (mode, moved) decide whether this phone syncs; re-read when they change (a finished move).
-    val syncing = remember(app.mode, app.moved) { c.syncActive() }
+    // D152/D153/D155: (mode, moved, signed out) decide whether this phone syncs; re-read when they change.
+    val syncing = remember(app.mode, app.moved, app.signedOut) { c.syncActive() }
     // The Challenges row's subtitle (D114): the open challenge's name, else an invitation to browse.
     var challenge by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
@@ -107,8 +109,9 @@ fun YouRoute(
     val dead by c.sync.observeDeadLetters().collectAsState(initial = 0)
     val pending = PendingStatus.of(syncState, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync)
     var weighIn by remember { mutableStateOf(false) }
-    var signOutBlocked by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    // D155: the erase warning of a signed-out phone, with the number of changes that never reached the server.
+    var confirmErase by remember { mutableStateOf<Int?>(null) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -132,7 +135,7 @@ fun YouRoute(
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Prompts", "Questions before and after a session", onPrompts)
             TileDivider(Modifier.padding(horizontal = 10.dp))
-            NavRow("Data and sync", dataSyncSubtitle(syncing, dead, pending), onDataSync)
+            NavRow("Data and sync", dataSyncSubtitle(syncing, dead, pending, app.signedOut), onDataSync)
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Equipment", "Your gym and what it has", onEquipment)
             TileDivider(Modifier.padding(horizontal = 10.dp))
@@ -145,6 +148,7 @@ fun YouRoute(
         // UX 15.12 by account mode (D152, D153, D155).
         Tile(spacing = 8.dp) {
             TileLabel("Account")
+            val owner = (app.email ?: c.account.email())?.let(::mask) ?: "—"
             when {
                 app.mode == AccountMode.LOCAL -> {
                     Text("No account", style = MaterialTheme.typography.titleMedium)
@@ -156,11 +160,15 @@ fun YouRoute(
                     Text(MOVED_LINE, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
                     TonalButton("Create account or sign in", onSetUpAccount)
                 }
+                app.signedOut -> {
+                    Text(SIGNED_OUT_LINE, style = MaterialTheme.typography.titleMedium)
+                    Text("$owner · your data stays on this phone.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
+                    TonalButton("Sign in", onSignIn)
+                    LinkButton("Erase this phone's data", { scope.launch { confirmErase = appVm.unuploadedChanges() } })
+                }
                 else -> {
-                    Text("Signed in as " + ((app.email ?: c.account.email())?.let(::mask) ?: "—"), style = MaterialTheme.typography.bodyMedium)
-                    TonalButton("Sign out", {
-                        scope.launch { if (appVm.canSignOut()) confirmSignOut = true else signOutBlocked = true }
-                    })
+                    Text("Signed in as $owner", style = MaterialTheme.typography.bodyMedium)
+                    TonalButton("Sign out", { confirmSignOut = true })
                 }
             }
         }
@@ -176,7 +184,7 @@ fun YouRoute(
         weighIn = false
         scope.launch { c.bodyweight.logWeighIn(kg) }
     }
-    // D155: signing out erases the phone's fitness data; the server keeps it.
+    // D155: signing out keeps the phone's data and stops sync until the account signs in again.
     if (confirmSignOut) AlertDialog(
         onDismissRequest = { confirmSignOut = false },
         title = { Text("Sign out?") },
@@ -184,24 +192,60 @@ fun YouRoute(
         confirmButton = { TextButton(onClick = { confirmSignOut = false; appVm.signOut() }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
     )
-    if (signOutBlocked) AlertDialog(
-        onDismissRequest = { signOutBlocked = false },
-        title = { Text("Not uploaded yet") },
-        text = { Text("Some changes aren't uploaded yet and would be lost. Sync first.") },
-        confirmButton = { TextButton(onClick = { signOutBlocked = false; c.sync.syncNow() }) { Text("Sync now") } },
-        dismissButton = { TextButton(onClick = { signOutBlocked = false }) { Text("Cancel") } },
-    )
+    confirmErase?.let { n ->
+        EraseWarningDialog(
+            eraseWarning(app.email ?: c.account.email(), null, n), "Erase",
+            onConfirm = { confirmErase = null; appVm.eraseSignedOut() }, onDismiss = { confirmErase = null },
+        )
+    }
 }
 
 /** D155 / UX 15.12: the sign-out confirmation. */
 internal const val SIGN_OUT_CONFIRM =
-    "Your data will be removed from this phone. It is kept in your account and comes back when you sign in again."
+    "Your data stays on this phone and the app keeps working offline. Nothing syncs until you sign in again; " +
+        "changes you make meanwhile upload then."
+
+/** D155 / UX 9.2, 15.11, 15.12: a signed-out account's status on Today, Data and sync and the Account tile. */
+internal const val SIGNED_OUT_LINE = "Signed out: not syncing"
+
+/** D155 / UX 8.2: the subtitle of the sign-in form opened on a signed-out phone. */
+internal const val SIGNED_OUT_SIGN_IN = "Sign in to sync this phone's data again."
 
 /**
- * The Data and sync row's status line (UX 15.1): "On this phone only" while the phone does not sync (D152, D153),
- * else failed uploads, then waiting uploads, else "Everything uploaded".
+ * D155 / UX 8.2, 15.12: the erase warning. [owner] is the email of the account whose data the phone holds,
+ * [newAccount] the account that signed in (null for Settings' "Erase this phone's data"), [unuploaded] the changes
+ * that never reached the server (outbox and dead letters). Emails are masked.
  */
-internal fun dataSyncSubtitle(syncing: Boolean, dead: Int, pending: PendingStatus): String = when {
+internal fun eraseWarning(owner: String?, newAccount: String?, unuploaded: Int): String {
+    val who = owner?.let(::mask) ?: "another account"
+    val erase = if (newAccount != null) "Signing in as ${mask(newAccount)} erases it from this phone" else "Erasing removes it from this phone"
+    val lost = when {
+        unuploaded == 1 -> " 1 change was never uploaded and will be lost."
+        unuploaded > 1 -> " $unuploaded changes were never uploaded and will be lost."
+        else -> ""
+    }
+    return "This phone holds the data of $who. $erase; $who keeps its copy on the server.$lost"
+}
+
+/** D155: the erase warning dialog, "Erase this phone's data?" with [confirm] and Cancel. */
+@Composable
+fun EraseWarningDialog(text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Erase this phone's data?") },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * The Data and sync row's status line (UX 15.1): "Not syncing: signed out" for a signed-out account (D155), "On this
+ * phone only" while the phone does not sync (D152, D153), else failed uploads, then waiting uploads, else "Everything
+ * uploaded".
+ */
+internal fun dataSyncSubtitle(syncing: Boolean, dead: Int, pending: PendingStatus, signedOut: Boolean = false): String = when {
+    signedOut -> "Not syncing: signed out"
     !syncing -> "On this phone only"
     dead > 0 -> failedLine(dead)
     pending is PendingStatus.Offline -> "Offline · ${pending.count} saved on this phone"
@@ -235,15 +279,16 @@ private fun SubScreen(title: String, onBack: () -> Unit, bottom: (@Composable ()
 
 /**
  * You > Data and sync (UX 15.11, ANDROID.md 9.7 and 20.4, D17); the export is on demand only (D128). A phone that does
- * not sync ([syncing] false) shows that instead of the sync state, "Sync now", the retries and the recovery: with the
- * way to an account when its rows must move first ([movable]: local-only, D152, or moved, D153), or "Sync is off in
- * this build" for an account in a build without sync (the sandbox, F27).
+ * not sync ([syncing] false) shows that instead of the sync state, "Sync now", the retries and the recovery: "Sign in"
+ * for a signed-out account ([signedOut], D155), the way to an account when its rows must move first ([movable]:
+ * local-only, D152, or moved, D153), or "Sync is off in this build" for an account in a build without sync (the
+ * sandbox, F27).
  */
 @Composable
 fun DataSyncRoute(
     c: AppContainer, onBack: () -> Unit, onSignIn: () -> Unit = {},
     syncing: Boolean = c.syncActive(), moved: Boolean = false, onSetUpAccount: () -> Unit = {},
-    movable: Boolean = c.account.needsMove(c.serverUrl),
+    movable: Boolean = c.account.needsMove(c.serverUrl), signedOut: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -273,11 +318,21 @@ fun DataSyncRoute(
     val state by c.sync.state.collectAsState()
     val outbox by c.sync.observeOutbox().collectAsState(initial = 0 to null)
     val dead by c.sync.observeDeadLetters().collectAsState(initial = 0)
+    // D155: the user's own waiting changes, without telemetry rows (screen views keep queuing them while signed out).
+    val changes by remember { c.db.outbox().observeChangeCount() }.collectAsState(initial = 0)
     val pending = PendingStatus.of(state, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync)
     var confirmRepush by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     SubScreen("Data and sync", onBack) {
-        if (!syncing && !movable) Tile(spacing = 8.dp) {
+        if (signedOut) Tile(spacing = 8.dp) {
+            TileLabel("Sync")
+            Text(SIGNED_OUT_LINE, style = MaterialTheme.typography.titleLarge)
+            Text(
+                listOfNotNull(signedOutLine(changes), failedLine(dead).takeIf { dead > 0 }).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            PrimaryButton("Sign in", onSignIn, Modifier.fillMaxWidth().padding(top = 4.dp))
+        } else if (!syncing && !movable) Tile(spacing = 8.dp) {
             TileLabel("Sync")
             Text("Sync is off in this build", style = MaterialTheme.typography.titleLarge)
             Text("Your changes stay on this phone.", style = MaterialTheme.typography.bodyMedium)
@@ -309,7 +364,7 @@ fun DataSyncRoute(
         Tile(spacing = 8.dp) {
             TileLabel("Backup")
             Text(
-                if (syncing) "The export is your offline copy; signing in after a reinstall restores the rest."
+                if (syncing || signedOut) "The export is your offline copy; signing in after a reinstall restores the rest."
                 else "The export is your only copy outside this phone.",
                 style = MaterialTheme.typography.bodySmall, color = Fit.Muted,
             )
@@ -400,6 +455,13 @@ fun EquipmentRoute(c: AppContainer, onBack: () -> Unit) {
 @Composable
 fun ReliabilityRoute(c: AppContainer, onBack: () -> Unit) {
     SubScreen("Rest timer reliability", onBack) { ReliabilityContent(c, showStats = true) }
+}
+
+/** D155 / UX 15.11: what a signed-out phone keeps for upload ([waiting]: the outbox rows without telemetry). */
+internal fun signedOutLine(waiting: Int): String = when (waiting) {
+    0 -> "Your data stays on this phone. New changes upload when you sign in again."
+    1 -> "1 change waits on this phone and uploads when you sign in again."
+    else -> "$waiting changes wait on this phone and upload when you sign in again."
 }
 
 /** "5 changes could not be uploaded" (dead letters, ANDROID.md 9.5). */

@@ -9,8 +9,9 @@ import dev.fitnessapp.data.sync.isAppendTable
  * `INSERT OR IGNORE` on `(table_name, row_id)` followed by `gen + 1`, so one entry per row and an edit made
  * while a push is in flight is pushed again.
  *
- * [enabled] is false for a phone without a syncing account (D152: local-only or moved): nothing is queued, and a
- * later move into an account (D153) queues every row at once.
+ * [enabled] is false for a phone without an account on the build's server (D152: local-only or moved): nothing is
+ * queued, and a later move into an account (D153) queues every row at once. A signed-out account (D155) still queues,
+ * so its changes upload once it signs in again.
  */
 class OutboxWriter(private val db: FitnessDatabase, private val enabled: () -> Boolean = { true }) {
     suspend fun enqueue(table: String, rowId: String, nowMs: Long) {

@@ -55,7 +55,7 @@ class FitnessApplication : Application(), Configuration.Provider {
         installCrashHandler()
         val failed = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Throwable>>())
         fun step(name: String, block: () -> Unit) = runCatching(block).onFailure { failed += name to it }
-        // D155: a sign-out erase that the app did not finish (it died mid-way, or the erase threw) finishes before
+        // D155: an erase that the app did not finish (it died mid-way, or the erase threw) finishes before
         // anything else of this process can write. It blocks only when one is recorded. If it fails again it stays
         // recorded: the phone has no account, and the welcome screen's choices finish it first.
         if (container.account.wipePending()) {

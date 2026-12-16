@@ -386,7 +386,8 @@ Full spec: [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md).
   snapshots, telemetry events, a rebuildable estimator cache).
 - **Sync**: the phone is the source of truth; an outbox pushes changes with plain upserts; a server
   trigger resolves conflicts by last-writer-wins on the client timestamp; pulls use a server cursor
-  with a 120 s overlap. Sign-out and reinstall are blocked while unsynced data exists.
+  with a 120 s overlap. Reinstall is blocked while unsynced data exists; sign-out keeps the phone's data
+  and its upload queue (D155).
 - **Migrations**: SQL files in the repo, applied through the Supabase MCP after you've seen them; never
   `db push` or `config push` (they would collide with the chess app's 55 migrations and settings);
   advisors checked after each one.

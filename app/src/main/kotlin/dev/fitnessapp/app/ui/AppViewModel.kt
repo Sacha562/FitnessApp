@@ -13,6 +13,7 @@ import io.github.jan.supabase.auth.mfa.AuthenticatorAssuranceLevel
 import io.github.jan.supabase.auth.mfa.MfaLevel
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserMfaFactor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -89,8 +90,9 @@ internal fun classifyMfaError(e: Throwable): Pair<String, String> {
 
 /**
  * Which top-level flow the app shows (UX 8.1): the welcome screen and its forms (D151, D152), the access check and
- * its rejection, onboarding or the main app. [SIGNING_OUT] covers the erase of D155, and stays with an error and
- * "Try again" when the erase failed.
+ * its rejection, onboarding or the main app. [SIGNING_OUT] covers the erase of D155 (the rejection screen's sign-out,
+ * another account signing in on a signed-out phone, "Erase this phone's data"), and stays with an error and "Try
+ * again" when the erase failed.
  */
 enum class Gate { STARTING, WELCOME, SIGN_IN, SIGN_UP, CHECKING, NOT_ALLOWED, SCHEMA_NOT_EXPOSED, OFFLINE, ONBOARDING, READY, SIGNING_OUT }
 
@@ -98,12 +100,12 @@ enum class Gate { STARTING, WELCOME, SIGN_IN, SIGN_UP, CHECKING, NOT_ALLOWED, SC
 internal enum class StartRoute { WELCOME, READY, ONBOARDING, CHECK }
 
 /**
- * The start route: no account opens the welcome screen; a local-only or moved phone never talks to the server and
- * opens by its profile; a syncing account that has not finished onboarding runs the access check first.
+ * The start route: no account opens the welcome screen; a local-only, moved or signed-out phone (D155) never talks to
+ * the server and opens by its profile; a syncing account that has not finished onboarding runs the access check first.
  */
-internal fun startRoute(mode: AccountMode, moved: Boolean, onboarded: Boolean): StartRoute = when {
+internal fun startRoute(mode: AccountMode, moved: Boolean, onboarded: Boolean, signedOut: Boolean = false): StartRoute = when {
     mode == AccountMode.NONE -> StartRoute.WELCOME
-    mode == AccountMode.LOCAL || moved -> if (onboarded) StartRoute.READY else StartRoute.ONBOARDING
+    mode == AccountMode.LOCAL || moved || signedOut -> if (onboarded) StartRoute.READY else StartRoute.ONBOARDING
     onboarded -> StartRoute.READY
     else -> StartRoute.CHECK
 }
@@ -142,14 +144,27 @@ data class AppState(
     val formEmail: String = "",
     /** The open step of the move flow (D153), null while it is closed. */
     val move: MoveStep? = null,
-    /** Sign-out could not erase the phone's data (D155); shown on the signing-out screen with "Try again". */
+    /** The phone's data could not be erased (D155); shown on the signing-out screen with "Try again". */
     val signOutError: String? = null,
     /**
-     * The "Server needs an update" and "No connection" screens may offer "Sign out" (UX 8.3): nothing waits for upload
-     * and no dead letter is left, the rule of Settings' sign-out, which erases the phone (D155).
+     * The account signed out (D155): the phone keeps its data and works offline, changes wait for upload and nothing
+     * syncs; Settings, Data and sync and Today offer "Sign in". False for a moved account (D153), which keeps its move.
      */
-    val mayLeave: Boolean = false,
-)
+    val signedOut: Boolean = false,
+    /** Another account signed in on a signed-out phone (D155): the erase warning is open and the new session waits. */
+    val switchPrompt: SwitchPrompt? = null,
+    /** The [Gate.SIGNING_OUT] screen erases without a sign-out (D155: another account, "Erase this phone's data"). */
+    val erasing: Boolean = false,
+) {
+    /** "y***@e***.com" (UX 8.3), or null without an email. */
+    val maskedEmail: String? get() = email?.let(::mask)
+}
+
+/**
+ * D155: the erase warning shown when another account signed in on a signed-out phone: whose data the phone holds
+ * ([owner]), the account that signed in ([newAccount]) and how many changes never reached the server ([unuploaded]).
+ */
+data class SwitchPrompt(val owner: String?, val newAccount: String?, val unuploaded: Int)
 
 /** UX 8.2: "Use without an account" failed. */
 internal const val LOCAL_START_ERROR = "Couldn't start the app without an account. Try again."
@@ -163,7 +178,9 @@ internal const val SIGN_OUT_ERROR = "Couldn't remove this phone's data. Try agai
  * pulls an existing profile (a reinstall keeps its onboarding), and only then is a local profile created; nothing is
  * written locally before access is granted. Once onboarded the app opens offline without any check. A local-only
  * phone and a moved one (D153) never call the server at start, and their auth user is never remembered: their data
- * reaches an account only through the move flow ([moveSignIn], [moveSignUp]).
+ * reaches an account only through the move flow ([moveSignIn], [moveSignUp]). Sign-out keeps the phone's data and
+ * the account (D155, [signOut]); a signed-out phone opens offline as well, until [reauth] signs the account back in
+ * or another account takes the phone after the erase ([confirmSwitch]).
  */
 class AppViewModel(private val c: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow(AppState())
@@ -174,6 +191,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             runCatching { c.supabase.auth.awaitInitialization() }
             val mode = c.account.mode()
             val moved = c.account.serverMoved(c.serverUrl)
+            val signedOut = c.account.signedOut()
             when {
                 mode == AccountMode.NONE -> {
                     // A session without an account (a sign-in that never finished): start clean, locally only.
@@ -184,21 +202,32 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                     // A recorded move keeps its session: it belongs to the new account the move is finishing into.
                     if (c.account.pendingAdoption() == null) runCatching { c.supabase.auth.clearSession() }
                 }
+                signedOut -> {
+                    // D155: a session here is from a sign-in that never finished (the erase warning or the code step
+                    // was open when the app died). It is dropped; the phone stays signed out with its data.
+                    if (c.supabase.auth.currentSessionOrNull() != null) runCatching { c.supabase.auth.clearSession() }
+                }
                 mode == AccountMode.SERVER -> {
                     // Offline with an expired token the auth client reports no user while its refresh fails; the
                     // remembered account keeps the app usable (offline-first) until an explicit sign-out.
                     val user = c.supabase.auth.currentUserOrNull()
-                    if (user != null) c.account.remember(user.id, user.email, c.serverUrl)
+                    if (user != null && user.id != c.account.userId()) {
+                        // A D94 sign-in with another account that died before its own sign-out: never switch without
+                        // the erase (D155); the session is dropped and the remembered account stays.
+                        runCatching { c.supabase.auth.clearSession() }
+                    } else if (user != null) {
+                        c.account.remember(user.id, user.email, c.serverUrl)
+                    }
                 }
                 else -> Unit
             }
             refreshAccount()
             val profile = when {
                 mode == AccountMode.NONE -> null
-                mode == AccountMode.LOCAL || moved -> c.profiles.get() ?: c.profiles.ensure()
+                mode == AccountMode.LOCAL || moved || signedOut -> c.profiles.get() ?: c.profiles.ensure()
                 else -> c.profiles.get()
             }
-            when (startRoute(mode, moved, profile?.onboarding_completed_at != null)) {
+            when (startRoute(mode, moved, profile?.onboarding_completed_at != null, signedOut)) {
                 StartRoute.WELCOME -> _state.update { it.copy(gate = Gate.WELCOME) }
                 StartRoute.READY -> _state.update { it.copy(gate = Gate.READY) }
                 StartRoute.ONBOARDING -> _state.update { it.copy(gate = Gate.ONBOARDING) }
@@ -207,13 +236,23 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Copies the account store's mode, moved flag and email into the state (D152, D153). */
+    /**
+     * Copies the account store's mode, moved flag, sign-out (D155) and email into the state (D152, D153). A signed-out
+     * phone shows its own account's email: the auth client may hold another account's session while the erase warning
+     * is open.
+     */
     private fun refreshAccount() {
         val mode = c.account.mode()
+        val moved = c.account.serverMoved(c.serverUrl)
+        val signedOut = c.account.signedOut()
         _state.update {
             it.copy(
-                mode = mode, moved = c.account.serverMoved(c.serverUrl),
-                email = if (mode == AccountMode.SERVER) c.supabase.auth.currentUserOrNull()?.email ?: c.account.email() else null,
+                mode = mode, moved = moved, signedOut = signedOut && !moved,
+                email = when {
+                    mode != AccountMode.SERVER -> null
+                    signedOut -> c.account.email()
+                    else -> c.supabase.auth.currentUserOrNull()?.email ?: c.account.email()
+                },
             )
         }
     }
@@ -246,15 +285,16 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     /**
      * The auth user becomes the phone's account, then the access check and onboarding run (UX 8.2-8.3). A phone
-     * without an account first erases what is left on it (D155), so the account starts empty.
+     * without an account first erases what is left on it (D155), so the account starts empty. Returns false when the
+     * account was not taken (the session is signed out and the error set).
      */
-    private suspend fun rememberSignedIn(email: String) {
-        val u = c.supabase.auth.currentUserOrNull() ?: return
+    private suspend fun rememberSignedIn(email: String): Boolean {
+        val u = c.supabase.auth.currentUserOrNull() ?: return false
         if (!mayRemember(c.account.mode(), c.account.serverMoved(c.serverUrl))) {
             // The phone already holds rows of a local-only or moved account; they reach an account only by the move.
             runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
             _state.update { it.copy(error = "This phone already holds data. Close the app, open it again and set up the account in Settings.") }
-            return
+            return false
         }
         if (c.account.mode() == AccountMode.NONE) {
             try {
@@ -262,13 +302,14 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             } catch (e: Exception) {
                 runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
                 _state.update { it.copy(error = SIGN_OUT_ERROR) }
-                return
+                return false
             }
         }
         c.account.remember(u.id, u.email, c.serverUrl)
         refreshAccount()
         _state.update { it.copy(email = u.email ?: email.trim(), notice = null) }
         check()
+        return true
     }
 
     /**
@@ -305,16 +346,20 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /**
-     * Sign in again after the session expired (D94): only the remembered account is accepted, so one account's
-     * rows are never uploaded under another; then the upload resumes. No access check, no onboarding. Only offered
-     * while the phone syncs (D152), so the account is never local-only or moved here.
+     * Sign in again: after the session expired (D94), or after a sign-out (D155). The remembered account signs back in
+     * (a sign-out ends), the upload resumes and the form closes; no access check, no onboarding. After an expired
+     * session only that account is accepted, so one account's rows are never uploaded under another. A signed-out
+     * phone also takes another account, but only after the erase warning ([SwitchPrompt]): the new session waits for
+     * [confirmSwitch] (erase, then the sign-in continues as from the welcome screen) or [cancelSwitch]. Offered only for
+     * an account on this build's server, never for a local-only or moved one (D152, D153).
      */
     fun reauth(email: String, password: String, captchaToken: String?, onDone: () -> Unit) = authenticate(
         email, password, captchaToken,
         accept = {
             val u = c.supabase.auth.currentUserOrNull()
             val remembered = c.account.userId()
-            val ok = u != null && remembered != null && u.id == remembered && c.syncActive()
+            // The account belongs to this build's server (not whether it syncs now: a signed-out account does not).
+            val ok = u != null && remembered != null && c.account.syncsWith(c.serverUrl) && (u.id == remembered || c.account.signedOut())
             if (!ok) {
                 runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
                 val who = c.account.email()?.let(::mask) ?: "another account"
@@ -324,11 +369,78 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         },
     ) {
         val u = c.supabase.auth.currentUserOrNull() ?: return@authenticate
+        if (u.id != c.account.userId()) {
+            if (!c.account.signedOut()) {
+                runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
+                return@authenticate
+            }
+            // D155: another account on a signed-out phone: the erase warning first.
+            val n = unuploadedChanges()
+            _state.update { it.copy(switchPrompt = SwitchPrompt(c.account.email(), u.email ?: email.trim(), n)) }
+            return@authenticate
+        }
         c.account.remember(u.id, u.email, c.serverUrl)
+        refreshAccount()
         _state.update { it.copy(email = u.email ?: email.trim()) }
         c.sync.syncNow()
         onDone()
     }
+
+    /**
+     * D155: changes that never reached the server, the number the erase warnings name: the rows waiting in the outbox
+     * and the dead letters. Telemetry rows (`session_events`) are not counted: screen views keep queuing them while
+     * signed out, and they are not the user's data.
+     */
+    suspend fun unuploadedChanges(): Int = runCatching { c.db.outbox().changeCount() + c.sync.deadLetters().size }.getOrDefault(0)
+
+    /**
+     * D155: the erase warning's "Erase and sign in". The phone's data is erased while the new session stays, then the
+     * sign-in continues exactly as from the welcome screen: the account is remembered, the access check and the first
+     * pull run, then onboarding or the app.
+     */
+    fun confirmSwitch() {
+        if (_state.value.switchPrompt == null) return
+        _state.update { it.copy(switchPrompt = null) }
+        viewModelScope.launch { switchAccount() }
+    }
+
+    /** D155: the erase warning's Cancel: the new session is signed out and the phone stays signed out with its data. */
+    fun cancelSwitch() {
+        if (_state.value.switchPrompt == null) return
+        _state.update { it.copy(switchPrompt = null, busy = true) }
+        viewModelScope.launch {
+            runCatching { c.supabase.auth.signOut(SignOutScope.LOCAL) }
+            runCatching { c.supabase.auth.clearSession() }
+            _state.update { it.copy(busy = false) }
+        }
+    }
+
+    /**
+     * The erase before another account takes the phone (D155). A failed erase keeps the erase screen with "Try again"
+     * ([retrySignOut]), which erases again and then continues. When the new session is gone by then, or the account
+     * cannot be taken, the welcome screen opens (with the error, if any).
+     */
+    private suspend fun switchAccount() {
+        _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = null, erasing = true, switchPrompt = null) }
+        try {
+            c.localWiper.wipe()
+        } catch (e: Exception) {
+            afterErase = AfterErase.SIGN_IN
+            _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = SIGN_OUT_ERROR) }
+            return
+        }
+        mfaFactorId = null
+        afterMfa = null
+        val u = c.supabase.auth.currentUserOrNull()
+        _state.value = AppState(gate = Gate.CHECKING)
+        if (u == null || !rememberSignedIn(u.email.orEmpty())) _state.update { it.copy(gate = Gate.WELCOME) }
+    }
+
+    /**
+     * The auth sign-out of [signOut], which may wait for the network after the screens changed. A sign-in waits for it,
+     * so its `clearSession()` cannot drop the new session.
+     */
+    private var sessionEnd: Job? = null
 
     /** The TOTP factor and the rest of the sign-in while the authenticator code is asked (D116). */
     private var mfaFactorId: String? = null
@@ -390,6 +502,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (_state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null) }
+            sessionEnd?.join()
             try {
                 c.supabase.auth.signInWith(Email) {
                     this.email = email.trim()
@@ -428,6 +541,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         if (_state.value.busy) return
         viewModelScope.launch {
             _state.update { it.copy(busy = true, error = null, notice = null) }
+            sessionEnd?.join()
             try {
                 // supabase-kt returns the new user only when no session was created (confirmation pending).
                 val pending = c.supabase.auth.signUpWith(Email) {
@@ -462,13 +576,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                     // The row cannot be pushed (RLS rejects an account without access); it stays local as a record.
                     runCatching { c.fgsEvent("allowlist_rejected", emptyMap()) }
                 }
-                AccessCheck.Result.SchemaNotExposed -> {
-                    val leave = mayLeave()
-                    _state.update { it.copy(gate = Gate.SCHEMA_NOT_EXPOSED, mayLeave = leave) }
-                }
+                AccessCheck.Result.SchemaNotExposed -> _state.update { it.copy(gate = Gate.SCHEMA_NOT_EXPOSED) }
                 is AccessCheck.Result.Failed -> {
                     val p = c.profiles.get()
-                    val leave = mayLeave()
                     _state.update {
                         it.copy(
                             gate = when {
@@ -477,7 +587,6 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                                 else -> Gate.OFFLINE
                             },
                             error = "Server unreachable (${r.errorClass}). Try again when you have a connection.",
-                            mayLeave = leave,
                         )
                     }
                 }
@@ -487,27 +596,55 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     fun onboardingDone() = _state.update { it.copy(gate = Gate.READY) }
 
-    /** Sign-out is blocked while unsynced or dead-lettered rows exist (DATA_MODEL 11.10). */
-    suspend fun canSignOut(): Boolean = c.db.outbox().depth() == 0 && c.sync.deadLetters().isEmpty()
-
-    private suspend fun mayLeave(): Boolean = runCatching { canSignOut() }.getOrDefault(false)
-
     /**
-     * Settings sign-out (D155), after the upload check and the confirmation, and "Sign out" on the "Server needs an
-     * update" and "No connection" screens (UX 8.3), which offer it only when the same check passes: the phone's
-     * fitness data is erased, the session ends and the welcome screen opens. Signing in again restores the data from
-     * the server.
+     * Sign-out (D155), from Settings after the confirmation and from the "Server needs an update" and "No connection"
+     * screens (UX 8.3): sync stops and the session ends, but the phone keeps its data and the account. The app keeps
+     * working offline (the gate stays, or after those screens follows the profile), changes wait for upload, and the
+     * same account signing in again ([reauth]) uploads them. A phone that holds no profile yet (those screens, before
+     * the first pull) has nothing to keep: it forgets the account and opens the welcome screen, so no default profile
+     * can later overwrite the account's own on the server.
      */
     fun signOut() {
-        viewModelScope.launch {
-            if (!canSignOut()) return@launch
-            leaveAccount()
+        if (c.account.mode() != AccountMode.SERVER || c.account.serverMoved(c.serverUrl) || c.account.signedOut()) return
+        sessionEnd = viewModelScope.launch {
+            val gate = _state.value.gate
+            val beforeOnboarding = gate == Gate.OFFLINE || gate == Gate.SCHEMA_NOT_EXPOSED
+            val profile = if (beforeOnboarding) runCatching { c.profiles.get() }.getOrNull() else null
+            mfaFactorId = null
+            afterMfa = null
+            if (beforeOnboarding && profile == null) {
+                c.account.forget()
+                runCatching { c.syncScheduler.cancelAll() }
+                _state.value = AppState(gate = Gate.WELCOME)
+            } else {
+                // First, so sync stops and the screens change at once; the auth sign-out may wait for the network.
+                c.account.markSignedOut()
+                runCatching { c.syncScheduler.cancelAll() } // after the flag, so no request can re-enqueue work
+                refreshAccount()
+                val next = when {
+                    !beforeOnboarding -> gate
+                    profile?.onboarding_completed_at != null -> Gate.READY
+                    else -> Gate.ONBOARDING
+                }
+                _state.update { it.copy(gate = next, mfaPending = false, error = null, notice = null, switchPrompt = null) }
+            }
+            runCatching { c.supabase.auth.signOut() }
+            runCatching { c.supabase.auth.clearSession() }
         }
     }
 
     /**
-     * UX 8.3 "Sign out" on the rejection screen: the account never had access, so nothing of it can upload and the
-     * upload check does not apply; the erase of D155 removes what the check wrote (the `allowlist_rejected` row).
+     * Settings' "Erase this phone's data" on a signed-out phone (D155), after the warning: the erase, then the welcome
+     * screen for a fresh start (Create account, Sign in, Use without an account).
+     */
+    fun eraseSignedOut() {
+        if (!c.account.signedOut()) return
+        viewModelScope.launch { leaveAccount(erasing = true) }
+    }
+
+    /**
+     * UX 8.3 "Sign out" on the rejection screen: the account never had access, so nothing of it can upload; the erase
+     * of D155 removes what the check wrote (the `allowlist_rejected` row) and the welcome screen opens.
      */
     fun signOutRejected() {
         viewModelScope.launch { leaveAccount() }
@@ -531,29 +668,39 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** What "Try again" on the signing-out screen continues with: local mode after the erase (UX 8.3), or the welcome screen. */
-    private var retryThenLocal = false
+    /** What "Try again" on the erase screen continues with (D155). */
+    private enum class AfterErase { WELCOME, LOCAL, SIGN_IN }
+
+    /** Set when an erase fails: the welcome screen, local mode (UX 8.3), or the sign-in of another account. */
+    private var afterErase = AfterErase.WELCOME
 
     /**
-     * "Try again" after a failed erase (D155): the erase runs again from the start. The account is already forgotten
-     * and the erase recorded, so the app start would finish it as well.
+     * "Try again" after a failed erase (D155): the erase runs again from the start, then what it was for continues.
+     * The account is already forgotten and the erase recorded, so the app start would finish it as well.
      */
     fun retrySignOut() {
         if (_state.value.gate != Gate.SIGNING_OUT || _state.value.signOutError == null) return
-        viewModelScope.launch { if (retryThenLocal) leaveThenLocal() else leaveAccount() }
+        viewModelScope.launch {
+            when (afterErase) {
+                AfterErase.LOCAL -> leaveThenLocal()
+                AfterErase.SIGN_IN -> switchAccount()
+                AfterErase.WELCOME -> leaveAccount(erasing = _state.value.erasing)
+            }
+        }
     }
 
     /**
-     * Ends the account (D155): erase the phone's fitness data, end the session, forget the account, then the welcome
-     * screen unless [welcome] is false. A failed erase keeps the signing-out screen with the error and "Try again"
-     * ([retrySignOut]): the account is forgotten by then, so no screen of it can return.
+     * Ends the account with the erase (D155): erase the phone's fitness data, end the session, forget the account,
+     * then the welcome screen unless [welcome] is false. For the rejection screen (UX 8.3) and Settings' "Erase this
+     * phone's data" ([erasing]). A failed erase keeps the erase screen with the error and "Try again" ([retrySignOut]):
+     * the account is forgotten by then, so no screen of it can return.
      */
-    private suspend fun leaveAccount(welcome: Boolean = true, thenLocal: Boolean = false): Boolean {
-        _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = null) }
+    private suspend fun leaveAccount(welcome: Boolean = true, thenLocal: Boolean = false, erasing: Boolean = false): Boolean {
+        _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = null, erasing = erasing, switchPrompt = null) }
         try {
             c.localWiper.wipe()
         } catch (e: Exception) {
-            retryThenLocal = thenLocal
+            afterErase = if (thenLocal) AfterErase.LOCAL else AfterErase.WELCOME
             _state.update { it.copy(gate = Gate.SIGNING_OUT, signOutError = SIGN_OUT_ERROR) }
             return false
         }
@@ -562,7 +709,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         c.account.forget()
         mfaFactorId = null
         afterMfa = null
-        _state.value = AppState(gate = if (welcome) Gate.WELCOME else Gate.SIGNING_OUT)
+        _state.value = AppState(gate = if (welcome) Gate.WELCOME else Gate.SIGNING_OUT, erasing = erasing)
         return true
     }
 
