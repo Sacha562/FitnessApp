@@ -2051,7 +2051,8 @@ Flow:
    Undo".
 3. If `rest` returns a between-sides rest of at least 10 s (`timer.minTimerS`, ANDROID section 12.3,
    C54), a short inline countdown runs; otherwise the card shows "Switch to your right arm" for 1.5 s
-   (no timer, no alarm).
+   (no timer, no alarm). A challenge item's `rest_s_between_sides` (D158) is that rest: from 10 s it runs as the
+   normal rest timer (with its alarm) before the right side.
 4. The right side becomes active. If the exercise has the side rule "right does no more clean reps
    than left" (the challenge's target-only in-session rule `ins.scap.matchLeft`), the right reps
    prefill becomes `min(target, left reps)` and a hint shows: "Right ≤ left: 4 clean reps".
@@ -2125,6 +2126,13 @@ optional "count aloud" plays one beep per second while the user does the round. 
 four rows with `round_index` and `attempt_index`. The deload transform of rounds is decided by
 `challenge.materialize`: rounds are halved and rounded up like sets (CHALLENGE_ENGINE section 6.4), so
 the 3 rounds become 2 in the deload and test-pending weeks.
+
+**Assisted rounds (D158).** Since `oap@1.18.0` session A's top hold is 2 rounds of 2 holds per arm on the assisted
+machine (`oa_top_hold_machine`). The round card then shows the pin row of 11.7.1 above the holds (the pin logs with
+every hold of the round) and the line reads "2 holds · aim 5-8 s" (the item's `hold_s`); the fields are "hold 1",
+"hold 2". On the bar (`topBar`) the card has no pin and reads "2 holds · no help · aim 5-8 s". The setup review and the
+calendar text say "2 rounds × 2 holds 5-8 s · pin 20 lb". After the left arm's round a 60 s rest timer runs before the
+right arm (`rest_s_between_sides`, 11.7.2); the test day's top hold has the same 60 s between the arms.
 
 #### 11.7.5 Eccentric sets (negatives)
 

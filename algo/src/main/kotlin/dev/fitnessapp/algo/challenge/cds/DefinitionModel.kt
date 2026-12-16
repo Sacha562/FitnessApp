@@ -578,6 +578,8 @@ data class ItemSpec(
     val rirTarget: Int? = null,
     val creditRir: Int? = null,
     @SerialName("rest_s") val restS: Int? = null,
+    /** D158: the rest after the left side of a per-side row before the right side (UX 11.7.2); null = "switch now". */
+    @SerialName("rest_s_between_sides") val restSBetweenSides: Int? = null,
     val stopSetOn: List<String> = emptyList(),
     val calibrationFirstSet: Boolean = false,
     val progression: String? = null,

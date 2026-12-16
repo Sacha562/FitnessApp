@@ -8,7 +8,7 @@ import dev.fitnessapp.algo.challenge.materialize.SessionPlan
  * of the app's calendar events (CHALLENGE_ENGINE 9.4, F25) use the same wording.
  */
 object ChallengeLines {
-    /** "5×3 · pin 40 lb", "3 rounds × 4 tries", "3×6-8 s · pin 35 lb", "1×1 · 5 s down" for one planned item. */
+    /** "5×3 · pin 40 lb", "3 rounds × 4 tries", "2 rounds × 2 holds 5-8 s · pin 20 lb", "3×6-8 s · pin 35 lb", "1×1 · 5 s down" for one planned item. */
     fun detailOf(item: PlannedItem): String {
         val r = item.rows.firstOrNull() ?: return ""
         fun n(x: java.math.BigDecimal) = x.stripTrailingZeros().toPlainString()
@@ -17,6 +17,9 @@ object ChallengeLines {
         val volume = when {
             // Top-hold rounds (UX 11.7.4): rounds of short attempts, no per-attempt target.
             attempts != null && attempts > 1 && r.targetReps == null && r.targetHoldS == null -> "$sets rounds × $attempts tries"
+            // D158: rounds of holds with a target, "2 rounds × 2 holds 5-8 s".
+            attempts != null && attempts > 1 && r.targetReps == null && r.targetHoldS != null ->
+                "$sets rounds × $attempts holds " + n(r.targetHoldS!!) + (r.targetHoldMaxS?.let { "-" + n(it) } ?: "") + " s"
             r.targetReps != null && r.targetRepsMax != null && r.targetRepsMax != r.targetReps -> "$sets×${r.targetReps}-${r.targetRepsMax}"
             r.targetReps != null -> "$sets×${r.targetReps}"
             r.targetHoldS != null -> "$sets×" + n(r.targetHoldS!!) + (r.targetHoldMaxS?.let { "-" + n(it) } ?: "") + " s"

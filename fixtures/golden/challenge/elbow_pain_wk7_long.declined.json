@@ -1,13 +1,13 @@
 {
     "persona": "elbow_pain_wk7_long",
     "proposals": "declined",
-    "definition": "oap@1.17.0",
-    "definition_jcs_sha256": "eee44a27474c5fd8e68f9b6f13fc1ed445dddd352d2b7bfaf9cf8e9cd22f5a57",
-    "engine_version": "1.38.0",
+    "definition": "oap@1.18.0",
+    "definition_jcs_sha256": "3a93e27a3127f782702dd784a6b119d3b5d0c9b8a9bc3d1e073635aaa7d6134d",
+    "engine_version": "1.39.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 497,
-    "audit_rows": 378,
-    "final_state_hash": "589ef7cc1d43bb53c91f377c5dcb6a8a3be70891347ecf374f391544196266d6",
+    "audit_rows": 400,
+    "final_state_hash": "a2814acb1d7e87f42995b9de0697b3464ef0b6a079cac908255ca1a4d9d9b9bc",
     "violations": [],
     "weeks": [
         {
@@ -47,11 +47,13 @@
                 "pinAReportShown": false,
                 "pinC": 50,
                 "pinHold90": 35,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 20,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 6,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -71,6 +73,9 @@
                 },
                 "prog.A.sth": {
                     "suppressed_lock": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "safety.elbow.trace": {
                     "no_effect": 3
@@ -128,11 +133,13 @@
                 "pinAReportShown": false,
                 "pinC": 50,
                 "pinHold90": 30,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -146,6 +153,9 @@
                 },
                 "prog.A.sth": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -211,11 +221,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 25,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 32.5,
                 "wpuC": 20
@@ -229,6 +241,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -297,11 +312,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 20,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 35,
                 "wpuC": 20
@@ -312,6 +329,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -380,11 +400,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 20,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -398,6 +420,9 @@
                 },
                 "data.test.neg": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.plank": {
                     "applied": 1
@@ -460,11 +485,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 15,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -475,6 +502,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -540,11 +570,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 15,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -614,11 +646,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 15,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -673,11 +707,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 35,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 20,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 6,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -744,11 +780,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 35,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 20,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 6,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -801,11 +839,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 30,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -819,6 +859,9 @@
                 },
                 "prog.A.sth": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -887,11 +930,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 25,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 32.5,
                 "wpuC": 20
@@ -902,6 +947,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -969,11 +1017,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 20,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 35,
                 "wpuC": 20
@@ -984,6 +1034,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -1049,11 +1102,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 15,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 37.5,
                 "wpuC": 20
@@ -1064,6 +1119,9 @@
                 },
                 "prog.A.pin.weekly": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.B.neg.up": {
                     "applied": 1
@@ -1132,11 +1190,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 15,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -1150,6 +1210,9 @@
                 },
                 "data.test.neg": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1216,11 +1279,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 10,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -1230,6 +1295,9 @@
                     "applied": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1296,11 +1364,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 5,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 32.5,
                 "wpuC": 20
@@ -1310,6 +1380,9 @@
                     "applied": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1376,11 +1449,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 35,
                 "wpuC": 20
@@ -1390,6 +1465,9 @@
                     "applied": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1456,11 +1534,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 37.5,
                 "wpuC": 20
@@ -1470,6 +1550,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1539,11 +1622,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -1557,6 +1642,9 @@
                 },
                 "data.test.neg": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.plank": {
                     "applied": 1
@@ -1619,11 +1707,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -1633,6 +1723,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1699,11 +1792,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 32.5,
                 "wpuC": 20
@@ -1713,6 +1808,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1779,11 +1877,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 35,
                 "wpuC": 20
@@ -1793,6 +1893,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1859,11 +1962,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 37.5,
                 "wpuC": 20
@@ -1873,6 +1978,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {
@@ -1942,11 +2050,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 27.5,
                 "wpuC": 20
@@ -1960,6 +2070,9 @@
                 },
                 "data.test.neg": {
                     "applied": 1
+                },
+                "prog.A.top": {
+                    "no_effect": 1
                 },
                 "prog.plank": {
                     "applied": 1
@@ -2022,11 +2135,13 @@
                 "pinAReportShown": true,
                 "pinC": 50,
                 "pinHold90": 0,
+                "pinTop": 20,
                 "plankLoadKg": 0,
                 "plankS": 30,
                 "reentry": false,
                 "stallStage": 0,
                 "sthS": 8,
+                "topBar": false,
                 "wpuA": 22.5,
                 "wpuB": 30,
                 "wpuC": 20
@@ -2036,6 +2151,9 @@
                     "no_effect": 1
                 },
                 "prog.A.pin.weekly": {
+                    "no_effect": 1
+                },
+                "prog.A.top": {
                     "no_effect": 1
                 },
                 "prog.B.neg.up": {

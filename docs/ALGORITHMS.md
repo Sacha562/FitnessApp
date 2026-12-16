@@ -1793,7 +1793,7 @@ modifiers[], readout}`.
 ```
 if the next set is a warm-up set, or the previous set was one:
      timer = WARMUP-1 rest (45 / 60 s, 90 s before the first working set)
-elif the challenge item defines rest (rest_s, restBetweenSidesS):
+elif the challenge item defines rest (rest_s, rest_s_between_sides, D158):
      timer = that value exactly; no modifiers; only the hard maximum applies          // C18 override
 else:
      cls  = strength_heavy if (target reps <= rest.strength_heavy_max_reps (5)) or (p >= rest.strength_heavy_min_p (0.85))

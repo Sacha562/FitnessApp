@@ -162,6 +162,8 @@ data class Card(
     val eccTargetS: Double? = null,
     /** Top-hold rounds (UX 11.7.4): the seconds of each short attempt of the round; null for any other card. */
     val attemptsS: List<Double>? = null,
+    /** D158: the planned hold range of a round's holds (`hold_s` of a rounds item), null when the round has no target. */
+    val roundAimS: Pair<Double, Double?>? = null,
     /** Finger assistance (`assisted_ordinal`): the fingers used and the planned fingers. */
     val fingers: Int? = null,
     val plannedFingers: Int? = null,
@@ -624,7 +626,8 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             flags = emptySet(), lastLine = lastLine(history, mode), inputMethod = "none", taps = 0, snapped = false,
             shownAt = now, firstTouchAt = null, holdTargetS = holdTarget,
             eccS = if (item.ex.contraction == "eccentric_only") eccPrev ?: eccTarget else null, eccTargetS = eccTarget,
-            attemptsS = attempts, fingers = fingers, plannedFingers = row?.fingers,
+            attemptsS = attempts, roundAimS = row?.takeIf { attempts != null }?.targetHoldS?.let { it.toDouble() to row.targetHoldMaxS?.toDouble() },
+            fingers = fingers, plannedFingers = row?.fingers,
             stackRowId = resolved.row?.id?.takeIf { (resolved.scheme as? LoadScheme.Stack)?.unit in setOf("kg", "lb") },
             rxTarget = rxTarget, warmupTarget = warmupTarget, workIndex = workIndex,
             calibration = !warmup && side == "both" && item.rx?.calibrationSet == workIndex,
@@ -1132,6 +1135,14 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val p = params
         if (completesPlannedWork(card)) return
         if (card.side == "L") {
+            // D158: a challenge row may prescribe a rest between the arms (`rest_s_between_sides`); from
+            // `timer.minTimerS` it runs as a timer, shorter or none stays "switch now" (UX 11.7.2).
+            val between = if (card.warmup) null else plannedRow(card.item, card.setIndex, card.side, false)?.restBetweenSidesS
+            if (between != null && between >= c.platformConfig.timerMinTimerS) {
+                val hardMax = RestPolicy.decide(RestInput(RestClass.of(card.item.ex.restClass)), p).hardMaxS.toInt()
+                c.restTimer.startAfter(sessionId, setId, card.item.se.exercise_id, card.side, loggedAt, minOf(between, hardMax), hardMax, "rest", "challenge")
+                return
+            }
             _ui.update { it.copy(switchHint = true) }
             kotlinx.coroutines.delay(c.platformConfig.timerSwitchHintMs)
             _ui.update { it.copy(switchHint = false) }

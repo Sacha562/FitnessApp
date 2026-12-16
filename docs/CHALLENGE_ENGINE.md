@@ -392,6 +392,7 @@ Item fields (all optional unless noted):
 | `rirTarget` | int | Target reps in reserve shown to the user. |
 | `creditRir` | int | Planned RIR used by SetCredit for planned coverage (C6). |
 | `rest_s` | int | Challenge rest; overrides REST-1 (C18). |
+| `rest_s_between_sides` | int | D158: on a per-side item, the rest after the left side before the right side. The materializer puts it on each left row (`PlannedRow.restBetweenSidesS`, plan JSON `rest_s_between_sides`); from `timer.minTimerS` the app runs it as a rest timer, otherwise and when absent "switch now" (UX 11.7.2). Needs engine 1.39.0. |
 | `stopSetOn` | list | Flags (DATA_MODEL E6 codes, for example `torso_rotation`) that end the set (the logger shows the instruction). |
 | `calibrationFirstSet` | bool | The first set (pair) is a calibration set; in-session rules adjust the remaining sets automatically (D14, section 6.10). Its rows are stored as `working` sets: it is not an RIRCAL-1 `calibration` set, which is never used on challenge lifts (F14). |
 | `progression` | `rule` / `none` / `delegate:rx` | `rule`: the definition's rules progress it (RULE mode, C15; RX-1 runs in shadow and is logged). `delegate:rx`: the general RX-1 owns progression of this item. Stored `progression_mode` (DATA_MODEL E13): `rule` -> `rule`; `none` -> `fixed`; `delegate:rx` -> the mode RX-1 chooses (`model` or `double`). |

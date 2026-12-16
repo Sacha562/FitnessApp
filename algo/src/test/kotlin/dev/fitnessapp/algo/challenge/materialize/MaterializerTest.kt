@@ -15,7 +15,7 @@ import java.time.LocalDate
 class MaterializerTest {
     private val def = OapFixture.def
     private val params = OapFixture.params()
-    private val catalog: CatalogDoc by lazy { CatalogDoc.parse(ChallengeTestSupport.resource("catalog/catalog-1.0.8.json")) }
+    private val catalog: CatalogDoc by lazy { CatalogDoc.parse(ChallengeTestSupport.resource("catalog/catalog-1.0.9.json")) }
     private val facts: EngineFacts = OapFixture.facts.copy(
         has = OapFixture.facts.has + listOf("adjustable_bench", "barbell", "seated_cable_row", "chest_supported_row"),
     )
@@ -73,6 +73,32 @@ class MaterializerTest {
         p.item("h90").rows.first().targetHoldMaxS shouldBe BigDecimal(8)
         p.item("sth").rows.first().targetHoldS shouldBe BigDecimal(6)
         p.item("wu_pull").noteCodes shouldContain "ramp"
+    }
+
+    @Test
+    fun `D158 session A's top hold is on the machine with a rest between the arms, then on the bar`() {
+        val top = plan(normal(), "A").item("top")
+        top.exerciseKey shouldBe "oa_top_hold_machine"
+        top.progressionMode shouldBe "rule"
+        top.rows.map { it.side to it.pairIndex } shouldBe listOf("L" to 1, "R" to 1, "L" to 2, "R" to 2)
+        top.rows.map { it.attempts }.distinct() shouldBe listOf(2)
+        top.rows.map { it.pin }.distinct() shouldBe listOf(BigDecimal(20))
+        top.rows.first().targetHoldS shouldBe BigDecimal(5)
+        top.rows.first().targetHoldMaxS shouldBe BigDecimal(8)
+        top.rows.map { it.restBetweenSidesS } shouldBe listOf(60, null, 60, null)
+        top.rows.map { it.restS }.distinct() shouldBe listOf(90)
+        top.rows.first().logMode shouldBe LogMode.HOLD_CHIPS
+        // Past pin 0 the hold goes to the bar: no pin on a bar exercise.
+        val bar = plan(OapFixture.start(OapFixture.import(mode = "normal", blockWeek = 2, plannedTest = null, needsCleanSession = false,
+            extraVars = mapOf("topBar" to dev.fitnessapp.algo.challenge.fitexpr.BoolV.TRUE))), "A").item("top")
+        bar.exerciseKey shouldBe "oa_top_hold"
+        bar.rows.map { it.pin }.distinct() shouldBe listOf(null)
+        bar.rows.map { it.assistKg }.distinct() shouldBe listOf(null)
+        // The test day keeps the unassisted hold with 60 s between the arms.
+        val test = plan(OapFixture.start(), "TEST").item("top")
+        test.exerciseKey shouldBe "oa_top_hold"
+        test.rows.map { it.side to it.restBetweenSidesS } shouldBe listOf("L" to 60, "R" to null)
+        test.rows.map { it.pin }.distinct() shouldBe listOf(null)
     }
 
     @Test

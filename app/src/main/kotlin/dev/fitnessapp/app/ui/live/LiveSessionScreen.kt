@@ -1175,9 +1175,13 @@ private fun EccSection(card: Card, vm: LiveSessionViewModel, beep: Boolean) {
 @Composable
 private fun RoundSection(card: Card, vm: LiveSessionViewModel, beep: Boolean) {
     val attempts = card.attemptsS ?: return
-    Text("${attempts.size} short attempts · no help", style = MaterialTheme.typography.titleMedium)
+    // D158: a round on the assisted machine has a pin (the load row above) and holds with a 5-8 s aim.
+    val assisted = card.mode == LoadMode.ASSISTED_MACHINE
+    val aim = card.roundAimS?.let { (lo, hi) -> " · aim " + Numbers.num(lo, 1) + (hi?.let { "-" + Numbers.num(it, 1) } ?: "") + " s" } ?: ""
+    val word = if (assisted || card.roundAimS != null) "holds" else "short attempts"
+    Text("${attempts.size} $word" + (if (assisted) "" else " · no help") + aim, style = MaterialTheme.typography.titleMedium)
     attempts.forEachIndexed { i, s ->
-        StepperRow(value = Numbers.num(s, 1) + " s", secondary = "attempt ${i + 1}", onMinus = { vm.stepAttempt(i, false) }, onPlus = { vm.stepAttempt(i, true) })
+        StepperRow(value = Numbers.num(s, 1) + " s", secondary = (if (word == "holds") "hold" else "attempt") + " ${i + 1}", onMinus = { vm.stepAttempt(i, false) }, onPlus = { vm.stepAttempt(i, true) })
     }
     if (beep) CountAloud()
 }
