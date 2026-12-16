@@ -55,6 +55,14 @@ class FitnessApplication : Application(), Configuration.Provider {
         installCrashHandler()
         val failed = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Throwable>>())
         fun step(name: String, block: () -> Unit) = runCatching(block).onFailure { failed += name to it }
+        // D153: a move into an account that the app did not finish, or the sweep after a finished one, runs before
+        // any other write of this process (receivers, workers and the steps below all start after onCreate). It
+        // blocks only when one is recorded: a crash mid-move, or the first start after a move.
+        if (container.account.pendingAdoption() != null || container.account.sweepFrom() != null) {
+            step("account_move") { runBlocking { container.accountMover.resumePending() } }
+        }
+        // D152: sync work enqueued earlier must not run for a local-only, moved or signed-out phone.
+        step("sync_gate") { if (!container.syncActive()) container.syncScheduler.cancelAll() }
         step("channels") { Channels.create(this) }
         step("clock_guard") { container.startClockGuard() } // D108
         step("periodic_sync") { container.syncScheduler.ensurePeriodic() }

@@ -96,6 +96,7 @@ class GoalRepository(
     companion object {
         const val CUSTOM = "custom"
 
+        /** UUIDv5 `muscle_goals:<uid>:<group>` (DATA_MODEL 6.4, 9.3.5); the D153 move derives it again. */
         fun idOf(userId: String, group: String): String = Ids.fitness("muscle_goals:$userId:$group").toString()
     }
 }

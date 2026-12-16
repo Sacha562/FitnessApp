@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * `daily-maintenance` (ANDROID.md 7.8) as far as M1b needs it: N-SYNC when rows were rejected or changes have waited
- * for upload longer than `sync.staleNoticeDays`, at most once per day; a late or skipped run is harmless. The monthly
- * export reminder N-EXPORT was removed (D128). Challenge tick synthesis runs first (7.8, CHALLENGE_ENGINE 4.6); the calendar and habit
+ * for upload longer than `sync.staleNoticeDays`, at most once per day and only while the account syncs (D152); a late
+ * or skipped run is harmless. The monthly export reminder N-EXPORT was removed (D128). Challenge tick synthesis runs first (7.8, CHALLENGE_ENGINE 4.6); the calendar and habit
  * reminders join this job later in M2b.
  */
 class MaintenanceWorker(context: Context, params: WorkerParameters, private val c: AppContainer) : CoroutineWorker(context, params) {
@@ -34,6 +34,9 @@ class MaintenanceWorker(context: Context, params: WorkerParameters, private val 
         c.reminders.recompute()
         // ANDROID 16.4: the 05:00 run reads the calendar and writes the (possibly new) current and next week.
         runCatching { c.calendar.refresh("maintenance") }
+        // D152/D153: N-SYNC only for an account that syncs. A local-only phone queues nothing, and a moved one keeps the
+        // old server's outbox entries until its data moves (the move clears them), which would read as "not uploaded".
+        if (!c.syncActive()) return
         val today = LocalDate.now(ZONE).toString()
         val syncText = Maintenance.syncText(
             nowMs = nowMs,

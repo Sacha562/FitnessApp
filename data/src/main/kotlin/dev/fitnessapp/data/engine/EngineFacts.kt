@@ -66,8 +66,11 @@ internal object EngineFacts {
         Transfer(catalog.idOf(from), catalog.idOf(to), t.ratio)
     }
 
+    /** UUIDv5 `params_snapshots:<uid>:<params_hash>` (DATA_MODEL 9.5.1); the D153 move derives it again. */
+    fun paramsSnapshotId(userId: String, paramsHash: String): String = Ids.fitness("params_snapshots:$userId:$paramsHash").toString()
+
     fun paramsSnapshot(ctx: WriteContext, userId: String, params: ParamView, paramsVersion: String): ParamsSnapshotEntity = ParamsSnapshotEntity(
-        id = Ids.fitness("params_snapshots:$userId:${params.hash}").toString(),
+        id = paramsSnapshotId(userId, params.hash),
         user_id = userId, device_id = ctx.device.deviceId(), app_version = ctx.appVersion,
         params_hash = params.hash, params_version = paramsVersion, params = Jcs.canonicalize(params.values()),
     )
