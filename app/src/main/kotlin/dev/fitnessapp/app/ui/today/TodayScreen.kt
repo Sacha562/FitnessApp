@@ -95,6 +95,7 @@ fun TodayRoute(
     onHistory: () -> Unit = {}, onOpenTest: (enrollmentId: String) -> Unit = {},
     onOpenReliability: () -> Unit = {}, onOpenEquipment: () -> Unit = {}, onSetGoals: () -> Unit = {},
     onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {},
+    syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -267,7 +268,12 @@ fun TodayRoute(
                 scope.launch { c.profiles.set(Setting.AVAILABILITY, json) }
             }
 
-            StatusRow(c, PendingStatus.of(sync, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync), dead, sync, onOpenSync, onOpenReliability, onOpenEquipment, onSignIn)
+            // D153: a moved account is not backed up until its data moves into an account on the new server.
+            if (moved) Banner(MOVED_BANNER, BannerKind.ADVISORY, icon = Icons.Rounded.CloudOff, onClick = onSetUpAccount)
+            StatusRow(
+                c, PendingStatus.of(sync, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync), dead, sync, syncing,
+                onOpenSync, onOpenReliability, onOpenEquipment, onSignIn,
+            )
 
             // The Today card (UX 9.3, D70): the verdict, options, chips and time chips; none on a challenge day (D87).
             plan?.let { p ->
@@ -538,11 +544,17 @@ private fun RecentRow(s: WorkoutSessionEntity, onClick: () -> Unit) {
     }
 }
 
-/** One status line at most (ANDROID.md 7.9): reliability problems first, then sync. */
+/** UX 9.2, D153: the Today banner of a moved account; it opens the move flow. */
+internal const val MOVED_BANNER = "The app moved to a new server. Set up your account to keep your backup."
+
+/**
+ * One status line at most (ANDROID.md 7.9): reliability problems first, then sync. The sync lines (failed and
+ * waiting uploads, "Sign in again", D94) show only while the phone [syncing] (D152, D153).
+ */
 @Composable
 private fun StatusRow(
-    c: AppContainer, pending: PendingStatus, dead: Int, sync: SyncState, onOpenSync: () -> Unit, onOpenReliability: () -> Unit, onOpenEquipment: () -> Unit,
-    onSignIn: () -> Unit,
+    c: AppContainer, pending: PendingStatus, dead: Int, sync: SyncState, syncing: Boolean,
+    onOpenSync: () -> Unit, onOpenReliability: () -> Unit, onOpenEquipment: () -> Unit, onSignIn: () -> Unit,
 ) {
     val context = LocalContext.current
     // Each problem opens the screen that fixes it: the permissions on Rest timer reliability, the gym on Equipment.
@@ -552,6 +564,7 @@ private fun StatusRow(
         if (context.getSharedPreferences("onboarding", Context.MODE_PRIVATE).getBoolean("equipment_later", false)) add("Equipment not confirmed yet" to onOpenEquipment)
     }
     val syncText = when {
+        !syncing -> null
         dead > 0 -> "$dead changes could not be uploaded"
         sync is SyncState.NeedsSignIn -> "Sign in again to upload your data"
         sync is SyncState.NotAllowed -> "This account is not enabled for upload"

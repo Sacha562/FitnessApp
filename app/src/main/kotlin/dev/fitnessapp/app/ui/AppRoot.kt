@@ -1,6 +1,9 @@
 package dev.fitnessapp.app.ui
 
 import dev.fitnessapp.app.platform.AppClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
@@ -38,7 +41,10 @@ import dev.fitnessapp.app.ui.challenges.HabitDays
 import dev.fitnessapp.app.ui.challenges.ChallengeSetupRoute
 import dev.fitnessapp.app.ui.challenges.ChallengesRoute
 import dev.fitnessapp.app.ui.auth.LoadingScreen
+import dev.fitnessapp.app.ui.auth.MoveAccountFlow
 import dev.fitnessapp.app.ui.auth.SignInScreen
+import dev.fitnessapp.app.ui.auth.SignUpScreen
+import dev.fitnessapp.app.ui.auth.WelcomeScreen
 import dev.fitnessapp.app.ui.live.LiveSessionRoute
 import dev.fitnessapp.app.ui.testday.TestDayRoute
 import dev.fitnessapp.app.ui.onboarding.OnboardingScreen
@@ -56,26 +62,49 @@ import dev.fitnessapp.app.session.SessionService
 import dev.fitnessapp.app.ui.common.FitNavBar
 import dev.fitnessapp.app.ui.common.NavItem
 import dev.fitnessapp.app.ui.theme.Fit
+import dev.fitnessapp.data.account.AccountMode
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 
+/**
+ * The gates of UX 8.1-8.3: the welcome screen and its sign-in and sign-up forms while the phone has no account
+ * (D151, D152), the access check and its rejection, onboarding, then the main app with the move flow of D153 drawn
+ * over it while open.
+ */
 @Composable
 fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
     val vm: AppViewModel = viewModel(factory = viewModelFactory { initializer { AppViewModel(c) } })
     val state by vm.state.collectAsState()
     when (state.gate) {
-        Gate.STARTING, Gate.CHECKING -> LoadingScreen(if (state.gate == Gate.CHECKING) "Checking your account…" else "")
-        Gate.SIGNED_OUT -> SignInScreen(
-            state.busy, state.error, vm::signIn, vm::captchaFailed,
-            mfaPending = state.mfaPending, onMfaCode = vm::verifyMfa, onMfaCancel = vm::cancelMfa,
+        Gate.STARTING, Gate.CHECKING, Gate.SIGNING_OUT -> LoadingScreen(
+            when (state.gate) {
+                Gate.CHECKING -> "Checking your account…"
+                Gate.SIGNING_OUT -> "Signing out…"
+                else -> ""
+            },
         )
+        Gate.WELCOME -> WelcomeScreen(state.busy, state.error, vm::openSignUp, vm::openSignIn, vm::useWithoutAccount)
+        Gate.SIGN_IN -> {
+            BackHandler { vm.backToWelcome() }
+            SignInScreen(
+                state.busy, state.error, vm::signIn, vm::captchaFailed,
+                initialEmail = state.formEmail, notice = state.notice, onBack = vm::backToWelcome,
+                mfaPending = state.mfaPending, onMfaCode = vm::verifyMfa, onMfaCancel = vm::cancelMfa,
+            )
+        }
+        Gate.SIGN_UP -> {
+            BackHandler { vm.backToWelcome() }
+            SignUpScreen(state.busy, state.error, vm::signUp, vm::signUpCaptchaFailed, initialEmail = state.formEmail, onBack = vm::backToWelcome)
+        }
+        // UX 8.3: no access (an account outside the allowlist while registration is closed, D151's kill switch).
         Gate.NOT_ALLOWED -> GateMessageScreen(
-            "This account can't use the app yet",
-            "The app is invite-only. Ask the owner to add this email.",
-            state.email, "Check again", vm::check, "Sign out", vm::signOut,
+            "This account can't use the app right now",
+            "Registration is closed at the moment. Check again later, or use the app without an account.",
+            state.email, "Check again", vm::check, "Sign out", vm::signOutRejected,
+            tertiary = "Use without an account", onTertiary = vm::useWithoutAccountRejected, error = state.signOutError,
         )
         Gate.SCHEMA_NOT_EXPOSED -> GateMessageScreen(
             "Server needs an update", "The app can't use the server yet. Try again later.", state.email, "Check again", vm::check, null, {},
@@ -84,12 +113,20 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
             "No connection", state.error ?: "The first sign-in needs internet.", state.email, "Try again", vm::check, null, {},
         )
         Gate.ONBOARDING -> OnboardingScreen(c, vm::onboardingDone)
-        Gate.READY -> MainNav(c, vm, route)
+        Gate.READY -> Box(Modifier.fillMaxSize()) {
+            MainNav(c, vm, route, overlay = state.move != null, mode = state.mode, moved = state.moved)
+            // D153: drawn over the main app so its back stack and tab survive the flow.
+            if (state.move != null) MoveAccountFlow(state, vm)
+        }
     }
 }
 
 @Composable
-private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlow<Routes.Target?>) {
+private fun MainNav(
+    c: AppContainer, appVm: AppViewModel, route: MutableStateFlow<Routes.Target?>, overlay: Boolean, mode: AccountMode, moved: Boolean,
+) {
+    // D152/D153: whether this phone syncs follows the account's mode and server; re-read when they change.
+    val syncing = remember(mode, moved) { c.syncActive() }
     val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<AppKey>(AppKey.Main) }
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // A day tapped in Today's week strip: the Plan tab opens at that week with the day marked (UX 9.7, D82, D114).
@@ -189,6 +226,7 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
                             onSetGoals = { push(AppKey.Preferences) },
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
                             onSignIn = { openSignIn() },
+                            syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove,
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })
                         Tab.PLAN -> dev.fitnessapp.app.ui.week.PlanRoute(
@@ -200,7 +238,7 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
                             c, appVm, m, onDataSync = { push(AppKey.DataSync) }, onEquipment = { push(AppKey.Equipment) },
                             onReliability = { push(AppKey.Reliability) }, onHistory = { push(AppKey.History) }, onCalendars = { push(AppKey.Calendars) },
                             onPreferences = { push(AppKey.Preferences) }, onPrompts = { push(AppKey.Prompts) }, onProgress = { push(AppKey.Progress) },
-                            onChallenges = { push(AppKey.Challenges) },
+                            onChallenges = { push(AppKey.Challenges) }, onSetUpAccount = appVm::openMove,
                         )
                     }
                 }
@@ -220,7 +258,9 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
                 )
             }
             entry<AppKey.Summary> { k -> SummaryRoute(c, k.sessionId, onDone = { pop() }) }
-            entry<AppKey.DataSync> { DataSyncRoute(c, onBack = { pop() }, onSignIn = { openSignIn() }) }
+            entry<AppKey.DataSync> {
+                DataSyncRoute(c, onBack = { pop() }, onSignIn = { openSignIn() }, syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove)
+            }
             entry<AppKey.SignIn> {
                 val s by appVm.state.collectAsState()
                 // Leaving the form mid-code (back) drops the half-finished aal1 session (D116).
@@ -229,7 +269,7 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
                     s.busy, s.error, { email, password, token -> appVm.reauth(email, password, token) { pop() } },
                     appVm::captchaFailed,
                     initialEmail = c.account.email() ?: "", subtitle = "Your sign-in expired. Sign in again to upload your data.",
-                    mfaPending = s.mfaPending, onMfaCode = appVm::verifyMfa, onMfaCancel = appVm::cancelMfa,
+                    mfaPending = s.mfaPending, onMfaCode = appVm::verifyMfa, onMfaCancel = appVm::cancelMfa, onBack = { pop() },
                 )
             }
             entry<AppKey.Equipment> { EquipmentRoute(c, onBack = { pop() }) }
@@ -276,8 +316,8 @@ private fun MainNav(c: AppContainer, appVm: AppViewModel, route: MutableStateFlo
             }
         },
     )
-    // D98 (3): the update prompt, on the main tabs only (never over a session, test day or summary).
-    if (top == AppKey.Main) dev.fitnessapp.app.update.UpdatePrompt(c.updates)
+    // D98 (3): the update prompt, on the main tabs only (never over a session, test day, summary or the move flow).
+    if (top == AppKey.Main && !overlay) dev.fitnessapp.app.update.UpdatePrompt(c.updates)
 }
 
 /** UX 20.2 `session_restored`: the app came back with a session in progress. */
