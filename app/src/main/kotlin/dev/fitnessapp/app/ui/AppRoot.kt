@@ -102,6 +102,7 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
                 state.busy, state.error, vm::signIn, vm::captchaFailed,
                 initialEmail = state.formEmail, notice = state.notice, onBack = vm::backToWelcome,
                 mfaPending = state.mfaPending, onMfaCode = vm::verifyMfa, onMfaCancel = vm::cancelMfa,
+                reset = vm.passwordReset,
             )
         }
         Gate.SIGN_UP -> {
@@ -299,6 +300,9 @@ private fun MainNav(
                     initialEmail = c.account.email() ?: "",
                     subtitle = if (s.signedOut) SIGNED_OUT_SIGN_IN else "Your sign-in expired. Sign in again to upload your data.",
                     mfaPending = s.mfaPending, onMfaCode = appVm::verifyMfa, onMfaCancel = appVm::cancelMfa, onBack = { pop() },
+                    reset = appVm.passwordReset,
+                    // D159: before a sign-out only the phone's own account may sign in again, so only it can be reset.
+                    resetEmail = if (s.signedOut) null else c.account.email(),
                 )
                 s.switchPrompt?.let { p ->
                     EraseWarningDialog(

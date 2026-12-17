@@ -858,7 +858,31 @@ fitness schemas is decided on the server after the sign-in (8.3).
   session out and shows the password form again. Accounts without a TOTP factor never see this step. The
   code makes the session `aal2`; a password-only session is deleted by the server whenever the user
   verifies MFA in another app of the shared project.
-* There is no "forgot password" link and no password reset (D151, OI-10).
+* **Forgot password (D159).** In builds on the dedicated project (`SIGNUP_ENABLED`) the form shows "Forgot
+  password?" under the password field, also on "Sign in again" (D94, D155) and in the move flow (D153). It opens
+  "Reset your password" in two steps inside the form; back goes one step back, and from the first step to the form.
+  1. "Enter your account's email. We'll send you a code to choose a new password." with the email field (filled in
+     from the form; on "Sign in again" after an expired session it is the phone's own account and cannot be changed,
+     since only that account may sign in there), "Send code" (in builds with a Turnstile site key the security check
+     runs first) and the link "I already have a code", which opens step 2 without sending another email.
+  2. A tile "If y***@e***.com has an account, an email with a code is on its way. It can take a few minutes; check
+     your spam folder too.", the fields "Code from the email" (digits only, 6 to 10) and "New password" (at least 8
+     characters, Show/Hide), the button "Set password and sign in" (enabled with a full code and a long enough
+     password) and the link "Send a new code".
+
+  When the password is set, the form fills in the email and the new password and signs in by itself, exactly as if
+  "Sign in" had been tapped, so everything after a sign-in works as usual (the access check, the same-account rule
+  of "Sign in again", the erase warning of D155, the move of D153). The wording never says whether the email has an
+  account. Errors (under the email field in step 1, above the button in step 2): "Password reset by email isn't
+  available for this account yet." (only while the project has no custom SMTP: Supabase's built-in mailer reaches
+  members of the project's organisation only, D159) / "Code is wrong or expired. Check the email, or send a new code." / "That is already your password. Go back
+  and sign in with it." / "Use at least N characters for the password." / "That email address doesn't look right." /
+  "Too many emails were sent. Try again later." / "Too many attempts. Wait a minute and try again." (also when a
+  new code is asked for within a minute) / "Choose a stronger password." / "Security check failed. Try again." / the
+  security-check loading message of D95 / "No internet. Resetting the password needs a connection." / "Couldn't reset
+  the password. Try again later." A code works once,
+  so a failure after it was accepted adds "Send a new code to try again." (not for the old password). No telemetry
+  event (the phone usually has no user id yet).
 * Emits: `onboarding_step_completed {step: signin, duration_ms}`, `signin_failed {error_class}` (no
   email in any payload).
 * Fed by: Supabase auth (`:data`).
@@ -6034,7 +6058,7 @@ and marked "Resolved by ...".
 | OI-07 | Resolved by C63 | Test-day entries use "Record"; a 3RM is stored with RIR 0. | As in 14.9 (`rir_source = protocol`). | — |
 | OI-08 | Resolved by C54 | Platform controller constants outside the params JSON. | `PlatformConfig` (ANDROID section 25, including the hold-timer and display keys of 25.5); telemetry, accessibility and interaction constants of this document are also outside `params_hash`. | — |
 | OI-09 | Resolved by F25 | Language of calendar titles the app writes. | Challenge events use the definition's title template (Dutch for OAP, switchable at setup); general sessions English labels; descriptions English (8.10, 10.4, 14.8). | — |
-| OI-10 | Resolved by D151 | No "forgot password" in v1. | No password reset in the app by decision (D151); on the dedicated project the owner resets a password from the Supabase dashboard (8.2). | — |
+| OI-10 | Resolved by D159 | No "forgot password" in v1. | D151 had no password reset; since D159 every sign-in form of a build on the dedicated project offers a reset by emailed code (8.2). | — |
 | OI-11 | Resolved by CHALLENGE_ENGINE §8.5 | What logging against a hard rule means for a challenge ("Log a session anyway", "Add anyway"). | A warning and a `rule_override` record; any further consequence is decided by the definition's rules (9.3, 11.12). | — |
 | OI-12 | Resolved by C64 | Pain severity mapping Mild 2 / Moderate 5 / Sharp 8. | `ui.prompts.pain_severity_map` (16.2, 19.4). | — |
 | OI-13 | Resolved by CHALLENGE_ENGINE §3.7 | Meaning of "Shortest lowering". | The minimum lowering time of the set in `ecc_s_actual` (11.7.5). | — |

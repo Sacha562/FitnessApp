@@ -1311,8 +1311,20 @@ object SupabaseFactory {
    onboarding or Today.
 4. The first sign-in requires network. After that the app works offline indefinitely; access tokens are
    refreshed whenever the network returns.
-5. There is no "forgot password" and no password reset in the app (D151). On the dedicated project the
-   owner resets a password from the Supabase dashboard.
+5. Password reset (D159, UX 8.2), only in builds with `SIGNUP_ENABLED`: `auth.resetPasswordForEmail(email,
+   captchaToken = ...)` makes Supabase Auth send its "Reset password" email, whose template on the dedicated project
+   shows the one-time code (`{{ .Token }}`, supabase/bootstrap/README.md step 3). `AppViewModel.setNewPassword` then
+   calls `auth.verifyEmailOtp(OtpType.Email.RECOVERY, email, code)` and `auth.updateUser { password = ... }`, and
+   drops that session with `clearSession()` (under `NonCancellable`) whatever happened, so the reset never makes the
+   phone's session. The outcome of each request is a `ResetEvent` in the view model, not a callback into the form, so
+   a form recreated during the request (rotation, dark mode) still moves on. On `PasswordSet` the sign-in form submits
+   itself with the email and the new password, and steps 1-3 run as for a typed password (the form's own rules of
+   D94, D153 and D155 included). On "Sign in again" after an expired session (D94, sync still on) the reset email is
+   fixed to the phone's own account, so no other account's session can exist while sync may run. A process death
+   between the code and `clearSession()` leaves a session that the next start drops (`AppViewModel` init: no account,
+   signed out, moved, or a signed-in account with another user id) or keeps as the remembered account's own sign-in;
+   on a local-only phone it stays unused (nothing syncs) until the move's sign-in replaces it or the move is closed.
+   The shared project's builds never offer the reset: its mailer and templates belong to the chess app.
 
 ### 10.3 Session persistence
 
