@@ -32,7 +32,16 @@ import dev.fitnessapp.app.ui.theme.Fit
 
 /** UX 15.12, D153: the explanation of a moved account, shared by Settings and the move flow. */
 internal const val MOVED_LINE =
-    "The app moved to a new server. Create an account there, or sign in, to keep your data backed up. Until then it stays on this phone."
+    "The app moved to a new server, and logins from before the move don't work there. Tap Create account (the same email and " +
+        "password are fine) and your data moves into the new account. Until then it stays on this phone."
+
+/** D153: a wrong password in a moved phone's move flow is most often an old login, which the new server doesn't have. */
+internal const val MOVED_SIGNIN_WRONG =
+    "Email or password is wrong. Logins from before the move don't work here: go back and tap Create account."
+
+/** The move flow's sign-in error: on a [moved] phone a credentials error points to "Create account" (D153). */
+internal fun moveSignInError(errorClass: String, message: String, moved: Boolean): String =
+    if (moved && errorClass == "credentials") MOVED_SIGNIN_WRONG else message
 
 /**
  * D153, UX 15.12: moves a local-only or moved phone's data into an account on this build's server, drawn over the
