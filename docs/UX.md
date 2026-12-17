@@ -1348,7 +1348,7 @@ the sync line (failed uploads, waiting uploads, "Sign in again to upload your da
 a server state). The sync lines appear only while the phone syncs, that is for an account on this build's server.
 A local-only phone (D152) has no sync line and no banner of its own. A moved phone (D153: an account whose server
 is not this build's, as the two accounts of the shared project are after D151) shows, above the status row, the
-advisory banner "The app moved to a new server. Set up your account to keep your backup." Tapping it opens the
+advisory banner "The app moved to a new server. Create a new account there to keep your backup." Tapping it opens the
 move flow of 15.12; the banner stays until the data has moved. A signed-out account (D155) has "Signed out: not
 syncing" as its sync line, with a "Sign in" action; the line and the action open the sign-in form of 8.2 over the
 app. Like every sync line it gives way to a reliability problem, and it stays until the account signs in again or
@@ -3476,8 +3476,9 @@ The Account tile on Settings depends on the account mode (D152, D153, D155):
   and the next start finishes the erase if the app is closed or dies mid-way.
 * **No account (local-only, D152).** "No account" with "Your data stays on this phone only." and
   "Create account or sign in".
-* **Moved (D153).** "Not backed up" with "The app moved to a new server. Create an account there, or
-  sign in, to keep your data backed up. Until then it stays on this phone." and the same button. A moved
+* **Moved (D153).** "Not backed up" with "The app moved to a new server, and logins from before the move
+  don't work there. Tap Create account (the same email and password are fine) and your data moves into the
+  new account. Until then it stays on this phone." and the same button. A moved
   account has no sign-out; one that signed out in an older build shows this tile too and still moves.
 
 Below the tile: the disclaimer, About (app version, build, licences including Manrope OFL and
@@ -3494,7 +3495,9 @@ into an account on this build's server:
 2. **Authenticate** with the sign-up or sign-in form of 8.2, on this build's server: the CAPTCHA only
    with a site key, the authenticator code when the account has one (D116). Any account is accepted;
    D94's "same account only" rule is for an expired sign-in, not for this flow. A moved phone's form
-   starts with the old account's email.
+   starts with the old account's email. The old server's logins do not exist on the new one, so on a moved
+   phone a wrong email or password reads "Email or password is wrong. Logins from before the move don't
+   work here: go back and tap Create account."
 3. **"Moving your data…"** The access check of 8.3 runs, then every row moves into the account
    (DATA_MODEL 11, D153) and the upload starts. Back is blocked until it ends.
 4. **Outcome.**

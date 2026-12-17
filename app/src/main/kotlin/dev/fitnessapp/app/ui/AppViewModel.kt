@@ -7,6 +7,7 @@ import dev.fitnessapp.app.account.AccountMover
 import dev.fitnessapp.app.ui.auth.PasswordReset
 import dev.fitnessapp.app.ui.auth.ResetEvent
 import dev.fitnessapp.app.ui.auth.mask
+import dev.fitnessapp.app.ui.auth.moveSignInError
 import dev.fitnessapp.data.account.AccountMode
 import dev.fitnessapp.data.remote.AccessCheck
 import io.github.jan.supabase.auth.OtpType
@@ -530,7 +531,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
      */
     private fun authenticate(
         email: String, password: String, captchaToken: String?,
-        accept: suspend () -> Boolean = { true }, then: suspend () -> Unit,
+        accept: suspend () -> Boolean = { true }, moved: Boolean = false, then: suspend () -> Unit,
     ) {
         if (_state.value.busy) return
         viewModelScope.launch {
@@ -554,7 +555,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                 }
             } catch (e: Exception) {
                 val (cls, msg) = classifySignInError(e)
-                _state.update { it.copy(error = msg) }
+                _state.update { it.copy(error = moveSignInError(cls, msg, moved)) }
                 // Written only when a user id is known (a previous sign-in on this device); never the email (UX 20.9).
                 runCatching { c.fgsEvent("signin_failed", mapOf("error_class" to cls)) }
             } finally {
@@ -859,8 +860,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** The move flow's sign-in: any account on this build's server (not D94's "same account only"), MFA included. */
-    fun moveSignIn(email: String, password: String, captchaToken: String?) = authenticate(email, password, captchaToken) { runMove() }
+    /**
+     * The move flow's sign-in: any account on this build's server (not D94's "same account only"), MFA included. On a
+     * moved phone a wrong password most often means the old login, so the error points to "Create account" (D153).
+     */
+    fun moveSignIn(email: String, password: String, captchaToken: String?) =
+        authenticate(email, password, captchaToken, moved = c.account.serverMoved(c.serverUrl)) { runMove() }
 
     /** The move flow's sign-up (D151); a server that confirms emails first sends the user to the sign-in step. */
     fun moveSignUp(email: String, password: String, captchaToken: String?) = register(

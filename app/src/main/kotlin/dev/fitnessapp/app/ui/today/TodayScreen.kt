@@ -546,7 +546,7 @@ private fun RecentRow(s: WorkoutSessionEntity, onClick: () -> Unit) {
 }
 
 /** UX 9.2, D153: the Today banner of a moved account; it opens the move flow. */
-internal const val MOVED_BANNER = "The app moved to a new server. Set up your account to keep your backup."
+internal const val MOVED_BANNER = "The app moved to a new server. Create a new account there to keep your backup."
 
 /**
  * One status line at most (ANDROID.md 7.9): reliability problems first, then sync. The sync lines (failed and
