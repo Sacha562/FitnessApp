@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.account.AccountMover
+import dev.fitnessapp.app.ui.auth.PasswordReset
+import dev.fitnessapp.app.ui.auth.ResetEvent
 import dev.fitnessapp.app.ui.auth.mask
 import dev.fitnessapp.data.account.AccountMode
 import dev.fitnessapp.data.remote.AccessCheck
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.mfa.AuthenticatorAssuranceLevel
@@ -14,10 +17,12 @@ import io.github.jan.supabase.auth.mfa.MfaLevel
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserMfaFactor
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal const val CAPTCHA_WIDGET_MESSAGE = "Security check could not load. Check your connection and try again."
 
@@ -63,6 +68,34 @@ internal fun classifySignUpError(e: Throwable): Pair<String, String> {
         else -> "server" to "Couldn't create the account. Try again later."
     }
 }
+
+/**
+ * D159 / UX 8.2 password-reset errors as (`error_class`, message), for sending the code, verifying it and setting the
+ * new password. Like [classifySignUpError] only the GoTrue code and description are read, never the request URL.
+ */
+internal fun classifyResetError(e: Throwable): Pair<String, String> {
+    val m = e.message.orEmpty().substringBefore("\nURL:")
+    fun has(vararg s: String) = s.any { m.contains(it, ignoreCase = true) }
+    return when {
+        e is java.io.IOException || e::class.simpleName == "HttpRequestException" -> "offline" to "No internet. Resetting the password needs a connection."
+        has("captcha") -> "captcha" to "Security check failed. Try again."
+        // Supabase's built-in mailer delivers only to members of the project's organisation (D159).
+        has("email_address_not_authorized", "not authorized") -> "not_authorized" to "Password reset by email isn't available for this account yet."
+        has("otp_expired", "has expired or is invalid", "token has expired", "invalid otp") -> "code" to "Code is wrong or expired. Check the email, or send a new code."
+        has("same_password", "different from the old") -> "same_password" to "That is already your password. Go back and sign in with it."
+        e::class.simpleName == "AuthWeakPasswordException" || has("weak_password", "weak password", "password should") ->
+            "weak_password" to (passwordMinimum(m)?.let { "Use at least $it characters for the password." } ?: "Choose a stronger password.")
+        has("email_address_invalid", "validate email", "invalid format") -> "invalid_email" to "That email address doesn't look right."
+        // GoTrue's per-address resend limit says "For security purposes, ... after N seconds" (also with the email code).
+        has("security purposes") -> "rate_limited" to "Too many attempts. Wait a minute and try again."
+        has("over_email_send_rate_limit", "email rate limit") -> "email_rate_limited" to "Too many emails were sent. Try again later."
+        has("rate", "security purposes") -> "rate_limited" to "Too many attempts. Wait a minute and try again."
+        else -> "server" to "Couldn't reset the password. Try again later."
+    }
+}
+
+/** D159: a reset code is 6 to 10 digits (Supabase's "Email OTP Length"; 8 on the dedicated project). */
+internal fun isResetCode(code: String): Boolean = code.length in 6..10 && code.all { it in '0'..'9' }
 
 /** "Password should be at least 8 characters." -> 8 (GoTrue's weak-password text), else null. */
 private fun passwordMinimum(m: String): Int? = Regex("at least (\\d+) characters", RegexOption.IGNORE_CASE).find(m)?.groupValues?.get(1)?.toIntOrNull()
@@ -558,6 +591,73 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
             } finally {
                 _state.update { it.copy(busy = false) }
             }
+        }
+    }
+
+    /**
+     * D159: what a request of the reset steps achieved, kept here (not in the form's callbacks) so that a form recreated
+     * during the request (rotation, dark mode) still sees it; the form consumes it.
+     */
+    private val resetEvents = MutableStateFlow<ResetEvent?>(null)
+
+    /** D159: the "Forgot password?" actions of every sign-in form (shown in builds on the dedicated project only). */
+    val passwordReset = PasswordReset(
+        sendCode = ::sendResetCode, setPassword = ::setNewPassword, clearError = ::clearError,
+        captchaFailed = ::resetCaptchaFailed, events = resetEvents, consume = { resetEvents.value = null },
+    )
+
+    /**
+     * D159: asks Supabase Auth to email a reset code to [email]; [ResetEvent.CodeSent] opens the code step. The server
+     * answers the same whether or not the email has an account, so the app never tells either.
+     */
+    private fun sendResetCode(email: String, captchaToken: String?) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, notice = null) }
+            sessionEnd?.join()
+            var sent = false
+            try {
+                c.supabase.auth.resetPasswordForEmail(email.trim(), captchaToken = captchaToken)
+                sent = true
+            } catch (e: Exception) {
+                _state.update { it.copy(error = classifyResetError(e).second) }
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
+            if (sent) resetEvents.value = ResetEvent.CodeSent
+        }
+    }
+
+    /** D159: the Turnstile widget gave no token on the reset form; unlike the sign-in form, no telemetry event. */
+    private fun resetCaptchaFailed(@Suppress("UNUSED_PARAMETER") code: String) = _state.update { it.copy(error = CAPTCHA_WIDGET_MESSAGE) }
+
+    /**
+     * D159: verifies the emailed [code] (type `recovery`), sets [password] and drops that session on the phone, even when
+     * the request is cancelled. [ResetEvent.PasswordSet] then makes the form submit itself with the new password, so the
+     * form's own account rules (D94, D153, D155) decide what the account does on this phone; the reset never makes the
+     * phone's session itself. A failure after the code was accepted used the code up, so the message asks for a new one
+     * (except for the old password, which still works).
+     */
+    private fun setNewPassword(email: String, code: String, password: String) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null) }
+            sessionEnd?.join()
+            var verified = false
+            var done = false
+            try {
+                c.supabase.auth.verifyEmailOtp(OtpType.Email.RECOVERY, email = email.trim(), token = code.trim())
+                verified = true
+                c.supabase.auth.updateUser { this.password = password }
+                done = true
+            } catch (e: Exception) {
+                val (cls, msg) = classifyResetError(e)
+                _state.update { it.copy(error = if (verified && cls != "same_password") "$msg Send a new code to try again." else msg) }
+            } finally {
+                if (verified) withContext(NonCancellable) { runCatching { c.supabase.auth.clearSession() } }
+                _state.update { it.copy(busy = false) }
+            }
+            if (done) resetEvents.value = ResetEvent.PasswordSet(email.trim(), password)
         }
     }
 

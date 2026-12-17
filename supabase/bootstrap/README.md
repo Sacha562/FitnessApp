@@ -230,8 +230,25 @@ to exist, and both apply cleanly in the rehearsal.
 3. **Auth settings.** In Authentication, Sign In / Providers: the Email provider is on, "Allow new users to sign up" is
    on, "Confirm email" is off (a new account works at once, D151), and anonymous sign-ins are off (the app never uses
    them, D152; `is_allowed()` refuses an anonymous JWT anyway). In Attack Protection: no CAPTCHA provider (the app builds
-   for the new project carry no Turnstile site key, D95 as amended by D151). There is no password reset in the app, so
-   no redirect URL or SMTP setting is needed. Leave every other auth setting at its default.
+   for the new project carry no Turnstile site key, D95 as amended by D151). Password reset (D159) sends a code, so no
+   redirect URL is needed, but it needs custom SMTP, because Supabase locks the email templates while its built-in
+   mailer is used (that mailer also reaches only members of the project's organisation):
+   - **SMTP (the user, who holds the key).** In Resend: a verified sending domain and an API key with sending access.
+     In Authentication, Emails, SMTP Settings: custom SMTP on, sender email `noreply@<verified domain>`, sender name
+     `Fitness`, host `smtp.resend.com`, port `465`, username `resend`, password the Resend API key.
+   - **Reset template (Claude may do this in the browser).** Authentication, Emails, Reset password: subject
+     `Your Fitness password reset code` and this body, which shows the code instead of the link:
+
+     ```html
+     <h2>Reset your password</h2>
+     <p>Enter this code in the Fitness app to choose a new password:</p>
+     <p style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
+     <p>The code works once and expires after an hour. If you didn't ask for it, ignore this email: your password stays the same.</p>
+     ```
+
+     "Expires after an hour" matches "Email OTP Expiration" (3600 s) in Sign In / Providers, Email, where "Email OTP
+     Length" is 8 digits; the app takes 6 to 10.
+   Leave every other auth setting at its default.
 
 4. **Keys for the app builds.** Claude reads the project URL and the publishable key (`sb_publishable_...`) with the
    MCP `get_project_url` and `get_publishable_keys` and writes them to `local.properties` (`supabase.url`,

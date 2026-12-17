@@ -52,7 +52,7 @@ fun MoveAccountFlow(state: AppState, vm: AppViewModel, signupEnabled: Boolean = 
             state.busy, state.error, vm::moveSignIn, vm::captchaFailed,
             initialEmail = state.formEmail, subtitle = "Sign in, and this phone's data moves into your account.",
             mfaPending = state.mfaPending, onMfaCode = vm::verifyMfa, onMfaCancel = vm::cancelMfa,
-            notice = state.notice, onBack = vm::moveBackPressed,
+            notice = state.notice, onBack = vm::moveBackPressed, reset = vm.passwordReset,
         )
         MoveStep.SIGN_UP -> SignUpScreen(
             state.busy, state.error, vm::moveSignUp, vm::signUpCaptchaFailed,
