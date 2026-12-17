@@ -371,7 +371,7 @@ Full spec: [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md).
 
 - **Live project facts** (checked read-only): project "ChessAnalysis", eu-west-1, Postgres 17, **Free
   plan**; the chess app talks to the database server-side only; Data API exposes `public,
-  graphql_public`; only the new publishable key is active; your account (sivucinec@gmail.com) already
+  graphql_public`; only the new publishable key is active; your account already
   exists, so you sign in with your existing credentials.
 - **Schemas**: `fitness` (exposed, tables with RLS), `fitness_private` (allowlist + helpers),
   `fitness_review` (analysis views for reviews). Grants only to `authenticated`/`service_role`; nothing
