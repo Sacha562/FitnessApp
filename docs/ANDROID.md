@@ -959,7 +959,7 @@ example of the write path.
 | `sync_conflict` | sync | 9.6, 9.8 | `table`, `row_id`, `local_tuple`, `server_tuple`, `winner` |
 | `sync_error` | sync | 9.5, 9.8 | `table`, `row_id?`, `rows?`, `error_class`, `http_status?`, `pg_code?`, `pgrst_code?`, `attempts` |
 | `sync_dead_letter` | sync | 9.5, 9.8 | `table`, `row_id`, `http_status?`, `pg_code?`, `pgrst_code?`, `attempts` |
-| `sync_dead_letter_resolved` | sync | 9.5 (D120) | `table`, `row_id` |
+| `sync_dead_letter_resolved` | sync | 9.5 (D120, D160) | `table`, `row_id` |
 | `export_completed` | export | 20.4 | `export_id`, `kind` (`monthly_full`, `manual_full`, `review_bundle`), `rows`, `bytes`, `from?`, `to?`, `notes_included?` |
 
 **Platform constants in payloads (C54).** A platform constant that shaped an event is logged in that
@@ -1006,7 +1006,7 @@ this section applies.
 |-------|---------------------|---------|
 | `outbox` | `seq INTEGER PK AUTOINCREMENT`, `table_name`, `row_id`, `op` (`upsert` \| `insert_ignore`), `gen INTEGER`, `enqueued_at_ms`, `attempts`, `next_attempt_at_ms`, `last_error`; `UNIQUE(table_name, row_id)` | Pending pushes. **Payload policy (C40): no payload copy; the payload is read from the entity at push time**, which coalesces many edits into one push. Enqueue = `INSERT OR IGNORE` followed by `UPDATE outbox SET gen = gen + 1, next_attempt_at_ms = min(next_attempt_at_ms, now)` for that row, in the same transaction (plain SQL, because SQLite's `ON CONFLICT … DO UPDATE` needs SQLite 3.24, newer than API 26). A successful push deletes only rows whose `(seq, gen)` still equal the values read when the batch was loaded, so an edit made while the batch was in flight is pushed in the next loop instead of being lost. |
 | `sync_cursor` | `table_name PK`, `server_updated_at TEXT`, `last_id TEXT`, `updated_at_ms` | Pull cursor per table. |
-| `dead_letter` | `id PK`, `table_name`, `row_id`, `http_status`, `error_code`, `message`, `payload_json`, `first_failed_at_ms`, `attempts` | Rows the server rejected permanently (9.5). |
+| `dead_letter` | `id PK`, `table_name`, `row_id`, `http_status`, `error_code`, `message`, `payload_json`, `first_failed_at_ms`, `attempts`, `next_retry_at_ms` | Rows the server rejected permanently (9.5); retried once a day (D160). |
 | `rest_timer` | see 12.2 | Active and last rest timer per session. |
 | `calendar_link` | see 16.6 | Mapping between app-written calendar events and slots. Rebuildable from the markers. |
 | `calendar_instance` | `instance_key PK` (DATA_MODEL §9.7.3 definition), `series_key`, `calendar_identity_sha256`, `calendar_id`, `event_id`, `begin_ms`, `end_ms`, `title`, `description`, `location`, `all_day`, `status`, `declined`, `classified_kind` (incl. `busy`), `slot`, `method`, `score`, `match_milli`, `gym_type`, `attention`, `needs_confirm`, `features_json`, `last_seen_ms` (Room v6, M2b.5) | Full local cache of the read window, including busy and ignored events, which are never uploaded (16.4); the description stays on the phone for the event sheet and the marker scan. Rows older than 60 days are purged. |
@@ -1141,11 +1141,25 @@ restart.
 | `25006` (`read_only_sql_transaction`: the Free-plan database is above 500 MB and read-only) | server read-only | Behaviour owned by DATA_MODEL §15.2: keep every outbox row, stop pushing, keep pulling, status "Server storage is full (read-only). Your data is safe on this phone.", retry pushes every `sync.periodicH` (6 h). Nothing is dead-lettered. |
 | HTTP 413 (payload too large) | batch size | Halve the batch size for this table for the rest of the run and retry (DATA_MODEL §11.8). |
 
-Dead letters are shown in You → Settings → Sync status with "Retry" (moves them back to the outbox) and
-"Export" (JSON). They are removed automatically only once the server holds the row (D120): after each
-pull, every dead letter whose server row has the local row's LWW tuple or a newer one (append-only tables: whose
-row exists on the server) is deleted and logged as `sync_dead_letter_resolved`. This clears rows that a data
-migration repaired on the server (such as 067). A dead letter whose local row is gone is kept.
+Dead letters are shown in You → Settings → Sync status with "Retry" and "Export" (JSON). They are removed
+automatically once the server holds the row (D120): after each pull, every dead letter whose server row has
+the local row's LWW tuple or a newer one (append-only tables: whose row exists on the server) is deleted and
+logged as `sync_dead_letter_resolved`. This clears rows that a data migration repaired on the server (such as
+067); a dead letter whose local row is gone is not touched by this check.
+
+Once a day each dead letter also gets one more upload attempt (D160). A dead letter is due when its
+`next_retry_at_ms` has passed: `sync.deadLetterRetryH` (24 h) after it failed or was last tried. After the
+pull and the D120 check, the run sends the current local row of every due dead letter, table by table in push
+order (parents first), in chunks of `sync.pushBatchRows` with the push's bisection. When some of a table's rows
+went in and others failed, the failed ones are sent once more in the same run, so a row that refers to another
+dead letter of the same table goes in the same day. A row the server accepts loses its dead letter and is
+logged as `sync_dead_letter_resolved`. A row it still rejects keeps its dead letter, which takes the error,
+attempt count and payload of this attempt and is due again a day later; no new `sync_dead_letter` event is
+written. Transient, auth, schema-not-exposed and read-only errors end the run as in the push and leave the due
+times alone; an access error runs the access check first (10.4). A dead letter whose row also has an outbox entry
+is left to the push, one whose row belongs to another account is postponed, and one whose local row is gone
+is removed. "Retry" sets every dead letter due and requests an immediate run; it no longer moves the rows
+back to the outbox. Every dead letter is retried this way, whatever its error, with no end date.
 
 ### 9.6 Pull and merge
 
@@ -1194,7 +1208,7 @@ totals (`pushed`, `pulled`), per-table counts (`pushed_by_table`, `pulled_by_tab
 `outbox_before`, `outbox_after`, `oldest_outbox_age_s`, `errors` (counts by error class) and the
 `platform_config_hash` of the backoff constants in force (C54);
 `sync_error` carries the error class of 9.5 and the HTTP / Postgres / PostgREST codes; `sync_dead_letter`
-is written once per row moved to `dead_letter`. Payloads never contain row contents. These events tune
+is written once per row moved to `dead_letter` (a failed daily retry of a dead letter writes none, D160). Payloads never contain row contents. These events tune
 the constants in 25.4 and detect a paused project, grant mistakes and clock skew (`client_updated_at`
 vs `server_updated_at`).
 
@@ -1840,6 +1854,7 @@ section only illustrate structure.
 | 2000 + (hash(reminderId) mod 1000) | Habit reminders and their alarms |
 | 1003 | Session notification delete intent (`notification_dismissed`) |
 | 3001 | Sync/status notification |
+| 3101 | Sync notification "Retry" action (D160) |
 | 3002 | Export reminder |
 | 3102 | Export reminder "Export" action |
 | 3003 | Session idle prompt |
@@ -2811,7 +2826,8 @@ ids and importances (13.1) and notification ids (13.2) are part of the same auth
 ### 25.4 Sync
 
 `sync.staleNoticeDays` (7 days, bounds 3-30, assumption, UX 18 N-SYNC; tuned by how often the notice is followed by a
-successful manual sync) posts N-SYNC when the oldest outbox entry is that old; dead letters post it at once.
+successful manual sync) posts N-SYNC when the oldest outbox entry is that old; dead letters post it when their
+count is higher than at the last dead-letter notice (D160).
 
 | Key | Default | Bounds | Grade | Source | Tunable? |
 |-----|---------|--------|-------|--------|----------|
@@ -2822,6 +2838,7 @@ successful manual sync) posts N-SYNC when the oldest outbox entry is that old; d
 | `sync.backoffInitialS` | 30 s | 10–300 | assumption | tech-stack research (WorkManager min 10 s, max 5 h) | Yes: time-to-drain after outages |
 | `sync.periodicH` | 6 h | 1–24 | assumption | tech-stack research | Yes |
 | `sync.fkRetryAttempts` | 5 | 1–10 | assumption | — | Yes: `23503` frequency |
+| `sync.deadLetterRetryH` | 24 h | 6–168 | assumption | D160 | Yes: dead letters resolved by a retry vs still failing |
 | `sync.schemaDriftRetryMin` | 60 min | 15–1440 | assumption | DATA_MODEL §11.8 ("retry hourly") | Yes: time from a migration to the first successful push |
 | `sync.unreachableBannerH` | 24 h | 6–72 | assumption | F4 pause risk | Yes |
 | `sync.pendingLongH` | 24 h | 6–72 | assumption | UX 7.1 "Pending long": an outbox entry waiting this long while online is shown; younger entries are not (each sync run queues its own `sync_run` event) | Yes |

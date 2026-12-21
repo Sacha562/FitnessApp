@@ -17,6 +17,11 @@ class LocalSettings(context: Context) {
         get() = prefs.getString(KEY_SYNC_NOTICE_DATE, null)
         set(v) = prefs.edit().putString(KEY_SYNC_NOTICE_DATE, v).apply()
 
+    /** D160: the dead-letter count of the last N-SYNC dead-letter notice, lowered when the count drops. */
+    var lastSyncNoticeDeadLetters: Int
+        get() = prefs.getInt(KEY_SYNC_NOTICE_DEAD, 0)
+        set(v) = prefs.edit().putInt(KEY_SYNC_NOTICE_DEAD, v).apply()
+
     /**
      * Home-habit reminders (ANDROID.md 17 `habitRemindersEnabled`): off until the D4 cutover is confirmed, so Todoist
      * and the app never remind twice.
@@ -151,6 +156,7 @@ class LocalSettings(context: Context) {
         const val KEY_CAL_UNAVAILABLE = "calendar_unavailable_reason"
         const val KEY_PLATFORM_HASH = "platform_config_hash"
         const val KEY_SYNC_NOTICE_DATE = "sync_notice_date"
+        const val KEY_SYNC_NOTICE_DEAD = "sync_notice_dead_letters"
         const val KEY_WEEK_PLAN_KEYS = "week_plan_keys"
         const val KEY_HABIT_REMINDERS = "habit_reminders_enabled"
         const val KEY_MESOCYCLES = "mesocycles_enabled"

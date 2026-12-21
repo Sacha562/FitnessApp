@@ -2,6 +2,7 @@
 
 package dev.fitnessapp.data.db.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -35,7 +36,11 @@ data class SyncCursorEntity(
     val updated_at_ms: Long,
 )
 
-/** Rows the server rejected permanently (ANDROID.md 9.5); never deleted automatically. */
+/**
+ * Rows the server rejected permanently (ANDROID.md 9.5). Removed once the server holds the row (D120) or a daily
+ * retry uploads it (D160); [next_retry_at_ms] is when that retry is due (0: at the next run). The status, code,
+ * message, payload and attempt count are those of the latest attempt.
+ */
 @Serializable
 @Entity(tableName = "dead_letter")
 data class DeadLetterEntity(
@@ -48,6 +53,7 @@ data class DeadLetterEntity(
     val payload_json: String?,
     val first_failed_at_ms: Long,
     val attempts: Int,
+    @ColumnInfo(defaultValue = "0") val next_retry_at_ms: Long = 0,
 )
 
 /** The active and last rest timer per session (ANDROID.md 12.2). Timestamps only, never a counter. */

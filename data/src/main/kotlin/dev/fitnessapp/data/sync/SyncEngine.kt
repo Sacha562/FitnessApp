@@ -44,7 +44,8 @@ enum class RunOutcome { SUCCESS, RETRY, STOPPED }
  * The sync protocol of DATA_MODEL 11 / ANDROID.md 9: push the outbox table by table in dependency order with
  * plain upserts, then pull every table by its `server_updated_at` cursor with the 120 s overlap and merge by
  * last-writer-wins. Failures are classified (9.5): transient ones stop the run for a retry, row errors are
- * isolated by bisection and dead-lettered, foreign-key ordering errors are deferred.
+ * isolated by bisection and dead-lettered, foreign-key ordering errors are deferred. Dead letters are tried again
+ * once a day (D160).
  */
 class SyncEngine(
     private val db: FitnessDatabase,
@@ -129,7 +130,10 @@ class SyncEngine(
             pull(uid, stats)
             checkActive()
             resolveDeadLetters(stats)
-            if (pushAllowed) drain(uid, stats)
+            if (pushAllowed) {
+                retryDeadLetters(uid, stats)
+                drain(uid, stats)
+            }
         } catch (s: Stop) {
             outcome = s.outcome
             finalState = s.state
@@ -233,7 +237,7 @@ class SyncEngine(
                 remote.insertIgnore(t.name, bodies)
             } else {
                 val rep = remote.upsertMerge(t.name, bodies)
-                afterMerge(t, pairs, rep, stats)
+                afterMerge(t, pairs.map { it.second }, rep, stats)
             }
             for ((e, _) in pairs) db.outbox().deleteIfUnchanged(e.seq, e.gen)
             stats.pushed[t.name] = (stats.pushed[t.name] ?: 0) + pairs.size
@@ -286,20 +290,20 @@ class SyncEngine(
     }
 
     /** DATA_MODEL 11.4: ids missing from the representation were dropped by the server trigger (older tuple). */
-    private suspend fun afterMerge(t: SyncTable<SyncedRow>, pairs: List<Pair<OutboxEntity, SyncedRow>>, rep: List<JsonObject>, stats: RunStats) {
+    private suspend fun afterMerge(t: SyncTable<SyncedRow>, sent: List<SyncedRow>, rep: List<JsonObject>, stats: RunStats) {
         val returned = rep.associateBy { it["id"]?.jsonPrimitive?.contentOrNull }
-        for ((_, row) in pairs) {
+        for (row in sent) {
             val r = returned[row.id] ?: continue
             val sua = r["server_updated_at"]?.jsonPrimitive?.contentOrNull ?: continue
             setServerUpdatedAt(t.name, row.id, (row as? dev.fitnessapp.data.db.entity.MutableRow)?.client_updated_at, sua)
         }
-        val stale = pairs.map { it.second.id }.filter { it !in returned.keys }
+        val stale = sent.map { it.id }.filter { it !in returned.keys }
         if (stale.isEmpty()) return
         val server = remote.selectByIds(t.name, stale)
         db.withTransaction {
             checkActive()
             for (obj in server) {
-                val local = pairs.firstOrNull { it.second.id == obj["id"]?.jsonPrimitive?.contentOrNull }?.second
+                val local = sent.firstOrNull { it.id == obj["id"]?.jsonPrimitive?.contentOrNull }
                 val remoteRow = t.fromPulled(obj)
                 val rt = t.tuple(remoteRow)
                 val lt = local?.let { t.tuple(it) }
@@ -501,19 +505,127 @@ class SyncEngine(
                     lt != null && rt != null && rt >= lt
                 }
                 if (!held) continue
-                db.withTransaction {
-                    db.deadLetters().delete(d.id)
-                    telemetry.write(
-                        EventDraft(
-                            type = "sync_dead_letter_resolved",
-                            entityType = "none",
-                            payload = mapOf("table" to JsonPrimitive(t.name), "row_id" to JsonPrimitive(d.row_id)),
-                        ),
-                    )
+                db.withTransaction { resolved(t.name, d) }
+            }
+        }
+    }
+
+    /** Removes a dead letter whose row the server now holds and logs `sync_dead_letter_resolved` (D120, D160). */
+    private suspend fun resolved(table: String, d: DeadLetterEntity) {
+        db.deadLetters().delete(d.id)
+        telemetry.write(
+            EventDraft(
+                type = "sync_dead_letter_resolved",
+                entityType = "none",
+                payload = mapOf("table" to JsonPrimitive(table), "row_id" to JsonPrimitive(d.row_id)),
+            ),
+        )
+    }
+
+    // ---------------------------------------------------------------------------------------------- daily retry
+
+    /**
+     * D160 (ANDROID 9.5): every due dead letter gets one more upload attempt, table by table in push order so parents
+     * go before their children. A row the server accepts loses its dead letter (`sync_dead_letter_resolved`); a row it
+     * still rejects keeps it, with this attempt's error, until `sync.deadLetterRetryH` later, and writes no new
+     * `sync_dead_letter` event. Runs after the pull and the D120 check, only while pushing is allowed.
+     */
+    private suspend fun retryDeadLetters(uid: String, stats: RunStats) {
+        val byTable = db.deadLetters().due(nowMs()).groupBy { it.table_name }
+        if (byTable.isEmpty()) return
+        for (t in tables) {
+            val letters = byTable[t.name] ?: continue
+            @Suppress("UNCHECKED_CAST")
+            retryTable(t as SyncTable<SyncedRow>, uid, letters, stats)
+        }
+    }
+
+    private class RetryFailure(val letter: DeadLetterEntity, val row: SyncedRow, val failure: SyncFailure)
+
+    private suspend fun retryTable(t: SyncTable<SyncedRow>, uid: String, letters: List<DeadLetterEntity>, stats: RunStats) {
+        for (chunk in letters.chunked(config.pushBatchRows)) {
+            checkActive()
+            val rows = t.dao.byIds(chunk.map { it.row_id }.distinct()).associateBy { it.id }
+            var pending: List<Pair<DeadLetterEntity, SyncedRow>> = buildList {
+                for (d in chunk) {
+                    val row = rows[d.row_id]
+                    when {
+                        // Nothing is left to upload (the old "Retry" dropped these too).
+                        row == null -> db.deadLetters().delete(d.id)
+                        // The push sends the row; once the server holds it, D120 clears the dead letter.
+                        db.outbox().pendingCount(t.name, d.row_id) > 0 -> db.deadLetters().reschedule(d.id, nextRetryAt())
+                        row.user_id != uid -> db.deadLetters().reschedule(d.id, nextRetryAt())
+                        else -> add(d to row)
+                    }
+                }
+            }
+            var pass = 0
+            while (pending.isNotEmpty()) {
+                val failed = ArrayList<RetryFailure>()
+                retrySend(t, pending, stats, failed)
+                pass++
+                if (failed.isEmpty()) break
+                // A second pass only when the first one uploaded something: a row that refers to another dead letter
+                // of this table (a substitute exercise) can go in once that one is on the server.
+                if (failed.size == pending.size || pass == RETRY_PASSES) {
+                    db.withTransaction {
+                        for (f in failed) {
+                            db.deadLetters().postpone(
+                                f.letter.id, nextRetryAt(), f.failure.httpStatus, f.failure.code, f.failure.message?.take(300),
+                                t.toPush(f.row).toString(),
+                            )
+                        }
+                    }
+                    break
+                }
+                pending = failed.map { it.letter to it.row }
+            }
+        }
+    }
+
+    /** One upload attempt of [pairs] with the push's bisection (9.5); the rows the server refused go to [failed]. */
+    private suspend fun retrySend(
+        t: SyncTable<SyncedRow>,
+        pairs: List<Pair<DeadLetterEntity, SyncedRow>>,
+        stats: RunStats,
+        failed: MutableList<RetryFailure>,
+    ) {
+        try {
+            val bodies = pairs.map { t.toPush(it.second) }
+            if (t.append) {
+                remote.insertIgnore(t.name, bodies)
+            } else {
+                afterMerge(t, pairs.map { it.second }, remote.upsertMerge(t.name, bodies), stats)
+            }
+            db.withTransaction { for ((d, _) in pairs) resolved(t.name, d) }
+            stats.pushed[t.name] = (stats.pushed[t.name] ?: 0) + pairs.size
+        } catch (ex: SyncRemoteException) {
+            val cls = ErrorClassifier.classify(ex.failure)
+            stats.error(cls)
+            when (cls) {
+                SyncErrorClass.TRANSIENT -> throw Stop(RunOutcome.RETRY, SyncState.Offline)
+                SyncErrorClass.AUTH -> throw authStop(t.name, ex.failure)
+                SyncErrorClass.SCHEMA_NOT_EXPOSED -> throw Stop(RunOutcome.STOPPED, SyncState.SchemaNotExposed)
+                SyncErrorClass.ACCESS -> {
+                    if (t.name == "profiles" || !accountAllowed()) throw Stop(RunOutcome.STOPPED, SyncState.NotAllowed)
+                    for ((d, row) in pairs) failed += RetryFailure(d, row, ex.failure)
+                }
+                SyncErrorClass.SERVER_READ_ONLY -> throw Stop(RunOutcome.STOPPED, SyncState.ServerReadOnly, pushOnly = true)
+                SyncErrorClass.SCHEMA_DRIFT -> for ((d, row) in pairs) failed += RetryFailure(d, row, ex.failure)
+                SyncErrorClass.FK_ORDER, SyncErrorClass.ROW_PERMANENT, SyncErrorClass.PAYLOAD_TOO_LARGE -> {
+                    if (pairs.size == 1) {
+                        failed += RetryFailure(pairs[0].first, pairs[0].second, ex.failure)
+                    } else {
+                        val mid = pairs.size / 2
+                        retrySend(t, pairs.subList(0, mid), stats, failed)
+                        retrySend(t, pairs.subList(mid, pairs.size), stats, failed)
+                    }
                 }
             }
         }
     }
+
+    private fun nextRetryAt(): Long = nowMs() + config.deadLetterRetryH * 3_600_000L
 
     // ---------------------------------------------------------------------------------------------- helpers
 
@@ -549,7 +661,7 @@ class SyncEngine(
                 DeadLetterEntity(
                     table_name = t.name, row_id = row.id, http_status = status, error_code = code,
                     message = message?.take(300), payload_json = t.toPush(row).toString(),
-                    first_failed_at_ms = nowMs(), attempts = e.attempts + 1,
+                    first_failed_at_ms = nowMs(), attempts = e.attempts + 1, next_retry_at_ms = nextRetryAt(),
                 ),
             )
             db.outbox().deleteRow(t.name, row.id)
@@ -633,6 +745,8 @@ class SyncEngine(
 
         /** Guard of [drain]; not a tunable (a pass only finds rows written during the run). */
         private const val MAX_DRAIN_PASSES = 5
+        /** Passes of the daily dead-letter retry per chunk (D160); not a tunable (the second only follows progress). */
+        private const val RETRY_PASSES = 2
         /** Ids per `selectByIds` lookup of the dead-letter check (D120): keeps the PostgREST URL short. */
         private const val DEAD_LETTER_LOOKUP_IDS = 100
         private const val TELEMETRY_TABLE = "session_events"

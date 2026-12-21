@@ -3835,7 +3835,7 @@ do not create it.
 | `N-PROGRAM-UPDATE` | `challenge` (DEFAULT) | the enrollment took a newer definition version by itself while `active` (D145, 14.2); or, once per version, a newer version needs a newer app | "One-arm pull-up updated to version 1.17.0" · the migration's note, plus "1 new proposal waiting for your decision"; or "One-arm pull-up 1.17.0 needs a newer app version" · "Install the latest FitnessApp to get it" | Open | Challenges dashboard (`fitapp://challenge/<enrollment_id>`) |
 | `N-CELEBRATE` | `challenge` (DEFAULT) | phase gate passed | "Phase 2 unlocked: less help" | Open | Challenges dashboard (`fitapp://challenge/<enrollment_id>`) |
 | `N-EXPORT` | removed (D128) | never; one left on screen by an older version is cleared at app start | | | |
-| `N-SYNC` | `app_status` (LOW) | dead-letter rows, or no sync for 7 days | "3 changes could not be uploaded" | Open | You > Data and sync (`fitapp://you/data`) |
+| `N-SYNC` | `app_status` (LOW) | dead-letter rows, when their count is higher than at the last dead-letter notice (D160); or no sync for 7 days | "3 changes could not be uploaded" | Retry (dead letters only: every dead letter is tried again at once, D160), Open | You > Data and sync (`fitapp://you/data`) |
 | `N-UPDATE` | `app_status` (LOW) | release build, daily background check finds a newer GitHub release not yet notified or shown (D98, 15.13) | "Update available" · "FitnessApp 0.0.170 is ready to install" | none | update prompt (`fitapp://update`) |
 
 * Habit reminders use `setExactAndAllowWhileIdle` with a `setWindow` 10 min fallback, scheduled 48 h

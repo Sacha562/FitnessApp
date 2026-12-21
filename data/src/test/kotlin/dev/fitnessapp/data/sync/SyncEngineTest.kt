@@ -10,6 +10,7 @@ import dev.fitnessapp.data.db.FitnessDatabase
 import dev.fitnessapp.data.db.entity.GymEntity
 import dev.fitnessapp.data.db.entity.SessionBlockEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
+import dev.fitnessapp.data.db.local.DeadLetterEntity
 import dev.fitnessapp.data.device.DeviceIdentity
 import dev.fitnessapp.data.ids.UuidV7Generator
 import dev.fitnessapp.data.outbox.OutboxWriter
@@ -199,6 +200,127 @@ class SyncEngineTest {
         repeat(2) { engine.run("test") }
         db.deadLetters().all().map { it.row_id }.sorted() shouldBe listOf("s1", "s3")
         db.events().exportAll().count { it.event_type == "sync_dead_letter_resolved" } shouldBe 0
+    }
+
+    /** A dead letter as the push writes it, for a row that is already in the local database. */
+    private suspend fun deadLetter(table: String, rowId: String, dueAt: Long = 0) = db.deadLetters().insert(
+        DeadLetterEntity(
+            table_name = table, row_id = rowId, http_status = 409, error_code = "23503", message = null, payload_json = null,
+            first_failed_at_ms = now - 86_400_000L, attempts = 5, next_retry_at_ms = dueAt,
+        ),
+    )
+
+    private suspend fun events(type: String) = db.events().exportAll().filter { it.event_type == type }
+
+    @Test
+    fun `a failed upload goes in on its daily retry once the server takes it`() = blocking {
+        writeSession(session("s1"))
+        remote.failRow["s1"] = SyncFailure(400, "23514")
+        engine.run("test")
+        db.deadLetters().all().single().next_retry_at_ms shouldBe now + 24 * 3_600_000L
+        // D160: the server is fixed (not the row), so D120 cannot clear it; nothing is sent before the retry is due.
+        remote.failRow.clear()
+        engine.run("test")
+        db.deadLetters().all().map { it.row_id } shouldBe listOf("s1")
+        remote.rows("workout_sessions").keys.shouldBeEmpty()
+        now += 24 * 3_600_000L
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        remote.rows("workout_sessions").keys shouldBe setOf("s1")
+        db.deadLetters().all().shouldBeEmpty()
+        events("sync_dead_letter_resolved").single().payload.contains("\"row_id\":\"s1\"") shouldBe true
+    }
+
+    @Test
+    fun `a retry that fails again keeps the dead letter, with its new error and no new event`() = blocking {
+        writeSession(session("s1"))
+        remote.failRow["s1"] = SyncFailure(400, "23514")
+        engine.run("test")
+        val first = db.deadLetters().all().single()
+        remote.failRow["s1"] = SyncFailure(400, "23502")
+        now += 24 * 3_600_000L
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        db.deadLetters().all().single().let {
+            it.id shouldBe first.id
+            it.error_code shouldBe "23502"
+            it.attempts shouldBe first.attempts + 1
+            it.first_failed_at_ms shouldBe first.first_failed_at_ms
+            it.next_retry_at_ms shouldBe now + 24 * 3_600_000L
+        }
+        events("sync_dead_letter").size shouldBe 1
+        events("sync_dead_letter_resolved").shouldBeEmpty()
+        // "Retry failed uploads" makes it due at once.
+        remote.failRow.clear()
+        db.deadLetters().makeAllDue()
+        engine.run("test")
+        db.deadLetters().all().shouldBeEmpty()
+        remote.rows("workout_sessions").keys shouldBe setOf("s1")
+    }
+
+    @Test
+    fun `the retry sends parents before children`() = blocking {
+        // The block's dead letter is older than its session's, as after a move that re-uploaded both.
+        db.sessions().upsert(session("s1"))
+        db.blocks().upsert(block("b1", "s1"))
+        remote.parent["b1"] = "workout_sessions" to "s1"
+        deadLetter("session_blocks", "b1")
+        deadLetter("workout_sessions", "s1")
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        remote.pushLog.take(2) shouldBe listOf("workout_sessions", "session_blocks")
+        remote.rows("session_blocks").keys shouldBe setOf("b1")
+        db.deadLetters().all().shouldBeEmpty()
+        events("sync_dead_letter_resolved").size shouldBe 2
+    }
+
+    @Test
+    fun `a second pass uploads a row whose parent in the same table went in on the first`() = blocking {
+        db.sessions().upsert(session("s1"))
+        remote.seed("workout_sessions", SyncJson.encodeToJsonElement(WorkoutSessionEntity.serializer(), session("s1")) as JsonObject)
+        for (id in listOf("b2", "b1", "b3")) {
+            db.blocks().upsert(block(id, "s1"))
+            deadLetter("session_blocks", id)
+        }
+        // b2 refers to b1 (like a substitute exercise); bisection sends b2 alone before b1 is on the server.
+        remote.parent["b2"] = "session_blocks" to "b1"
+        remote.failRow["b3"] = SyncFailure(400, "23514")
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        remote.rows("session_blocks").keys shouldBe setOf("b1", "b2")
+        db.deadLetters().all().map { it.row_id to it.error_code } shouldBe listOf("b3" to "23514")
+    }
+
+    @Test
+    fun `the retry drops a dead letter without a local row and postpones another account's row`() = blocking {
+        val other = "22222222-2222-4222-8222-222222222222"
+        db.sessions().upsert(session("s2").copy(user_id = other))
+        deadLetter("workout_sessions", "gone")
+        deadLetter("workout_sessions", "s2")
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        db.deadLetters().all().map { it.row_id to it.next_retry_at_ms } shouldBe listOf("s2" to now + 24 * 3_600_000L)
+        remote.rows("workout_sessions").keys.shouldBeEmpty()
+    }
+
+    @Test
+    fun `an offline retry keeps the dead letters due for the next run`() = blocking {
+        db.sessions().upsert(session("s1"))
+        deadLetter("workout_sessions", "s1")
+        remote.failRow["s1"] = SyncFailure(null, null, network = true) // the pull works, the upload does not
+        engine.run("test") shouldBe RunOutcome.RETRY
+        db.deadLetters().all().single().next_retry_at_ms shouldBe 0L
+        remote.failRow.clear()
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        db.deadLetters().all().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a read-only server stops the retry and keeps the dead letters due`() = blocking {
+        db.sessions().upsert(session("s1"))
+        deadLetter("workout_sessions", "s1")
+        remote.failRow["s1"] = SyncFailure(400, "25006")
+        engine.run("test") shouldBe RunOutcome.STOPPED
+        engine.state.value shouldBe SyncState.ServerReadOnly
+        db.deadLetters().all().single().let {
+            it.next_retry_at_ms shouldBe 0L
+            it.error_code shouldBe "23503"
+        }
     }
 
     @Test
@@ -421,6 +543,8 @@ class SyncEngineTest {
         val pushLog = mutableListOf<String>()
         val failRow = mutableMapOf<String, SyncFailure>()
         val failTable = mutableMapOf<String, SyncFailure>()
+        /** Row id -> (table, id) it refers to: `23503` unless that row is on the server or in the same statement. */
+        val parent = mutableMapOf<String, Pair<String, String>>()
         var duringUpsert: (() -> Unit)? = null
 
         fun rows(t: String) = tables.getOrPut(t) { java.util.TreeMap() }
@@ -439,6 +563,11 @@ class SyncEngineTest {
         private fun check(t: String, rows: List<JsonObject>) {
             failTable[t]?.let { throw SyncRemoteException(it) }
             rows.firstNotNullOfOrNull { failRow[it["id"]!!.jsonPrimitive.content] }?.let { throw SyncRemoteException(it) }
+            val sent = rows.map { it["id"]!!.jsonPrimitive.content }.toSet()
+            for (id in sent) {
+                val (pt, pid) = parent[id] ?: continue
+                if (pid !in rows(pt) && !(pt == t && pid in sent)) throw SyncRemoteException(SyncFailure(409, "23503"))
+            }
         }
 
         private fun tuple(o: JsonObject) = LwwTuple(

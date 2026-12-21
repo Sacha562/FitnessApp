@@ -188,7 +188,7 @@ class NotificationPresenter(
     fun cancelRetiredExportReminder() = NotificationManagerCompat.from(context).cancel(Channels.ID_EXPORT_RETIRED)
 
     /** N-SYNC (UX 18): rows the server rejected, or changes not uploaded for 7 days. */
-    fun postSyncNotice(text: String): Boolean = notify(
+    fun postSyncNotice(text: String, retry: Boolean): Boolean = notify(
         Channels.ID_SYNC,
         NotificationCompat.Builder(context, Channels.APP_STATUS)
             .setSmallIcon(R.drawable.ic_stat_session)
@@ -196,8 +196,11 @@ class NotificationPresenter(
             .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(openIntent("fitapp://you/data", "N-SYNC", Channels.APP_STATUS, Channels.ID_SYNC))
+            .apply { if (retry) addAction(broadcastAction(Channels.RC_SYNC_RETRY, NotificationEventReceiver.ACTION_SYNC_RETRY, "Retry")) }
             .build(),
     )
+
+    fun cancelSyncNotice() = NotificationManagerCompat.from(context).cancel(Channels.ID_SYNC)
 
     /** N-UPDATE (D98 (2)): a newer release is out; the tap opens the update prompt. */
     fun postUpdate(versionName: String): Boolean = notify(
