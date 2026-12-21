@@ -49,15 +49,12 @@ class SyncRepository(
         return n
     }
 
-    /** Moves dead letters back to the outbox ("Retry" in Sync status, ANDROID.md 9.5). */
+    /**
+     * "Retry failed uploads" in Sync status and the N-SYNC "Retry" action (ANDROID.md 9.5, D160): every dead letter is
+     * due for its retry, and a run starts at once. A row the server still rejects stays a dead letter.
+     */
     suspend fun retryDeadLetters() {
-        val now = ctx.nowMs()
-        db.withTransaction {
-            for (d in db.deadLetters().all()) {
-                outbox.enqueue(d.table_name, d.row_id, now)
-                db.deadLetters().delete(d.id)
-            }
-        }
+        db.deadLetters().makeAllDue()
         scheduler.request(trigger = "retry_dead_letters", immediate = true)
     }
 }

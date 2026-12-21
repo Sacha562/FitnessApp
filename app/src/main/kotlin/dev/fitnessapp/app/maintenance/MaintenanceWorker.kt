@@ -15,9 +15,9 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * `daily-maintenance` (ANDROID.md 7.8) as far as M1b needs it: N-SYNC when rows were rejected or changes have waited
- * for upload longer than `sync.staleNoticeDays`, at most once per day and only while the account syncs (D152); a late
- * or skipped run is harmless. The monthly export reminder N-EXPORT was removed (D128). Challenge tick synthesis runs first (7.8, CHALLENGE_ENGINE 4.6); the calendar and habit
+ * `daily-maintenance` (ANDROID.md 7.8) as far as M1b needs it: N-SYNC when more rows were rejected than at the last
+ * such notice (D160) or changes have waited for upload longer than `sync.staleNoticeDays`, at most once per day and
+ * only while the account syncs (D152); a late or skipped run is harmless. The monthly export reminder N-EXPORT was removed (D128). Challenge tick synthesis runs first (7.8, CHALLENGE_ENGINE 4.6); the calendar and habit
  * reminders join this job later in M2b.
  */
 class MaintenanceWorker(context: Context, params: WorkerParameters, private val c: AppContainer) : CoroutineWorker(context, params) {
@@ -38,16 +38,22 @@ class MaintenanceWorker(context: Context, params: WorkerParameters, private val 
         // old server's outbox entries until its data moves (the move clears them), which would read as "not uploaded".
         if (!c.syncActive()) return
         val today = LocalDate.now(ZONE).toString()
-        val syncText = Maintenance.syncText(
+        val dead = c.db.deadLetters().all().size
+        // D160: a drop (a retry uploaded rows) lowers the mark, so a later new failure notifies again.
+        val notified = minOf(c.settings.lastSyncNoticeDeadLetters, dead)
+        c.settings.lastSyncNoticeDeadLetters = notified
+        val notice = Maintenance.syncNotice(
             nowMs = nowMs,
-            deadLetters = c.db.deadLetters().all().size,
+            deadLetters = dead,
+            notifiedDeadLetters = notified,
             oldestOutboxMs = c.db.outbox().oldestEnqueuedAt(),
             staleDays = c.platformConfig.syncStaleNoticeDays,
         )
-        syncText?.let { text ->
+        notice?.let { n ->
             if (c.settings.lastSyncNoticeDate != today) {
                 c.settings.lastSyncNoticeDate = today
-                if (c.notifications.postSyncNotice(text)) c.fgsEvent("notification_posted", mapOf("notification_id" to "N-SYNC", "channel" to Channels.APP_STATUS))
+                if (n.retry) c.settings.lastSyncNoticeDeadLetters = dead
+                if (c.notifications.postSyncNotice(n.text, n.retry)) c.fgsEvent("notification_posted", mapOf("notification_id" to "N-SYNC", "channel" to Channels.APP_STATUS))
             }
         }
     }
@@ -69,13 +75,22 @@ class MaintenanceWorker(context: Context, params: WorkerParameters, private val 
     }
 }
 
-/** The reminder rule of [MaintenanceWorker], pure for tests: the N-SYNC text, or null when nothing is wrong. */
+/** The reminder rule of [MaintenanceWorker], pure for tests: the N-SYNC notice, or null when nothing is new. */
 object Maintenance {
-    fun syncText(nowMs: Long, deadLetters: Int, oldestOutboxMs: Long?, staleDays: Int): String? {
+    /** N-SYNC's text; [retry] adds the "Retry" action (dead letters only, D160). */
+    data class SyncNotice(val text: String, val retry: Boolean)
+
+    /**
+     * Dead letters notify when there are more than [notifiedDeadLetters], the count of the last such notice (D160);
+     * otherwise an outbox entry older than [staleDays] does (UX 18).
+     */
+    fun syncNotice(nowMs: Long, deadLetters: Int, notifiedDeadLetters: Int, oldestOutboxMs: Long?, staleDays: Int): SyncNotice? {
         val dayMs = 86_400_000L
         return when {
-            deadLetters > 0 -> "$deadLetters change${if (deadLetters == 1) "" else "s"} could not be uploaded"
-            oldestOutboxMs != null && nowMs - oldestOutboxMs >= staleDays * dayMs -> "Changes have not been uploaded for ${(nowMs - oldestOutboxMs) / dayMs} days"
+            deadLetters > notifiedDeadLetters ->
+                SyncNotice("$deadLetters change${if (deadLetters == 1) "" else "s"} could not be uploaded", retry = true)
+            oldestOutboxMs != null && nowMs - oldestOutboxMs >= staleDays * dayMs ->
+                SyncNotice("Changes have not been uploaded for ${(nowMs - oldestOutboxMs) / dayMs} days", retry = false)
             else -> null
         }
     }

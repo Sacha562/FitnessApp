@@ -10,15 +10,23 @@ class MaintenanceTest {
     private val day = 86_400_000L
     private val now = 1_800_000_000_000L
 
-    private fun syncText(dead: Int = 0, oldest: Long? = null) = Maintenance.syncText(now, dead, oldest, 7)
+    private fun notice(dead: Int = 0, notified: Int = 0, oldest: Long? = null) = Maintenance.syncNotice(now, dead, notified, oldest, 7)
 
     @Test
-    fun `sync notice for dead letters or a week-old outbox`() {
-        syncText() shouldBe null
-        syncText(dead = 3) shouldBe "3 changes could not be uploaded"
-        syncText(dead = 1) shouldBe "1 change could not be uploaded"
-        syncText(oldest = now - 6 * day) shouldBe null
-        syncText(oldest = now - 8 * day) shouldBe "Changes have not been uploaded for 8 days"
+    fun `sync notice for new dead letters or a week-old outbox`() {
+        notice() shouldBe null
+        notice(dead = 3) shouldBe Maintenance.SyncNotice("3 changes could not be uploaded", retry = true)
+        notice(dead = 1) shouldBe Maintenance.SyncNotice("1 change could not be uploaded", retry = true)
+        notice(oldest = now - 6 * day) shouldBe null
+        notice(oldest = now - 8 * day) shouldBe Maintenance.SyncNotice("Changes have not been uploaded for 8 days", retry = false)
+    }
+
+    @Test
+    fun `the same failed uploads notify once and a new failure notifies again`() {
+        // D160: the worker passes the count of the last dead-letter notice (lowered when the count drops).
+        notice(dead = 3, notified = 3) shouldBe null
+        notice(dead = 4, notified = 3) shouldBe Maintenance.SyncNotice("4 changes could not be uploaded", retry = true)
+        notice(dead = 3, notified = 3, oldest = now - 8 * day) shouldBe Maintenance.SyncNotice("Changes have not been uploaded for 8 days", retry = false)
     }
 
     @Test

@@ -1959,7 +1959,7 @@ Event registry. This table is canonical (C39): it is the union of the event name
 | sync | `sync_conflict` | 11.4, ANDROID 9.8 | `table`, `row_id`, `local_tuple`, `server_tuple`, `winner` |
 | sync | `sync_error` | 11.8, ANDROID 9.8 | `table`, `row_id?`, `rows?`, `error_class`, `http_status?`, `pg_code?`, `pgrst_code?`, `attempts` |
 | sync | `sync_dead_letter` | 11.8 | `table`, `row_id`, `http_status?`, `pg_code?`, `pgrst_code?`, `attempts` |
-| sync | `sync_dead_letter_resolved` | 11.8, ANDROID 9.5 (D120) | `table`, `row_id` |
+| sync | `sync_dead_letter_resolved` | 11.8, ANDROID 9.5 (D120, D160) | `table`, `row_id` |
 | sync | `sync_now_tapped` | UX 20.12 | `outbox_depth` |
 | config | `onboarding_step_completed` | UX 20.8 | `step`, `duration_ms`, `skipped`, `fields_set` |
 | config | `disclaimer_acknowledged` | UX 20.8 (C33) | `version` |
@@ -4095,6 +4095,7 @@ This register lists every numeric constant that this document introduces or reli
 | Push debounce after a local write | 3 | 0-30 | s | PlatformConfig `sync.debounceS` | assumption | ANDROID.md 9.3 (replaces the earlier 30 s foreground push interval) | Tunable: runs per session, upload latency (`v_upload_latency`) |
 | Periodic background sync | 6 | 1-24 | h | PlatformConfig `sync.periodicH` | assumption | ANDROID.md 9.3 | Tunable: `sync_run` triggers |
 | FK-retry attempts before dead letter | 5 | 1-10 | attempts | PlatformConfig `sync.fkRetryAttempts` | assumption | ANDROID.md 9.5 | Tunable: `sync_dead_letter` with `pg_code 23503` |
+| Dead-letter retry interval | 24 | 6-168 | h | PlatformConfig `sync.deadLetterRetryH` | assumption | ANDROID.md 9.5 (D160) | Tunable: `sync_dead_letter_resolved` after a retry vs dead letters still failing |
 | Server-unreachable banner after | 24 | 6-72 | h | PlatformConfig `sync.unreachableBannerH` | assumption | F4 pause risk | Tunable: user feedback |
 | Read-only (25006) retry interval | 6 | 1-24 | h | PlatformConfig `sync.periodicH` | assumption | 15.2, ANDROID.md 9.5 | Not tuned (rare event) |
 | Clock-skew warning | 10 | 1-60 | min | SyncConfig | expert-opinion | 11.12 | Tunable: `v_upload_latency.min_s` |

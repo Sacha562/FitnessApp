@@ -9,6 +9,8 @@ data class SyncConfig(
     val backoffInitialS: Int = 30,
     val periodicH: Int = 6,
     val fkRetryAttempts: Int = 5,
+    /** D160: a dead letter gets one more upload attempt this long after it failed or was last tried. */
+    val deadLetterRetryH: Int = 24,
     val schemaDriftRetryMin: Int = 60,
     val unreachableBannerH: Int = 24,
     /** UX 7.1 "Pending long": an outbox entry waiting this long while online is shown. */

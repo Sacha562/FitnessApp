@@ -33,6 +33,8 @@ object Channels {
     /** Request codes of PendingIntents that are not notification ids (added to ANDROID.md 13.2 in M1b). */
     const val RC_SESSION_DISMISSED = 1003
     /** 3102 was N-EXPORT's Export action (removed, D128); do not reuse. */
+    /** N-SYNC's "Retry" action (D160). */
+    const val RC_SYNC_RETRY = 3101
     const val RC_IDLE_ALARM = 3103
     const val RC_IDLE_FINISH = 3113
     const val RC_IDLE_KEEP = 3123

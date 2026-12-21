@@ -84,6 +84,7 @@ data class PlatformConfig(
             "sync.backoffInitialS" to JsonPrimitive(sync.backoffInitialS),
             "sync.periodicH" to JsonPrimitive(sync.periodicH),
             "sync.fkRetryAttempts" to JsonPrimitive(sync.fkRetryAttempts),
+            "sync.deadLetterRetryH" to JsonPrimitive(sync.deadLetterRetryH),
             "sync.schemaDriftRetryMin" to JsonPrimitive(sync.schemaDriftRetryMin),
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),

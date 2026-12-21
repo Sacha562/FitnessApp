@@ -93,6 +93,25 @@ interface DeadLetterDao {
 
     @Query("DELETE FROM dead_letter WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** D160: the dead letters whose daily retry is due, oldest first. */
+    @Query("SELECT * FROM dead_letter WHERE next_retry_at_ms <= :now ORDER BY id")
+    suspend fun due(now: Long): List<DeadLetterEntity>
+
+    /** D160 "Retry failed uploads": every dead letter is tried at the next run. */
+    @Query("UPDATE dead_letter SET next_retry_at_ms = 0")
+    suspend fun makeAllDue()
+
+    /** D160: a retry that failed again; the dead letter takes this attempt's error and waits until [nextAt]. */
+    @Query(
+        """UPDATE dead_letter SET next_retry_at_ms = :nextAt, attempts = attempts + 1, http_status = :status,
+             error_code = :code, message = :message, payload_json = :payload WHERE id = :id""",
+    )
+    suspend fun postpone(id: Long, nextAt: Long, status: Int?, code: String?, message: String?, payload: String?)
+
+    /** D160: a retry that did not run for this row (another account's row); only the due time moves. */
+    @Query("UPDATE dead_letter SET next_retry_at_ms = :nextAt WHERE id = :id")
+    suspend fun reschedule(id: Long, nextAt: Long)
 }
 
 @Dao
