@@ -15,6 +15,7 @@ class SyncErrorClassifierTest {
         c(408) shouldBe SyncErrorClass.TRANSIENT
         c(429) shouldBe SyncErrorClass.TRANSIENT
         c(500, "57014") shouldBe SyncErrorClass.TRANSIENT
+        c(500, "21000") shouldBe SyncErrorClass.ROW_PERMANENT // the same row twice in one request: bisect, never wait
         c(401, "PGRST301") shouldBe SyncErrorClass.AUTH
         c(401) shouldBe SyncErrorClass.AUTH
         c(401, "42501") shouldBe SyncErrorClass.AUTH // sent as anon, without the user's token

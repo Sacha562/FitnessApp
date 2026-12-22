@@ -30,7 +30,8 @@ object ErrorClassifier {
             code in setOf("PGRST301", "PGRST303") || f.httpStatus == 401 -> SyncErrorClass.AUTH
             code == "42501" -> SyncErrorClass.ACCESS
             code == "23503" -> SyncErrorClass.FK_ORDER
-            code in setOf("23505", "23514", "23502") || code.startsWith("22") -> SyncErrorClass.ROW_PERMANENT
+            // `21000` (the same row twice in one upsert) comes as a 500, but waiting never fixes it: bisection does.
+            code in setOf("23505", "23514", "23502", "21000") || code.startsWith("22") -> SyncErrorClass.ROW_PERMANENT
             f.httpStatus == 413 -> SyncErrorClass.PAYLOAD_TOO_LARGE
             f.httpStatus == 408 || f.httpStatus == 429 || f.httpStatus >= 500 -> SyncErrorClass.TRANSIENT
             f.httpStatus == 403 -> SyncErrorClass.ACCESS

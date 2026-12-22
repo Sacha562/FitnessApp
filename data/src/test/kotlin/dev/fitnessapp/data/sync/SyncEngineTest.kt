@@ -21,6 +21,10 @@ import dev.fitnessapp.data.telemetry.TelemetryWriter
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -254,6 +258,51 @@ class SyncEngineTest {
         engine.run("test")
         db.deadLetters().all().shouldBeEmpty()
         remote.rows("workout_sessions").keys shouldBe setOf("s1")
+    }
+
+    @Test
+    fun `a row with several dead letters is sent once and loses them all`() = blocking {
+        // Two overlapping runs of an older version each filed the same rejection (0.0.255, 17-18 December).
+        for (id in listOf("s1", "s2")) {
+            db.sessions().upsert(session(id))
+            repeat(2) { deadLetter("workout_sessions", id) }
+        }
+        remote.failRow["s2"] = SyncFailure(400, "23514")
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        remote.rows("workout_sessions").keys shouldBe setOf("s1")
+        db.deadLetters().all().map { it.row_id } shouldBe listOf("s2")
+        events("sync_dead_letter_resolved").size shouldBe 1
+    }
+
+    @Test
+    fun `a row that is rejected again keeps one dead letter and its first failure time`() = blocking {
+        writeSession(session("s1"))
+        remote.failRow["s1"] = SyncFailure(400, "23514")
+        engine.run("test")
+        val first = db.deadLetters().all().single()
+        now += 60_000
+        db.withTransaction { outbox.enqueue("workout_sessions", "s1", now) } // an edit, or "Re-push all data"
+        engine.run("test")
+        db.deadLetters().all().single().first_failed_at_ms shouldBe first.first_failed_at_ms
+    }
+
+    @Test
+    fun `runs do not overlap`() = blocking {
+        writeSession(session("s1"))
+        remote.failRow["s1"] = SyncFailure(400, "23514")
+        var running = 0
+        var most = 0
+        remote.inFlight = {
+            most = maxOf(most, ++running)
+            delay(50)
+            running--
+        }
+        // The one-time and the periodic work are separate WorkManager jobs and can start together.
+        coroutineScope { listOf("write", "periodic").map { async { engine.run(it) } }.awaitAll() } shouldBe
+            listOf(RunOutcome.SUCCESS, RunOutcome.SUCCESS)
+        most shouldBe 1
+        db.deadLetters().all().map { it.row_id } shouldBe listOf("s1")
+        events("sync_dead_letter").size shouldBe 1
     }
 
     @Test
@@ -575,7 +624,13 @@ class SyncEngineTest {
             o["device_id"]!!.jsonPrimitive.content,
         )
 
+        /** Runs while an upsert is in flight, before the server answers. */
+        var inFlight: suspend () -> Unit = {}
+
         override suspend fun upsertMerge(table: String, rows: List<JsonObject>): List<JsonObject> {
+            inFlight()
+            // Postgres: "ON CONFLICT DO UPDATE command cannot affect row a second time", which PostgREST answers with 500.
+            if (rows.distinctBy { it["id"] }.size < rows.size) throw SyncRemoteException(SyncFailure(500, "21000"))
             check(table, rows)
             pushLog += table
             val hook = duringUpsert
