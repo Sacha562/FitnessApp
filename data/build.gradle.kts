@@ -37,3 +37,14 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.ktor.client.mock)
 }
+
+// SyncEndToEndTest (ANDROID.md 21.6) talks to the local Supabase stack and is skipped without this property, which only
+// supabase/tests/run_sync_e2e.sh passes. A run with it is never taken from a cache: the server is not a task input.
+val syncE2eKey = providers.gradleProperty("syncE2eKey").getOrElse("")
+tasks.withType<Test>().configureEach {
+    systemProperty("fitness.syncE2eKey", syncE2eKey)
+    if (syncE2eKey.isNotEmpty()) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("the test talks to the local Supabase stack") { true }
+    }
+}

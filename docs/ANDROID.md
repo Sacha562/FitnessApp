@@ -2560,6 +2560,7 @@ onboarding and in the pain-report sheet (content owned by the safety spec).
 | Golden | JSON fixtures in `fixtures/golden/` and `fixtures/android/`; `-PupdateGoldens` rewrites expected files; diffs reviewed in git | `check` | Engine cases and the platform fixtures of section 24. |
 | Purity | `AlgoPurityTest`, `verifyAlgoDependencies` | `check` | Section 6.3. |
 | `:data` | JUnit + Robolectric (Room in-memory), Ktor `MockEngine` for PostgREST, `work-testing` `TestDriver` | `:data:testDebugUnitTest` | DAOs, outbox ordering, LWW merge, error classification, migrations, DTO drift. |
+| Sync end to end | `SyncEndToEndTest` (`:data`) with the real Supabase client against the local Docker stack | `supabase/tests/run_sync_e2e.sh` (21.6) | The sync engine against real Postgres, triggers and PostgREST. Skipped in every other test run. |
 | `:app` logic | JUnit + fakes (`FakeAlarmGateway`, `FakeCalendarGateway`, `FakeNotificationPresenter`, `FakeClock`) | `:app:testDebugUnitTest` | Rest timer controller, calendar executor guards, reminder scheduler, FGS type selection, number formatting. |
 | UI screenshots | Robolectric + Roborazzi (+ `compose-ui-test`) | `:app:verifyRoborazziDebug` | Today, Live session (set, rest, overtime, unilateral, hold), Week, Reliability, Sync status; light/dark; font scale 1.0/1.3/2.0; widths 360 dp and 411 dp. |
 | Simulation | `:sim` CLI | `.\gradlew.bat :sim:run --args="…"` | Long synthetic histories and replay (owned by the simulation spec). |
@@ -2601,6 +2602,52 @@ session (debug menu "dry session" in release is not available, so use a real 2-s
 30 s rest with the screen off, finish, check the sync chip turns "Synced", check `adb logcat` for R8-related
 `ClassNotFoundException`/`SerializationException`.
 
+### 21.6 Sync end-to-end test (local Supabase stack)
+
+The fake server of the engine's unit tests knows only the rules that were written into it. `SyncEndToEndTest`
+runs the same `SyncEngine` with the real `PostgrestSyncRemote`, the app's own Supabase client settings
+(`SupabaseFactory`) and a file-backed Room database against the local stack `fitnessapp_test`
+(`supabase/tests/local/`), so Postgres, the triggers and PostgREST give the answers. One command starts and resets
+the stack with the repository's migrations, prepares it and runs the test (about two minutes; Docker Desktop must be
+running). From Git Bash:
+
+```bash
+supabase/tests/run_sync_e2e.sh
+```
+
+From PowerShell, where a bare `bash` would start WSL:
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" supabase/tests/run_sync_e2e.sh
+```
+
+It ends with `SYNC_E2E_PASSED <n>`; every other outcome, a skipped case included, prints `SYNC_E2E_FAILED` and exits
+non-zero. Migrations in `supabase/migrations/pending/` are applied too, so a sync change that needs one is tested
+with it.
+
+| Case | What must hold |
+|------|----------------|
+| Columns | The server has every column that Room stores for a synced table. |
+| Push and pull | A workout uploads without an error, a second phone of the account gets identical rows, an edit comes back, and an older edit never replaces a newer one. |
+| Dead letters and parents | Children without their parent keep one dead letter each, also when the phone holds several for one row; the daily retry uploads them once the parent exists. |
+| Overlapping runs | Three runs at once send every row once and file one dead letter for a refused row. |
+| Edited row with a dead letter | The edit uploads once and clears the dead letter. |
+| Refused rows | A check violation (`23514`, HTTP 400) and a trigger's `P0002` (HTTP 500) hold back only their own rows, in the push and in the daily retry. |
+| Same row twice in one request | `21000` (HTTP 500) is a permanent row error (9.5), not an unreachable server. |
+| Lost connection | With PostgREST paused, before the run or in the middle of it, the run ends as a retry and loses nothing; the next run uploads the rest. |
+
+Rules for the test:
+
+- Synthetic data only. Every case creates its own account (`<uuid>@fixture.invalid`) with a random password in the
+  local `auth.users`; rows are built in the test. Never copy a row, an id or an export of a real user into it.
+- The address and the container names of the stack are constants in `LocalSupabaseStack`, and the key comes from
+  `supabase status` through `-PsyncE2eKey`. Without that property, as in `:data:testDebugUnitTest` or `check`, the
+  cases are skipped and nothing contacts Docker or the network.
+- `supabase/tests/local/sync_e2e_setup.sql` opens registration and adds the refusing trigger on the local stack only.
+  The next `run_local.sh` resets the database and removes both. The stack keeps running after the test; stop it with
+  `supabase stop` in `.localstack/`.
+- A sync error found on a phone gets a case here first, so the fix is shown against the real server.
+
 ---
 
 ## 22. CI and distribution (F17)
@@ -2616,14 +2663,17 @@ session (debug menu "dry session" in release is not available, so use a real 2-s
 
 A release for other people is a GitHub release of `Sacha562/FitnessApp`:
 
-1. Commit, then build `:app:assembleRelease` from a clean worktree of that commit (copy
+1. When the release changes sync, run the end-to-end test (21.6) on the commit to release and go on only after
+   `SYNC_E2E_PASSED`. Sync means anything in `data/.../sync`, the outbox, the synced Room entities and their DAOs, the
+   Supabase client (`SupabaseFactory`, the supabase-kt or Ktor version) and migrations of synced tables.
+2. Commit, then build `:app:assembleRelease` from a clean worktree of that commit (copy
    `local.properties`), so the version name matches the tree.
-2. Check the APK with `apksigner verify --print-certs` (release certificate, 5.4) and `aapt2 dump
+3. Check the APK with `apksigner verify --print-certs` (release certificate, 5.4) and `aapt2 dump
    badging` (version code, not debuggable).
-3. Tag the commit `v0.<milestone>.<versionCode>` (for example `v0.0.163`), push the tag, and create
+4. Tag the commit `v0.<milestone>.<versionCode>` (for example `v0.0.163`), push the tag, and create
    the release with `gh release create <tag> FitnessApp-<versionName>.apk --notes-file <notes>`. Never
    mark it a draft or pre-release if the app should offer it, and attach exactly one `.apk`.
-4. Notes (D150): start with `## What's new`, one short line per change in everyday words (no decision ids,
+5. Notes (D150): start with `## What's new`, one short line per change in everyday words (no decision ids,
    module names or internal terms), then `## Install or update` and `## Verify` (APK and certificate
    SHA-256, version). The app's prompt shows only the first section.
 
