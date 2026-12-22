@@ -13,6 +13,8 @@ import dev.fitnessapp.data.telemetry.EventDraft
 import dev.fitnessapp.data.telemetry.TelemetryWriter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -91,7 +93,15 @@ class SyncEngine(
         fun error(cls: SyncErrorClass) { errors[cls.code] = (errors[cls.code] ?: 0) + 1 }
     }
 
-    suspend fun run(trigger: String): RunOutcome {
+    /**
+     * One run at a time (D160): the one-time, expedited and periodic works are separate WorkManager jobs and can start
+     * together. Two runs reading the same outbox send every row twice and file every rejection twice.
+     */
+    private val runLock = Mutex()
+
+    suspend fun run(trigger: String): RunOutcome = runLock.withLock { runLocked(trigger) }
+
+    private suspend fun runLocked(trigger: String): RunOutcome {
         if (!active()) {
             _state.value = SyncState.Idle
             return RunOutcome.STOPPED
@@ -113,6 +123,8 @@ class SyncEngine(
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
+        // Versions before the run lock could file one rejection twice; a request must not carry a row twice.
+        db.deadLetters().deleteDuplicates()
         val before = db.outbox().depth()
         val oldest = db.outbox().oldestEnqueuedAt()
         val stats = RunStats()
@@ -657,11 +669,14 @@ class SyncEngine(
         stats: RunStats,
     ) {
         db.withTransaction {
+            // One dead letter per row: a row that is rejected again keeps the time of its first failure.
+            val firstFailedAt = db.deadLetters().firstFailedAt(t.name, row.id) ?: nowMs()
+            db.deadLetters().deleteRow(t.name, row.id)
             db.deadLetters().insert(
                 DeadLetterEntity(
                     table_name = t.name, row_id = row.id, http_status = status, error_code = code,
                     message = message?.take(300), payload_json = t.toPush(row).toString(),
-                    first_failed_at_ms = nowMs(), attempts = e.attempts + 1, next_retry_at_ms = nextRetryAt(),
+                    first_failed_at_ms = firstFailedAt, attempts = e.attempts + 1, next_retry_at_ms = nextRetryAt(),
                 ),
             )
             db.outbox().deleteRow(t.name, row.id)

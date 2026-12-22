@@ -94,6 +94,16 @@ interface DeadLetterDao {
     @Query("DELETE FROM dead_letter WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("SELECT MIN(first_failed_at_ms) FROM dead_letter WHERE table_name = :table AND row_id = :rowId")
+    suspend fun firstFailedAt(table: String, rowId: String): Long?
+
+    @Query("DELETE FROM dead_letter WHERE table_name = :table AND row_id = :rowId")
+    suspend fun deleteRow(table: String, rowId: String)
+
+    /** Keeps the oldest dead letter of every row (D160: overlapping runs of older versions filed duplicates). */
+    @Query("DELETE FROM dead_letter WHERE id NOT IN (SELECT MIN(id) FROM dead_letter GROUP BY table_name, row_id)")
+    suspend fun deleteDuplicates(): Int
+
     /** D160: the dead letters whose daily retry is due, oldest first. */
     @Query("SELECT * FROM dead_letter WHERE next_retry_at_ms <= :now ORDER BY id")
     suspend fun due(now: Long): List<DeadLetterEntity>

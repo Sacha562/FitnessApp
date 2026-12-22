@@ -3,6 +3,7 @@ package dev.fitnessapp.data.remote
 import android.content.Context
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.AuthConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.PropertyConversionMethod
@@ -20,14 +21,19 @@ val FitnessJson: Json = Json {
  * encrypted with an Android Keystore key (10.3). Only auth and postgrest are installed.
  */
 object SupabaseFactory {
-    fun create(context: Context, url: String, publishableKey: String): SupabaseClient {
+    fun create(context: Context, url: String, publishableKey: String): SupabaseClient = create(url, publishableKey) {
+        sessionManager = KeystoreSessionManager(context.applicationContext)
+    }
+
+    /** The app's client with another session store: the end-to-end sync test (21.6) has no Android Keystore. */
+    internal fun create(url: String, publishableKey: String, auth: AuthConfig.() -> Unit): SupabaseClient {
         require(publishableKey.startsWith("sb_publishable_")) { "only a publishable key may be used by the app" }
         return createSupabaseClient(supabaseUrl = url, supabaseKey = publishableKey) {
             defaultSerializer = KotlinXSerializer(FitnessJson)
             install(Auth) {
                 alwaysAutoRefresh = true
                 autoLoadFromStorage = true
-                sessionManager = KeystoreSessionManager(context.applicationContext)
+                auth()
             }
             install(Postgrest) {
                 defaultSchema = "fitness"
