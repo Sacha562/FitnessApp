@@ -1,5 +1,5 @@
 {
-  "catalog_version": "1.0.9",
+  "catalog_version": "1.0.10",
   "exercises": [
     {
       "slug": "ab_wheel_rollout",
@@ -7723,9 +7723,7 @@
       "aliases": [
         "rdl",
         "barbell RDL",
-        "BB RDL",
-        "stiff-leg deadlift",
-        "SLDL"
+        "BB RDL"
       ],
       "pattern": "hinge",
       "family": "hinge",
@@ -9773,6 +9771,74 @@
       }
     },
     {
+      "slug": "stiff_leg_deadlift_barbell",
+      "name_en": "Stiff-leg deadlift",
+      "name_nl": "Deadlift met gestrekte benen",
+      "aliases": [
+        "SLD",
+        "SLDL",
+        "stiff-legged deadlift",
+        "straight-leg deadlift",
+        "barbell stiff-leg deadlift",
+        "BB SLDL"
+      ],
+      "pattern": "hinge",
+      "family": "hinge",
+      "equipment": [
+        "barbell"
+      ],
+      "requires_station": [
+        "barbell"
+      ],
+      "load_mode": "external",
+      "allowed_load_modes": [
+        "external"
+      ],
+      "bw_fraction": 0.0,
+      "implement_base_kg": 0,
+      "laterality": "bilateral",
+      "measure": "reps",
+      "contraction": "dynamic",
+      "hold_class": null,
+      "ecc_emphasis": false,
+      "mechanics": "compound",
+      "curve_class": "lower_free_compound",
+      "rest_class": "compound_lower",
+      "safety_class": "free_compound",
+      "grip": "none",
+      "stretch_emphasis": 2,
+      "stability": 2,
+      "skill": 2,
+      "axial": 2,
+      "systemic": 3,
+      "sfr": 2,
+      "setup_s": 150,
+      "grip_demand": 2,
+      "joint_stress": {
+        "elbow_medial": 0,
+        "elbow_lateral": 0,
+        "shoulder_ant": 0,
+        "shoulder_overhead": 0,
+        "wrist": 0,
+        "lumbar": 3,
+        "knee": 0,
+        "hip": 1
+      },
+      "tags": [],
+      "flags_offered": [],
+      "external_refs": {
+        "fedb_id": "Stiff-Legged_Barbell_Deadlift"
+      },
+      "evidence_note": "Stiff-leg deadlift (D161): nearly straight, fixed knees and the bar lowered in front of the feet towards the floor. The longer lever to the lower back makes the erectors a strong synergist and the lumbar stress that of the deadlift; the rest is as the Romanian deadlift (expert-opinion).",
+      "stimulus": {
+        "adductors": 0.5,
+        "erectors": 0.75,
+        "glute_max": 0.5,
+        "hams_biarticular": 1,
+        "wrist_flexors_grip": 0.5
+      }
+    },
+    {
       "slug": "straight_arm_pulldown",
       "name_en": "Straight-arm pulldown",
       "name_nl": "Pulldown met gestrekte armen",
@@ -10797,6 +10863,13 @@
       "note": "two dumbbells vs barbell (expert-opinion)"
     },
     {
+      "from_slug": "rdl_barbell",
+      "to_slug": "stiff_leg_deadlift_barbell",
+      "ratio": 0.9,
+      "evidence": "expert-opinion",
+      "note": "straighter knees and a longer lever allow slightly less load (D161, expert-opinion)"
+    },
+    {
       "from_slug": "rdl_db",
       "to_slug": "rdl_barbell",
       "ratio": 1.18,
@@ -10809,6 +10882,13 @@
       "ratio": 1.0,
       "evidence": "expert-opinion",
       "note": "machine scales differ; calibrate on the first set (expert-opinion)"
+    },
+    {
+      "from_slug": "stiff_leg_deadlift_barbell",
+      "to_slug": "rdl_barbell",
+      "ratio": 1.11,
+      "evidence": "expert-opinion",
+      "note": "inverse of the above"
     },
     {
       "from_slug": "triceps_pushdown_bar",
