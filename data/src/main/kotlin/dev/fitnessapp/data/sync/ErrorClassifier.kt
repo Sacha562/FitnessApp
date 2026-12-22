@@ -17,6 +17,14 @@ enum class SyncErrorClass(val code: String) {
 data class SyncFailure(val httpStatus: Int?, val code: String?, val network: Boolean = false, val message: String? = null)
 
 object ErrorClassifier {
+    /**
+     * SQLSTATE classes that are about the rows of the request: 21 cardinality (`21000`, the same row twice in one
+     * upsert), 22 data, 54 program limit (a value or statement that is too large), P0 raised by a function or trigger.
+     * PostgREST sends 21, 54 and P0 as HTTP 500, but waiting never fixes them: bisection does. Read as an unreachable
+     * server, one such row would end every run before the rows behind it.
+     */
+    private val ROW_SQLSTATE_CLASSES = setOf("21", "22", "54", "P0")
+
     fun classify(f: SyncFailure): SyncErrorClass {
         if (f.network || f.httpStatus == null) return SyncErrorClass.TRANSIENT
         val code = f.code.orEmpty()
@@ -30,8 +38,7 @@ object ErrorClassifier {
             code in setOf("PGRST301", "PGRST303") || f.httpStatus == 401 -> SyncErrorClass.AUTH
             code == "42501" -> SyncErrorClass.ACCESS
             code == "23503" -> SyncErrorClass.FK_ORDER
-            // `21000` (the same row twice in one upsert) comes as a 500, but waiting never fixes it: bisection does.
-            code in setOf("23505", "23514", "23502", "21000") || code.startsWith("22") -> SyncErrorClass.ROW_PERMANENT
+            code in setOf("23505", "23514", "23502") || code.take(2) in ROW_SQLSTATE_CLASSES -> SyncErrorClass.ROW_PERMANENT
             f.httpStatus == 413 -> SyncErrorClass.PAYLOAD_TOO_LARGE
             f.httpStatus == 408 || f.httpStatus == 429 || f.httpStatus >= 500 -> SyncErrorClass.TRANSIENT
             f.httpStatus == 403 -> SyncErrorClass.ACCESS

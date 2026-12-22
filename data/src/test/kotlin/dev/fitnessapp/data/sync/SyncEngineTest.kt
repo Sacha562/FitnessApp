@@ -275,6 +275,22 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `a row the server answers with a 500 of its own does not hold up the others`() = blocking {
+        // A trigger or a limit that refuses one row: PostgREST sends 500, which is not an unreachable server.
+        for (id in listOf("s1", "s2", "s3")) {
+            db.sessions().upsert(session(id))
+            deadLetter("workout_sessions", id)
+        }
+        writeSession(session("s4"))
+        writeSession(session("s5"))
+        remote.failRow["s2"] = SyncFailure(500, "P0002")
+        remote.failRow["s4"] = SyncFailure(500, "54000")
+        engine.run("test") shouldBe RunOutcome.SUCCESS
+        remote.rows("workout_sessions").keys shouldBe setOf("s1", "s3", "s5")
+        db.deadLetters().all().map { it.row_id }.toSet() shouldBe setOf("s2", "s4")
+    }
+
+    @Test
     fun `a row that is rejected again keeps one dead letter and its first failure time`() = blocking {
         writeSession(session("s1"))
         remote.failRow["s1"] = SyncFailure(400, "23514")

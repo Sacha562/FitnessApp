@@ -1137,7 +1137,7 @@ restart.
 | `42501` permission denied, and the access check says the user is not allowed | access | Stop all sync; state `not_allowed` (10.4). |
 | `42501` while the user is allowed | grant/RLS bug | Dead-letter the rows of that table, continue with other tables, surface in Sync status. A dead-lettered `session_events` row gets no `sync_dead_letter` event (that event would fail the same way, one more per pass). |
 | `23503` foreign-key violation | ordering | Keep the row, `attempts += 1`, `next_attempt_at = now + 2^attempts min`; dead-letter after `sync.fkRetryAttempts` (5). |
-| `23505`, `23514`, `23502`, `22xxx` (unique, check, not-null, data exceptions such as `22P02`, `22003`), `21000` (the same row twice in one upsert, sent as HTTP 500) | permanent row error | Bisect, dead-letter the failing rows, push the rest. |
+| `23505`, `23514`, `23502`, `22xxx` (unique, check, not-null, data exceptions such as `22P02`, `22003`), and the classes `21xxx` (`21000`: the same row twice in one upsert), `54xxx` (a value or statement over a limit) and `P0xxx` (raised by a function or trigger), which PostgREST sends as HTTP 500 | permanent row error | Bisect, dead-letter the failing rows, push the rest. |
 | `25006` (`read_only_sql_transaction`: the Free-plan database is above 500 MB and read-only) | server read-only | Behaviour owned by DATA_MODEL §15.2: keep every outbox row, stop pushing, keep pulling, status "Server storage is full (read-only). Your data is safe on this phone.", retry pushes every `sync.periodicH` (6 h). Nothing is dead-lettered. |
 | HTTP 413 (payload too large) | batch size | Halve the batch size for this table for the rest of the run and retry (DATA_MODEL §11.8). |
 

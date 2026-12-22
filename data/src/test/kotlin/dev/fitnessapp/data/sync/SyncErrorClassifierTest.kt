@@ -16,6 +16,11 @@ class SyncErrorClassifierTest {
         c(429) shouldBe SyncErrorClass.TRANSIENT
         c(500, "57014") shouldBe SyncErrorClass.TRANSIENT
         c(500, "21000") shouldBe SyncErrorClass.ROW_PERMANENT // the same row twice in one request: bisect, never wait
+        c(500, "54000") shouldBe SyncErrorClass.ROW_PERMANENT
+        c(500, "P0002") shouldBe SyncErrorClass.ROW_PERMANENT
+        c(400, "P0001") shouldBe SyncErrorClass.ROW_PERMANENT
+        // Server trouble that passes on its own keeps the rows and waits.
+        for (code in listOf("08006", "40001", "40P01", "53300", "55P03", "57P01", "58030", "XX000")) c(500, code) shouldBe SyncErrorClass.TRANSIENT
         c(401, "PGRST301") shouldBe SyncErrorClass.AUTH
         c(401) shouldBe SyncErrorClass.AUTH
         c(401, "42501") shouldBe SyncErrorClass.AUTH // sent as anon, without the user's token
