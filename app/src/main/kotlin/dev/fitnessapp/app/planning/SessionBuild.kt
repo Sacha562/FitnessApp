@@ -5,6 +5,7 @@ import dev.fitnessapp.algo.accounting.readiness.Dose
 import dev.fitnessapp.algo.accounting.readiness.Readiness
 import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.pipeline.BuildRequest
 import dev.fitnessapp.algo.pipeline.BuildResult
 import dev.fitnessapp.algo.pipeline.Building
@@ -14,6 +15,7 @@ import dev.fitnessapp.algo.planning.allocator.Allocation
 import dev.fitnessapp.algo.planning.allocator.Allocator
 import dev.fitnessapp.algo.planning.allocator.SessionType
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
+import dev.fitnessapp.algo.selection.catalog.Catalog
 import dev.fitnessapp.algo.selection.elig.AddOnFilter
 import dev.fitnessapp.algo.selection.elig.Elig
 import dev.fitnessapp.algo.selection.elig.EligContext
@@ -21,6 +23,7 @@ import dev.fitnessapp.algo.selection.pref.PrefValue
 import dev.fitnessapp.algo.selection.time.WarmupKind
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.ui.live.ChallengeConstraints
+import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.data.repo.BuiltItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,22 +37,13 @@ import java.time.Instant
  * sessions it recommends later this week whose type trains the group (7.2 `opp_g`), and it picks the add-on family.
  */
 object SessionBuild {
-    /** The New session sheet's types (ALGORITHMS_PLANNING 0.3), in the fixed tie order. */
+    /** The session types (ALGORITHMS_PLANNING 0.3), in the fixed tie order. */
     val TYPES: List<SessionType> = SessionType.entries.toList()
 
     /** The families an add-on may train (D62): one family or legs and push together. */
     val ADD_ON_TYPES: List<SessionType> = listOf(SessionType.LEGS, SessionType.PUSH, SessionType.PUSH_LEGS, SessionType.CORE)
 
-    fun label(t: SessionType): String = when (t) {
-        SessionType.LEGS -> "Legs"
-        SessionType.PUSH -> "Push"
-        SessionType.PULL -> "Pull"
-        SessionType.PUSH_LEGS -> "Legs + push"
-        SessionType.PULL_LEGS -> "Pull + legs"
-        SessionType.UPPER -> "Upper"
-        SessionType.FULL -> "Full body"
-        SessionType.CORE -> "Core"
-    }
+    fun label(t: SessionType): String = SessionNames.type(t)
 
     /**
      * The allocation's direct groups that a kept exercise trains (coefficient at least 0.5). The label of 7.5 reads the
@@ -64,9 +58,13 @@ object SessionBuild {
         return r.allocation.direct.filter { (g, v) -> v > 0.0 && g in trained }
     }
 
-    /** The families the block trains (7.5): Legs, Push, Pull in that order; CORE only for a core-only block. */
-    fun families(r: BuildResult, c: AppContainer): List<String> {
+    /**
+     * The families the block trains (7.5): Legs, Push, Pull in that order; CORE only for a core-only block. For the user's
+     * own mix [pick] (7.10, D166) the picked families that kept an exercise, core included.
+     */
+    fun families(r: BuildResult, c: AppContainer, pick: Set<String> = emptySet()): List<String> {
         val groups = keptDirect(r, c).keys
+        if (pick.isNotEmpty()) return SessionNames.PARTS.filter { f -> f in pick && Groups.FAMILIES.getValue(f).any { it in groups } }
         val fs = listOf("LEGS", "PUSH", "PULL").filter { f -> Groups.FAMILIES.getValue(f).any { it in groups } }
         return if (fs.isEmpty() && groups.isNotEmpty()) listOf("CORE") else fs
     }
@@ -125,24 +123,35 @@ object SessionBuild {
         )
     }
 
-    /** The request for a standalone session of [type] with [budgetMin] (the "90+" chip as `today.max_budget_min`). */
     /**
-     * The request for a general session of [type]; [later] are the session types after today in the week this build
-     * belongs to (a Today option's own week, D78), else the week plan's ([Facts.laterTypes]).
+     * The request for a general session of [type] with [budgetMin] (the "90+" chip as `today.max_budget_min`); [later] are
+     * the session types after today in the week this build belongs to (a Today option's own week, D78), else the week
+     * plan's ([Facts.laterTypes]).
      */
     fun request(f: Facts, type: SessionType, budgetMin: Double, later: List<SessionType>? = null): BuildRequest =
         base(f, type, budgetMin, WarmupKind.GENERAL, f.elig, null, later)
+
+    /** The request for the user's own mix of [families] ("LEGS", "PUSH", "PULL", "CORE"; 7.10, D166). */
+    fun pickRequest(c: AppContainer, f: Facts, families: Set<String>, budgetMin: Double): BuildRequest = pickRequest(f, families, budgetMin, c.params.fork())
+
+    internal fun pickRequest(f: Facts, families: Set<String>, budgetMin: Double, params: ParamView): BuildRequest {
+        // Only the gap day's tags can be lifted, so they go in alone; `Building.pick` adds the safety state's again.
+        val req = request(f, SessionType.ofFamilies(families), budgetMin).copy(forbiddenSessionTags = f.day?.gapTags.orEmpty().toSet())
+        return Building.pick(req, families, f.day?.contract?.forbiddenSessionTags.orEmpty().toSet(), params)
+    }
 
     /** A Today option's later session types for [type] (D78), null when today has no option of that type. */
     fun laterOf(today: dev.fitnessapp.algo.planning.today.TodayOptions?, type: SessionType): List<SessionType>? =
         today?.options?.firstOrNull { it.sessionType == type.code }?.laterTypes?.mapNotNull { runCatching { SessionType.of(it) }.getOrNull() }
 
     /** The request for an add-on of [type] (one of [ADD_ON_TYPES]) within [capacityMin] after the day's challenge session. */
-    fun addOnRequest(c: AppContainer, f: Facts, type: SessionType, capacityMin: Double): BuildRequest? {
+    fun addOnRequest(c: AppContainer, f: Facts, type: SessionType, capacityMin: Double): BuildRequest? = addOnRequest(f, type, capacityMin, c.catalogModel, c.params.fork())
+
+    internal fun addOnRequest(f: Facts, type: SessionType, capacityMin: Double, catalog: Catalog, params: ParamView): BuildRequest? {
         val slot = f.day?.addOnSlot ?: return null
         val familyGroups = type.families.flatMap { Groups.FAMILIES.getValue(it) }
         val elig = f.elig.copy(addOn = AddOnFilter(slot.allowPatterns, slot.maxGripDemand, slot.forbidGroups, familyGroups))
-        val allowed = Elig.groupAvailability(c.catalogModel, elig, c.params.fork()).filterValues { it }.keys
+        val allowed = Elig.groupAvailability(catalog, elig, params).filterValues { it }.keys
         val addOn = AddOnSlot(type.families.joinToString("+"), allowed, slot.forbidGroups.toSet(), slot.maxSets?.toDouble(), slot.minRir)
         val req = base(f, type, capacityMin, WarmupKind.ADDON, elig, addOn)
         return req.copy(forbiddenSessionTags = req.forbiddenSessionTags + slot.forbidSessionTags)
@@ -157,7 +166,7 @@ object SessionBuild {
             vBefore = Groups.CANONICAL.associateWith { (f.week.account.done[it]?.vhyp ?: 0.0) + (f.week.account.committed[it] ?: 0.0) },
             opp = opp(type, addOn != null, later ?: f.laterTypes), readiness = f.readiness, elig = elig,
             forbiddenGroups = (owned + windowGroups + addOn?.forbidGroups.orEmpty()).toSet(),
-            forbiddenSessionTags = d?.gapTags.orEmpty().toSet(), tagRules = d?.contract?.sessionTagRules?.let { SessionTagRule.parse(it) }.orEmpty(),
+            forbiddenSessionTags = d?.forbiddenSessionTags.orEmpty().toSet(), tagRules = d?.contract?.sessionTagRules?.let { SessionTagRule.parse(it) }.orEmpty(),
             addOn = addOn, prefM = f.prefs.mapValues { it.value.m }, stations = f.stations, busyStations = f.busy,
         ).let { r ->
             // The mesocycle (D86 (3)): anchors in S0 of standalone sessions only, the K set and the rotated-out exercises.

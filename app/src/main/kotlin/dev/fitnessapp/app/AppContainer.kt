@@ -58,7 +58,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.time.ZoneId
 
 /** Manual dependency injection (ANDROID.md 7.2). One instance per process, owned by the Application. */
-class AppContainer(private val context: Context) {
+class AppContainer(private val context: Context, wallClock: () -> Long = { System.currentTimeMillis() }) {
     val appContext: Context get() = context
     val platformConfig = PlatformConfig.DEFAULT
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -69,7 +69,7 @@ class AppContainer(private val context: Context) {
      * manual date change cannot move the session's timestamps. [startClockGuard] keeps [GuardedClock.guarding] in step.
      */
     val guardedClock: GuardedClock = GuardedClock(
-        { System.currentTimeMillis() }, { device.elapsedRealtime() }, { device.bootCount() },
+        wallClock, { device.elapsedRealtime() }, { device.bootCount() },
         GuardedClock.PrefsStore(context.getSharedPreferences("session_clock", Context.MODE_PRIVATE)),
         platformConfig.clockJumpToleranceS * 1000L,
     )

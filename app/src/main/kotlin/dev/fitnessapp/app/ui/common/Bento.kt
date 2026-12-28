@@ -169,10 +169,10 @@ fun Pill(text: String, modifier: Modifier = Modifier, container: Color = Fit.Rai
 
 /** A selectable pill chip, at least 48 dp tall (P4). [role] is RadioButton in a single choice, Checkbox for a toggle. */
 @Composable
-fun ChipButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, role: Role = Role.RadioButton, enabled: Boolean = true) {
+fun ChipButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, role: Role = Role.RadioButton, enabled: Boolean = true, padding: Dp = 16.dp) {
     Box(
         modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (selected) Fit.Accent else Fit.Raised)
-            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick).padding(horizontal = padding, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) Fit.OnAccent else if (enabled) Fit.Ink else Fit.Muted, textAlign = TextAlign.Center)

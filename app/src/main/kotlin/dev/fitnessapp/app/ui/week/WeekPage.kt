@@ -26,6 +26,7 @@ import dev.fitnessapp.app.planning.WeekPlans
 import dev.fitnessapp.app.planning.WeekVolume
 import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.uidet.LoggedSession
+import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.app.uidet.UiWeekGrid
 import dev.fitnessapp.app.uidet.UiWeekRows
 import dev.fitnessapp.app.uidet.WeekGrid
@@ -95,12 +96,7 @@ internal suspend fun load(c: AppContainer, offset: Int): WeekPage = withContext(
     }
 }
 
-private fun sessionLabel(s: WorkoutSessionEntity): String = when {
-    s.challenge_slot == "TEST" -> "Test day"
-    s.challenge_slot != null -> "Session ${s.challenge_slot}"
-    s.families.isNotEmpty() -> s.families.joinToString(" + ") { it.lowercase() }.replaceFirstChar { it.uppercase() }
-    else -> "Gym session"
-}
+private fun sessionLabel(s: WorkoutSessionEntity): String = SessionNames.logged(s.challenge_slot, s.families)
 
 /** The week title of the Plan and Goals tabs (UX 10.7): week number, dates, and the arrows; [canNext] limits the forward one. */
 @Composable

@@ -1,90 +1,80 @@
 package dev.fitnessapp.app.ui.today
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.fitnessapp.algo.challenge.cds.CompiledDefinition
+import dev.fitnessapp.algo.challenge.cds.Modes
+import dev.fitnessapp.algo.challenge.contract.ChallengeContract
+import dev.fitnessapp.algo.challenge.contract.ContractBuilder
+import dev.fitnessapp.algo.challenge.eca.RuleEnv
+import dev.fitnessapp.algo.challenge.fitexpr.DateV
+import dev.fitnessapp.algo.challenge.fitexpr.QV
 import dev.fitnessapp.algo.challenge.materialize.Materializer
 import dev.fitnessapp.algo.challenge.plan.TodayAdvisor
+import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.planning.PromptPlans
 import dev.fitnessapp.app.session.SessionService
 import dev.fitnessapp.app.ui.challenges.ChallengeLines
 import dev.fitnessapp.app.ui.challenges.ChallengeTexts
-import dev.fitnessapp.app.ui.challenges.ExerciseRows
-import dev.fitnessapp.app.ui.challenges.ReviewExercise
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.challenges.HabitDays
-import dev.fitnessapp.app.ui.common.Banner
-import dev.fitnessapp.app.ui.common.BannerKind
 import dev.fitnessapp.app.ui.common.ChipButton
 import dev.fitnessapp.app.ui.common.ChoiceChips
-import dev.fitnessapp.app.ui.common.LinkButton
-import dev.fitnessapp.app.ui.common.Pill
-import dev.fitnessapp.app.ui.common.PrimaryButton
-import dev.fitnessapp.app.ui.common.Tile
-import dev.fitnessapp.app.planning.PromptPlans
 import dev.fitnessapp.app.ui.live.PAIN_KINDS
 import dev.fitnessapp.app.ui.theme.Fit
+import dev.fitnessapp.app.uidet.HeroPill
+import dev.fitnessapp.app.uidet.PickRisk
+import dev.fitnessapp.app.uidet.PillTone
+import dev.fitnessapp.app.uidet.SlotFacts
+import dev.fitnessapp.app.uidet.UiTrim
+import dev.fitnessapp.data.challenge.FoldedEnrollment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
-/** The challenge part of Today (UX 9, CHALLENGE_ENGINE 7.6): today's planned slot, or the next one and why not today. */
+/**
+ * The challenge part of Today (UX 9, CHALLENGE_ENGINE 7.6): today's session or the one "train now" allows, the home
+ * exercises, the mode and safety state, and which parts the challenge keeps for itself ([risk], without the days around
+ * today, which the week plan adds).
+ */
 data class TodayChallengeUi(
     val enrollmentId: String,
     val program: String,
-    val mode: String,
-    val headline: String,
-    val detail: String?,
-    /** The slot to start today: the planned one, else the one "train now" allows (7.6); null when none fits. */
-    val slot: String?,
-    val trainNow: Boolean,
-    val blocked: String?,
+    val paused: Boolean = false,
+    /** The challenge's session of today, done or not; null on a day without one. */
+    val slot: SlotFacts? = null,
+    val slotId: String? = null,
+    val testSlot: String? = null,
+    /** The session "train now" allows today on a day without one (7.6), and its name ("Session C"). */
+    val nowSlot: String? = null,
+    val nowName: String? = null,
+    val mode: HeroPill? = null,
+    /** The running safety protocol: "Elbow protocol · day 3 of 14" and what it changes. */
+    val safety: Pair<String, String>? = null,
+    val risk: PickRisk? = null,
     /** The HOME checklist (UX 9.6). */
     val habits: List<HabitRowUi> = emptyList(),
-    /** The template name of [slot] for the button ("Start Heavy pulling now instead"). */
-    val slotName: String? = null,
-    /** [slot] is the definition's test slot: Start opens the test-day wizard (UX 14.9). */
-    val isTest: Boolean = false,
-    /** [slot]'s exercises as Start would create them, for "Show exercises"; empty when there is nothing to start. */
-    val exercises: List<ReviewExercise> = emptyList(),
-    /** Another session is planned later this week, so "train now" starts [slot] instead of waiting for it. */
-    val instead: Boolean = true,
 )
 
 /** How a habit row is completed (UX 9.6): quick-done by its checkbox, or through the home mini-session (Start). */
@@ -108,6 +98,14 @@ data class HabitRowUi(
 class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
     private val _ui = MutableStateFlow<TodayChallengeUi?>(null)
     val ui: StateFlow<TodayChallengeUi?> = _ui
+
+    /** Whether [ui] was read at least once: null then means no challenge. */
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded
+
+    /** Whether the last read failed: [ui] is null then too, but there may be a challenge. */
+    private val _failed = MutableStateFlow(false)
+    val failed: StateFlow<Boolean> = _failed
     private val _sheet = MutableStateFlow<PreSheet?>(null)
 
     /**
@@ -128,7 +126,10 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun refresh() {
         viewModelScope.launch {
-            _ui.value = withContext(Dispatchers.Default) { runCatching { build() }.getOrNull() }
+            val r = withContext(Dispatchers.Default) { runCatching { build() }.onFailure { android.util.Log.w("TodayChallenge", "challenge not read", it) } }
+            _ui.value = r.getOrNull()
+            _failed.value = r.isFailure
+            _loaded.value = true
         }
     }
 
@@ -137,48 +138,41 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val f = c.challenges.folded(e.id)
         val def = f.def
         val program = ChallengeTexts.title(def)
-        if (f.state.status == "paused") return TodayChallengeUi(e.id, program, f.state.mode, "Challenge paused", "Resume it in Settings > Challenges.", null, false, null)
+        val testSlot = def.doc.structure.block.testSlot
+        if (f.state.status == "paused") return TodayChallengeUi(e.id, program, paused = true, testSlot = testSlot)
         val facts = c.challengeFacts.facts(def, f.state)
         val (input, plan) = ChallengeWeek.plan(c, f, facts)
         val today = Week.localDate(input.now, input.zone)
-        val habits = habits(f, today, input, plan)
+        val contract = ContractBuilder.build(def, c.params, f.state, plan, AppContainer.CHANGEOVER_MIN)
+        val injury = f.state.mode == Modes.INJURY
+        val base = TodayChallengeUi(
+            e.id, program, testSlot = testSlot, mode = TodayModes.pill(f.state.mode), safety = if (injury) TodayModes.safety(f, contract, today) else null,
+            risk = PickRisk(
+                families = (contract.ownsMuscles + def.doc.integration.protectedWindows.flatMap { it.groups }).map { Groups.familyOf(it) }.toSet(),
+                protocol = if (injury) ChallengeTexts.mode(f.state.mode) else null, oneArmBan = TodayModes.oneArmBan(contract),
+            ),
+            habits = habits(f, today, input, plan),
+        )
         val advice = TodayAdvisor.advise(def, c.params, input, plan)
         fun name(slot: String) = Materializer.templateFor(def, f.state, slot)?.name?.get("en") ?: "Session $slot"
-        val todaySlot = advice.slot
-        if (advice.kind == "challenge" && todaySlot != null) {
-            val done = plan.sessions.any { it.date == today && it.slot == todaySlot && it.source == "done" }
-            val time = advice.start?.let { ChallengeTexts.time(Week.localTime(it, input.zone)) }
-            return TodayChallengeUi(
-                e.id, program, f.state.mode, if (done) "Done today: ${name(todaySlot)}" else "Today: ${name(todaySlot)}",
-                time, if (done) null else todaySlot, false, null, habits, isTest = todaySlot == def.doc.structure.block.testSlot,
-                exercises = if (done) emptyList() else preview(e.id, todaySlot, today),
+        val slot = advice.slot
+        if (advice.kind == "challenge" && slot != null) {
+            val done = plan.sessions.any { it.date == today && it.slot == slot && it.source == "done" }
+            val sp = if (done) null else runCatching { c.challengeSessions.materialize(e.id, slot, today, eventMinutes(e.id, slot, today)) }.getOrNull()
+            val theme = name(slot).substringAfter(": ", "").replaceFirstChar(Char::uppercase).ifEmpty { null }
+            return base.copy(
+                slotId = slot,
+                slot = SlotFacts(
+                    name(slot).substringBefore(':'), if (injury && slot != testSlot) "Lighter version" else theme, advice.start,
+                    sp?.estMin?.toDouble()?.let(UiTrim::minutes), test = slot == testSlot, done = done,
+                    exercises = sp?.let { ChallengeLines.names(it) }.orEmpty(), note = TodayModes.note(def, f.state.mode),
+                ),
             )
         }
-        val next = plan.sessions.firstOrNull { it.source != "done" && it.date.isAfter(today) }
-        val nextText = next?.let { "Next: ${name(it.slot)} ${ChallengeTexts.date(it.date)} ${ChallengeTexts.time(Week.localTime(it.interval.start, input.zone))}" }
-            // D42: a slot the week dropped (its suggestion times passed) is still open, not done.
-            ?: plan.droppedSlots.takeIf { it.isNotEmpty() }?.let { d -> "Not planned this week: ${d.joinToString(", ") { name(it).substringBefore(':') }}." }
-            ?: "This week's challenge sessions are done."
         val now = TodayAdvisor.advise(def, c.params, input, plan, trainNow = true)
-        // The planner's reason reads "rest day before <slot>"; shown with the session's name (D35: no codes).
-        val blocked = if (advice.kind == "rest") {
-            advice.reasons.firstOrNull()?.substringAfter(": ")?.substringAfter("rest day before ", "")?.takeIf { it.isNotEmpty() }
-                ?.let { "Rest today, before ${name(it)}" } ?: "Rest today"
-        } else {
-            null
-        }
         val nowSlot = if (now.kind == "challenge" && now.reasons == listOf("train_now")) now.slot else null
-        return TodayChallengeUi(
-            e.id, program, f.state.mode, nextText, blocked, nowSlot, true, blocked, habits, slotName = nowSlot?.let(::name)?.substringBefore(':'),
-            instead = next != null,
-            exercises = nowSlot?.let { preview(e.id, it, today) }.orEmpty(),
-        )
+        return base.copy(nowSlot = nowSlot, nowName = nowSlot?.let { name(it).substringBefore(':') })
     }
-
-    /** What Start would create for [slot] today, with the same calendar budget (C49); empty if it cannot be planned. */
-    private suspend fun preview(enrollmentId: String, slot: String, today: LocalDate): List<ReviewExercise> =
-        runCatching { ChallengeLines.exercises(c.challengeSessions.materialize(enrollmentId, slot, today, eventMinutes(enrollmentId, slot, today))) }
-            .getOrDefault(emptyList())
 
     /** C49: a calendar event matched to this slot today sets the time budget (its length minus the changeover). */
     private fun eventMinutes(enrollmentId: String, slot: String, today: LocalDate): Int? {
@@ -321,80 +315,39 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TodayChallengeTile(c: AppContainer, sessionActive: Boolean, onOpenSession: (String) -> Unit, onOpenTest: (String) -> Unit = {}) {
-    val vm: TodayChallengeViewModel = viewModel(key = "today_challenge", factory = viewModelFactory { initializer { TodayChallengeViewModel(c) } })
-    val ui by vm.ui.collectAsState()
-    val sheet by vm.sheet.collectAsState()
-    val notice by vm.notice.collectAsState()
-    val busy by vm.busy.collectAsState()
-    LaunchedEffect(sessionActive) { vm.refresh() }
-    notice?.let { (kind, text) -> Banner(text, if (kind == "stop" || kind == "warn") BannerKind.SAFETY else BannerKind.ADVISORY, action = "OK", onAction = vm::dismissNotice) }
-    val u = ui ?: return
-    Tile(spacing = 6.dp) {
-        Pill(u.program + " · " + ChallengeTexts.mode(u.mode), container = if (u.mode == "injury") Fit.SafetyContainer else Fit.Raised)
-        Text(u.headline, style = MaterialTheme.typography.titleLarge)
-        u.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted) }
-        if (u.exercises.isNotEmpty()) {
-            // Look before starting: the exercises Start would create, folded (closed by default).
-            var open by rememberSaveable(u.enrollmentId, u.slot) { mutableStateOf(false) }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { open = !open },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(if (open) "Hide exercises" else "Show exercises", style = MaterialTheme.typography.labelLarge, color = Fit.Accent, modifier = Modifier.weight(1f))
-                Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Fit.Accent)
-            }
-            if (open) ExerciseRows(u.exercises)
-        }
-        val slot = u.slot
-        if (!sessionActive && slot != null) {
-            if (u.isTest && !u.trainNow) {
-                PrimaryButton("Start test day", { onOpenTest(u.enrollmentId) }, Modifier.fillMaxWidth())
-            } else if (u.trainNow) {
-                LinkButton(if (busy) "Starting…" else "Start ${u.slotName ?: "a session"} now" + if (u.instead) " instead" else "", { vm.start(slot, onOpenSession) }, enabled = !busy)
-            } else {
-                PrimaryButton(if (busy) "Starting…" else "Start session", { vm.start(slot, onOpenSession) }, Modifier.fillMaxWidth(), enabled = !busy)
-            }
-        }
+/** What a challenge's mode means on Today, from its definition (never per challenge in code, D166). */
+internal object TodayModes {
+    /** "Deload week", or the safety protocol in the safety colours; null in the normal mode. */
+    fun pill(mode: String): HeroPill? = when (mode) {
+        "normal" -> null
+        Modes.INJURY -> HeroPill(ChallengeTexts.mode(mode), PillTone.SAFETY)
+        Modes.DELOAD, Modes.EXTRA_DELOAD -> HeroPill(ChallengeTexts.mode(mode) + " week")
+        else -> HeroPill(ChallengeTexts.mode(mode))
     }
-    if (u.habits.isNotEmpty()) HabitsTile(u.habits, vm, sessionActive, onOpenSession)
-    sheet?.let { s -> ReadinessSheet(c, s, onDismiss = vm::cancelSheet) { a -> vm.submitSheet(a, onOpenSession) } }
-}
 
-/** UX 9.6 HOME: one row per habit; the checkbox quick-dones, Start (or the row) opens the mini-session. */
-@Composable
-private fun HabitsTile(rows: List<HabitRowUi>, vm: TodayChallengeViewModel, sessionActive: Boolean, onOpenSession: (String) -> Unit) {
-    val pending by vm.pendingQuick.collectAsState()
-    val busy by vm.busy.collectAsState()
-    Tile(spacing = 4.dp) {
-        Text("Home", style = MaterialTheme.typography.labelMedium, color = Fit.Muted)
-        rows.forEach { r ->
-            val canOpen = r.hasSession && !sessionActive && !busy && pending != r.habitId
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (canOpen) Modifier.clickable { vm.startHabit(r.habitId, onOpenSession) } else Modifier),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val checked = r.done || pending == r.habitId
-                when (r.action) {
-                    HabitAction.QUICK -> Checkbox(checked = checked, onCheckedChange = { on -> if (on) vm.quickDone(r.habitId) else if (pending == r.habitId) vm.undoQuick() }, modifier = Modifier.size(48.dp))
-                    HabitAction.START -> ChipButton("Start", false, { if (canOpen) vm.startHabit(r.habitId, onOpenSession) })
-                    HabitAction.NONE -> Checkbox(checked = r.done, onCheckedChange = null, enabled = false, modifier = Modifier.size(48.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(r.name + " · " + r.time, style = MaterialTheme.typography.titleSmall)
-                    val line = listOfNotNull(r.dose, if (pending == r.habitId) "done" else r.status).joinToString(" · ")
-                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
-                }
-                // The Undo replaces the badge in place: the rows below never move under the finger (P5).
-                when {
-                    pending == r.habitId -> LinkButton("Undo", vm::undoQuick)
-                    r.measureToday && !r.done -> Pill("Measure today", container = Fit.Accent, content = Fit.OnAccent)
-                }
-            }
-        }
+    /** "Half the sets, same weights." from the mode's `sets` and `loadFactor` (`inherits` followed); null when it changes neither. */
+    fun note(def: CompiledDefinition, mode: String): String? {
+        if (mode == Modes.INJURY) return null
+        val m = generateSequence(def.modes[mode]?.spec) { s -> s.inherits?.let { def.modes[it]?.spec } }.take(MAX_INHERIT).toList()
+        val sets = m.firstNotNullOfOrNull { it.sets }
+        val load = m.firstNotNullOfOrNull { it.loadFactor } ?: 1.0
+        val volume = if (sets == null) null else if (Regex("sets\\s*/\\s*2\\b").containsMatchIn(sets)) "Half the sets" else "Fewer sets"
+        val weights = if (load < 1.0) "lighter weights" else if (volume != null) "same weights" else null
+        return listOfNotNull(volume, weights).joinToString(", ").ifEmpty { null }?.let { it.replaceFirstChar(Char::uppercase) + "." }
     }
+
+    fun oneArmBan(contract: ChallengeContract): Boolean = "unilateral_pull" in contract.forbiddenExerciseTags
+
+    /** "Elbow protocol · day 3 of 14" (its start and length when the definition keeps them) and what the protocol changes. */
+    fun safety(f: FoldedEnrollment, contract: ChallengeContract, today: LocalDate): Pair<String, String> {
+        val start = (f.state.vars["injuryStart"] as? DateV)?.d
+        val days = (RuleEnv.effectiveParams(f.def, f.state)["injuryDays"] as? QV)?.v?.toInt()
+        val day = start?.let { ChronoUnit.DAYS.between(it, today).toInt() + 1 }?.takeIf { days != null && it in 1..days }
+        return ChallengeTexts.mode(f.state.mode) + (day?.let { " · day $it of $days" } ?: "") to
+            if (oneArmBan(contract)) "No one-arm pulls, only light two-arm ones." else "Only light work for that joint."
+    }
+
+    private const val MAX_INHERIT = 4
 }
 
 /** The dose and state wording of a habit row (UX 9.6). */

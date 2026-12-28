@@ -136,14 +136,7 @@ object UiTodayCard {
         else -> code.lowercase().replaceFirstChar(Char::uppercase)
     }
 
-    private fun typeLabel(code: String): String = runCatching { SessionType.of(code) }.getOrNull()?.let {
-        when (it) {
-            SessionType.PUSH_LEGS -> "Legs + push"
-            SessionType.PULL_LEGS -> "Pull + legs"
-            SessionType.FULL -> "Full body"
-            else -> it.code.lowercase().replaceFirstChar(Char::uppercase)
-        }
-    } ?: family(code)
+    private fun typeLabel(code: String): String = SessionNames.type(code) ?: family(code)
 
     private fun familyRank(subject: String): Int = listOf("PUSH", "PULL", "LEGS", "CORE").indexOf(subject).let { if (it >= 0) it else 10 }
 

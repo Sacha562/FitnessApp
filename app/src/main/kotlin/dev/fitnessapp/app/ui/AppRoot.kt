@@ -239,7 +239,7 @@ private fun MainNav(
                             onOpenReliability = { push(AppKey.Reliability) }, onOpenEquipment = { push(AppKey.Equipment) },
                             onSetGoals = { push(AppKey.Preferences) },
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
-                            onSignIn = { openSignIn() },
+                            onSignIn = { openSignIn() }, onOpenChallenges = { push(AppKey.Challenges) },
                             syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove, signedOut = signedOut,
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })

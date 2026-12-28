@@ -1856,6 +1856,11 @@ Gap-day policy (D15, C50), exported in `generalSessions` and applied by `weekpla
    coefficient below 0.5, outside protected windows (for example a reverse pec deck), and only when
    the user's goals ask for it. Other exercises crediting pull-family groups are excluded on gap days
    even when the session's tags would allow them.
+4. These rules bind what the app recommends, plans and suggests. A custom session is the user's own choice (UX 9.5, D166):
+   for the families the user picks, it lifts the gap-day tags, the light-pull rule, the coverage by `ownsMuscles` and the
+   hard windows that name their groups, for that one session. The app warns before it, never locks it, and records it as
+   `today_action {action: start_custom}`. The day before a test (`all_gym`) and everything a safety mode forbids are not
+   lifted (ALGORITHMS_PLANNING 7.10).
 
 ### 8.5 Protected windows (C12)
 
