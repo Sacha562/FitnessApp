@@ -1576,12 +1576,11 @@ A user without a challenge and 4 visits over 7 free days: Σ_{k≤4} C(7, k)·8^
 most 850,809. Implementation (`PlanSearch`): depth-first over days with prefix sharing, off the main thread; the result
 is cached until a replan trigger (§8.7). A session's sets depend on the sessions after it (`opp_g`), so a shared
 beginning has one simulated state per combination of later sessions per family. Allocations are memoised by `(day, type,
-start, opp_g, choices and starts of the earlier sessions)`, readiness by `(start, choices and starts of the earlier
-sessions)`. These keys leave out the earlier sessions' own `opp_g`: two plans that begin with the same choices share one
-entry although the sets of those sessions can differ, and the first plan of the enumeration fills it for both. The
-arithmetic runs on arrays in canonical group order (`AllocModel`, `ReadinessModel`); maps are built only for the plans
-that are kept. If the plan count before simulation exceeds `MAX_EVALS`, `kMax` is reduced by one until it fits
-(deterministic, logged).
+start, opp_g, earlier sessions)`, readiness by `(start, earlier sessions)`. Two plans have the same earlier sessions only
+when each of those has the same start, sets and dose; the same choices are not enough, because the sets of a session
+depend on its own `opp_g`. So every plan is scored as if it were simulated alone (D168). The arithmetic runs on arrays in
+canonical group order (`AllocModel`, `ReadinessModel`); maps are built only for the plans that are kept. If the plan count
+before simulation exceeds `MAX_EVALS`, `kMax` is reduced by one until it fits (deterministic, logged).
 
 **Objective.**
 
@@ -1686,6 +1685,7 @@ T-WEEK (§20.1).
 | `pastLocked` | replanning on Thu never changes Mon-Wed items |
 | `deterministic` | identical inputs → identical `planId` and output bytes |
 | `dstWeek44` | week 2026-W43/W44 crossing 2026-10-25: readiness and windows computed on Instants; Sunday has 25 h; plan identical when replayed |
+| `PlannerOwnStateTest` | every plan of 40 generated weeks and of the no-challenge week at 2 and 3 visits has the `J` of the same plan simulated alone; the plan with the highest `J` follows from the allocator and readiness applied to its own earlier sessions (D168) |
 | `evalGuard` | 7 free days, max visits 7 → kMax reduced to fit `MAX_EVALS`, logged |
 | `untrainableEvent` | a planned core event with the core volume done → the event without sets, `NOTHING_TO_TRAIN`, the other days planned as usual; a 10-min event → `TIME_SHORT`; heavy legs planned on Tue and Wed → Tue trains, Wed `HEAVY_LOWER_GAP`; on Mon, Tue and Wed → only Tue is left out (D167) |
 | `generatedWeeks` | 120 generated weeks give the recorded plans and Today options (`fixtures/golden/planner`); no generated week fails |
@@ -4113,10 +4113,11 @@ rounded to 1e-6 before ranking; elapsed hours from `Instant`s, days and weeks fr
 allocator memo; results are cached by `inputs_hash` until a replan trigger (§8.7). `TodayRecommender` reuses the
 planner's enumeration (one pass gives every "today = type" optimum). Target: < 1 s for 200k plans on the phone. The
 worst case (no challenge, "balanced" goals, seven free days, four visits: 162,681 plans) takes 1.1 s in a fresh JVM and
-0.6 s after that on the development PC (24 s before the shared search); it has not been timed on a phone.
+0.6 s after that on the development PC (24 s before the shared search). Scoring every plan on its own sessions (D168)
+came after that and makes a repeated run about 10 % slower. The case has not been timed on a phone.
 `PlannerWorkTest` bounds that case's allocations and readiness evaluations, which do not depend on the machine;
-`PlannerGoldenTest` compares generated weeks with the answers of the planner before the shared search; `evalGuard` covers
-the `MAX_EVALS` limit.
+`PlannerGoldenTest` compares generated weeks with their recorded answers (recorded again with D168), and
+`PlannerOwnStateTest` compares shared plans with plans simulated alone; `evalGuard` covers the `MAX_EVALS` limit.
 
 **Test names (JUnit 5, one class per module).** `CalendarClassifierTest` (§1.7), `SafetyEvaluatorTest` (§2.7),
 `SetCreditTest` (§3.7), `ReadinessModelTest` (§4.7), `WeeklyTargetsTest` (§5.8), `RunInterferenceTest` (§6.7),

@@ -57,11 +57,11 @@ internal class State(
 }
 
 /**
- * The choices and starts of a plan's sessions so far, which is what readiness and allocations are memoised on. Two
- * plans with one prefix can differ in the sets of those sessions (they depend on the sessions still to come, `opp_g`);
- * the first plan of the enumeration then fills the memo for both.
+ * A plan's sessions so far as the later ones see them, which is what readiness and allocations are memoised on. Two plans
+ * share a prefix only when every session so far has the same start, sets and dose (D168): the same choices are not
+ * enough, because a session's sets also depend on the sessions still to come (`opp_g`).
  */
-internal class Prefix(val parent: Prefix?, val start: Int, val seq: Int, times: Int) {
+internal class Prefix(val parent: Prefix?, val last: Allocated?, val seq: Int, times: Int) {
     val ready = arrayOfNulls<Ready>(times)
 }
 
@@ -87,6 +87,9 @@ internal class Allocated(
     val dose: PlanDose?,
 ) {
     var full: Allocation? = null
+
+    /** Whether the sessions after this one cannot tell it from [o], another allocation of the same choice (D168). */
+    fun sameAs(o: Allocated): Boolean = this === o || (start == o.start && vhyp.contentEquals(o.vhyp) && dose!!.sameAs(o.dose!!))
 }
 
 /**
@@ -181,7 +184,7 @@ internal class PlanSearch(private val ctx: WeeklyPlanner.Context) {
             trained = IntArray(n) { input.sessionsTraining[Groups.CANONICAL[it]] ?: 0 },
             heavy = general.filter { it.heavyLowerFs >= heavyFs - 1e-9 }.map { it.start.toEpochMilli() }.toLongArray(),
             tagged = general.filter { it.tags.any { t -> t in gapTags } }.map { it.date.toEpochDay() }.toLongArray(),
-            doses = emptyArray(), runPenalty = 0.0, lowG = 0, spill = 0.0, free = 0, addOns = 0, gymDays = fixedDays, prefix = Prefix(null, 0, 0, times.size),
+            doses = emptyArray(), runPenalty = 0.0, lowG = 0, spill = 0.0, free = 0, addOns = 0, gymDays = fixedDays, prefix = Prefix(null, null, 0, times.size),
         )
     }
 
@@ -428,7 +431,7 @@ internal class PlanSearch(private val ctx: WeeklyPlanner.Context) {
             }
             if (a.vhyp[i] >= trainedMin) trained[i]++
         }
-        val prefix = l.prefixes.firstOrNull { it.parent === s.prefix && it.start == x.start } ?: Prefix(s.prefix, x.start, ++prefixes, times.size).also { l.prefixes += it }
+        val prefix = l.prefixes.firstOrNull { it.parent === s.prefix && it.last!!.sameAs(a) } ?: Prefix(s.prefix, a, ++prefixes, times.size).also { l.prefixes += it }
         return State(
             x, s.count + 1, v, u, trained, if (a.heavy) s.heavy + x.ready.at.ms else s.heavy, if (a.gapTag) s.tagged + epochDay[x.point.index] else s.tagged,
             s.doses + a.dose, s.runPenalty + a.runPenalty, s.lowG + lowG(x), spill(s, a), s.free + free(x), s.addOns + addOn(x), s.gymDays or gymDay(x), prefix,
