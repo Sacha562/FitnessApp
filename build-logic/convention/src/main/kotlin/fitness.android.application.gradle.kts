@@ -37,6 +37,7 @@ kotlin {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     systemProperty("file.encoding", "UTF-8")
-    // The Robolectric Compose screen tests ran out of the default 512 MB heap (OutOfMemoryError in TestDayScreensTest).
-    maxHeapSize = "2g"
+    // The Robolectric Compose screen tests ran out of the default 512 MB heap (OutOfMemoryError in TestDayScreensTest),
+    // and the whole suite holds about 2.2 GB live at its end (OutOfMemoryError at 2 GB, 2026-12-28).
+    maxHeapSize = "3g"
 }

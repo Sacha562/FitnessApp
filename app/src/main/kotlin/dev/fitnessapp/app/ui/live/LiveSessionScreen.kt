@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +56,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -1298,32 +1298,22 @@ private fun UndoBar(ui: LiveUi, vm: LiveSessionViewModel) {
 /** Sheet content padding: 16 dp sides, room for the gesture bar at the bottom. */
 private val SheetPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddExerciseSheet(c: AppContainer, onDismiss: () -> Unit, title: String = "Add exercise", onPick: (dev.fitnessapp.algo.selection.catalog.CatalogExercise) -> Unit) {
     var query by remember { mutableStateOf("") }
     val dutch = dutchNames()
     val prefs by c.preferences.observe().collectAsState(initial = emptyMap())
     val results = remember(query, dutch, prefs) { CatalogQuery.pick(c.catalog.exercises, query, prefs, c.catalog::idOf, dutch) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(SheetPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            FitTextField(
-                value = query, onValueChange = { query = it }, placeholder = if (dutch) "Search (English or Dutch)" else "Search",
-                singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Fit.Muted) }, modifier = Modifier.fillMaxWidth(),
-            )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                items(results, key = { it.slug }) { ex ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onPick(ex) }.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                        Text(ex.nameEn, style = MaterialTheme.typography.titleMedium)
-                        val pref = when (prefs[c.catalog.idOf(ex)]) { "favorite" -> "favorite"; "like" -> "liked"; else -> null }
-                        Text(listOfNotNull(pref, ex.nameNl?.takeIf { dutch }, ex.equipment.joinToString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
-                    }
-                    TileDivider()
-                }
-            }
+    val rows = remember(results, prefs, dutch) {
+        results.map { ex ->
+            val pref = when (prefs[c.catalog.idOf(ex)]) { "favorite" -> "favorite"; "like" -> "liked"; else -> null }
+            ExerciseRow(ex.slug, ex.nameEn, listOfNotNull(pref, ex.nameNl?.takeIf { dutch }, ex.equipment.joinToString()).joinToString(" · "))
         }
     }
+    ExerciseSearchSheet(
+        title, if (dutch) "Search (English or Dutch)" else "Search", query, { query = it }, rows, onDismiss,
+        onPick = { slug -> results.firstOrNull { it.slug == slug }?.let(onPick) },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -1378,7 +1368,8 @@ private fun SwapSheet(
     var list by remember { mutableStateOf<List<SwapOption>?>(null) }
     var why by remember { mutableStateOf(reason) }
     LaunchedEffect(Unit) { list = options() }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // No half-height stop (D163): one back closes the sheet.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(SheetPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val suffix = when (reason) { "occupied" -> " (occupied)"; "equipment_missing" -> " (equipment missing)"; else -> "" }
             Text("Replace ${name.replaceFirstChar { it.lowercase() }}$suffix", style = MaterialTheme.typography.titleLarge)
