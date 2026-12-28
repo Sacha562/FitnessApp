@@ -10,6 +10,8 @@ import java.time.Instant
 /** A planned session's readiness dose over arrays in canonical group and tissue order (0 for none); [id] breaks ties of equal [t]. */
 internal class PlanDose(val id: String, val t: Instant, val fat: DoubleArray, val tissue: DoubleArray, val sys: Double) {
     val ms: Long = t.toEpochMilli()
+
+    fun sameAs(o: PlanDose): Boolean = id == o.id && t == o.t && sys == o.sys && fat.contentEquals(o.fat) && tissue.contentEquals(o.tissue)
 }
 
 /** Readiness as the week planner reads it: R per group, G, and the tissues' R when they were asked for. */

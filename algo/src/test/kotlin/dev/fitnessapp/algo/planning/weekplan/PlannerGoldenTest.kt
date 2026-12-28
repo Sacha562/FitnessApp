@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * The week planner, Today and the allocator still give the answers they gave before they were made fast: the file was
- * written by the planner as it was then, which simulated every plan on its own. `gradlew :algo:test -PupdateGoldens`
- * rewrites it when behaviour changes on purpose; the diff is reviewed in git.
+ * The week planner, Today and the allocator still give the answers they were recorded with. The file was first written by
+ * the planner from before it was made fast, and again when each plan got its own sessions' readiness (D168).
+ * `gradlew :algo:test -PupdateGoldens` rewrites it when behaviour changes on purpose; the diff is reviewed in git.
  */
 class PlannerGoldenTest {
     private val file = File(requireNotNull(System.getProperty("fitness.repoRoot")) { "fitness.repoRoot not set" }, "fixtures/golden/planner/generated-weeks.json")

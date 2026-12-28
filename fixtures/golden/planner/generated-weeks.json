@@ -2,31 +2,31 @@
     "weeks": [
         {
             "week": 0,
-            "j": "7.9781",
+            "j": "8.0194",
             "evaluated": 557,
-            "in_band": 2,
+            "in_band": 1,
             "best": "2026-10-05/planned=PULL 2026-10-06/free=- 2026-10-07/free=FULL 2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=FULL",
             "today": {
-                "opt:PULL": "0.6972"
+                "opt:PULL": "0.7178"
             },
-            "digest": "502d988d9c2c77954f009ed1"
+            "digest": "f13e4318ea3b8b8fb655c716"
         },
         {
             "week": 1,
-            "j": "5.6653",
+            "j": "5.6701",
             "evaluated": 1200,
-            "in_band": 4,
-            "best": "2026-10-19/free=UPPER 2026-10-20/free=- 2026-10-21/addon=LEGS 2026-10-22/free=- 2026-10-23/free=FULL 2026-10-25/free=-",
+            "in_band": 6,
+            "best": "2026-10-19/free=FULL 2026-10-20/free=- 2026-10-21/addon=LEGS 2026-10-22/free=- 2026-10-23/free=FULL 2026-10-25/free=-",
             "today": {
-                "opt:UPPER": "0.656",
-                "opt:FULL": "0.6464",
-                "opt:PULL+LEGS": "0.6278",
-                "opt:PULL": "0.5873",
-                "opt:PUSH+LEGS": "0.0675",
-                "opt:PUSH": "0.0523",
-                "opt:LEGS": "0.0491"
+                "opt:FULL": "0.6572",
+                "opt:UPPER": "0.6552",
+                "opt:PULL+LEGS": "0.6388",
+                "opt:PULL": "0.5865",
+                "opt:PUSH+LEGS": "0.0781",
+                "opt:LEGS": "0.0597",
+                "opt:PUSH": "0.0511"
             },
-            "digest": "8aa9a6c4c4e88521d1a8f685"
+            "digest": "f201a44b76860aee35006790"
         },
         {
             "week": 2,
@@ -63,48 +63,48 @@
         },
         {
             "week": 5,
-            "j": "9.8742",
+            "j": "9.8785",
             "evaluated": 550,
             "in_band": 2,
             "best": "2026-10-20/free=FULL 2026-10-21/free=- 2026-10-22/free=PULL+LEGS 2026-10-23/free=- 2026-10-24/planned=UPPER 2026-10-25/addon=LEGS",
             "today": {},
-            "digest": "365a8746fc87d817d083be36"
+            "digest": "4a9e2e7cc897d4e0ca8b6bc3"
         },
         {
             "week": 6,
-            "j": "10.1989",
-            "evaluated": 211,
-            "in_band": 6,
+            "j": "10.206",
+            "evaluated": 210,
+            "in_band": 5,
             "best": "2027-01-01/free=UPPER 2027-01-02/free=- 2027-01-03/free=PULL+LEGS",
             "today": {
-                "opt:UPPER": "0.3216",
-                "opt:FULL": "0.276",
-                "opt:PULL+LEGS": "0.2684",
-                "opt:PULL": "0.2203",
-                "opt:PUSH+LEGS": "0.1427",
-                "opt:LEGS": "0.1052",
-                "opt:PUSH": "0.0656",
-                "opt:CORE": "-1.8432"
+                "opt:UPPER": "0.3187",
+                "opt:FULL": "0.2724",
+                "opt:PULL+LEGS": "0.265",
+                "opt:PULL": "0.2153",
+                "opt:PUSH+LEGS": "0.141",
+                "opt:LEGS": "0.1017",
+                "opt:PUSH": "0.0621",
+                "opt:CORE": "-1.8468"
             },
-            "digest": "591de4f540a5ffda97b7569a"
+            "digest": "29dc8403653afb5af06d0d64"
         },
         {
             "week": 7,
-            "j": "6.1569",
+            "j": "6.1536",
             "evaluated": 102,
             "in_band": 1,
             "best": "2027-03-22/free=- 2027-03-23/addon=PUSH 2027-03-24/free=- 2027-03-25/free=- 2027-03-26/planned=FULL 2027-03-28/free=FULL",
             "today": {
-                "opt:PULL+LEGS": "-0.0486",
-                "opt:UPPER": "-0.0895",
-                "opt:FULL": "-0.0904",
-                "opt:PUSH": "-0.0905",
-                "opt:PULL": "-0.1314",
-                "opt:LEGS": "-0.1643",
-                "opt:PUSH+LEGS": "-0.1754",
-                "opt:CORE": "-0.4095"
+                "opt:PULL+LEGS": "-0.047",
+                "opt:UPPER": "-0.0878",
+                "opt:FULL": "-0.0887",
+                "opt:PUSH": "-0.0888",
+                "opt:PULL": "-0.1298",
+                "opt:LEGS": "-0.1627",
+                "opt:PUSH+LEGS": "-0.1737",
+                "opt:CORE": "-0.4079"
             },
-            "digest": "782becdf302186477d483e0f"
+            "digest": "41ccabfa072cfc91259de200"
         },
         {
             "week": 8,
@@ -126,42 +126,42 @@
         },
         {
             "week": 9,
-            "j": "10.1943",
-            "evaluated": 293,
+            "j": "10.2032",
+            "evaluated": 295,
             "in_band": 2,
             "best": "2026-10-21/free=- 2026-10-23/free=FULL 2026-10-24/free=- 2026-10-25/free=FULL",
             "today": {
-                "opt:FULL": "0.05",
-                "opt:PULL+LEGS": "-0.0203",
-                "opt:UPPER": "-0.0553",
-                "opt:PUSH+LEGS": "-0.0742",
-                "opt:PULL": "-0.1587",
-                "opt:LEGS": "-0.1932",
-                "opt:PUSH": "-0.1948"
+                "opt:FULL": "0.0463",
+                "opt:PULL+LEGS": "-0.0245",
+                "opt:UPPER": "-0.0594",
+                "opt:PUSH+LEGS": "-0.0786",
+                "opt:PULL": "-0.1629",
+                "opt:LEGS": "-0.1976",
+                "opt:PUSH": "-0.1993"
             },
-            "digest": "631eb9b46e9f992ea89ecd72"
+            "digest": "69bf72d33e23777c4fd61d7c"
         },
         {
             "week": 10,
-            "j": "8.8406",
-            "evaluated": 268,
-            "in_band": 1,
-            "best": "2027-01-01/free=- 2027-01-02/planned=UPPER 2027-01-03/planned=PUSH+LEGS",
+            "j": "8.828",
+            "evaluated": 269,
+            "in_band": 2,
+            "best": "2027-01-01/free=- 2027-01-02/planned=PUSH+LEGS 2027-01-03/planned=UPPER",
             "today": {
-                "opt:PULL": "0.2875",
-                "opt:UPPER": "0.1534",
-                "opt:PUSH": "0.0988",
-                "opt:FULL": "0.0057",
-                "opt:PUSH+LEGS": "-0.1253",
-                "opt:LEGS": "-0.1605",
-                "opt:PULL+LEGS": "-0.2284"
+                "opt:PUSH": "0.3911",
+                "opt:PULL": "0.227",
+                "opt:UPPER": "0.1852",
+                "opt:LEGS": "0.0398",
+                "opt:FULL": "-0.0401",
+                "opt:PULL+LEGS": "-0.123",
+                "opt:PUSH+LEGS": "-0.1616"
             },
-            "digest": "b1242476384a809d0f668d44"
+            "digest": "5dea021f06f7171fba4d74bf"
         },
         {
             "week": 11,
             "j": "8.9601",
-            "evaluated": 535,
+            "evaluated": 536,
             "in_band": 3,
             "best": "2027-03-22/free=FULL 2027-03-23/free=- 2027-03-24/planned=PULL 2027-03-25/free=- 2027-03-27/free=- 2027-03-28/free=PUSH+LEGS",
             "today": {
@@ -169,39 +169,39 @@
                 "opt:PULL": "-0.0617",
                 "opt:PULL+LEGS": "-0.0909",
                 "opt:PUSH+LEGS": "-0.1068",
-                "opt:PUSH": "-0.1325",
+                "opt:PUSH": "-0.1324",
                 "opt:FULL": "-0.1966",
                 "opt:LEGS": "-0.2238"
             },
-            "digest": "dfa1d51e129c00a17d6959e2"
+            "digest": "6203dbad1357b82a05868299"
         },
         {
             "week": 12,
-            "j": "6.1967",
+            "j": "6.1972",
             "evaluated": 61,
             "in_band": 20,
             "best": "2026-10-05/planned=FULL 2026-10-06/free=- 2026-10-08/free=FULL 2026-10-10/free=- 2026-10-11/free=LEGS",
             "today": {
-                "opt:FULL": "0.6835"
+                "opt:FULL": "0.6837"
             },
-            "digest": "120c135ea0815ae02e8097ef"
+            "digest": "17dc8e7e96dafe94ac254a19"
         },
         {
             "week": 13,
-            "j": "9.6291",
+            "j": "9.6347",
             "evaluated": 64,
             "in_band": 1,
             "best": "2026-10-24/free=UPPER 2026-10-25/free=FULL",
             "today": {
-                "opt:FULL": "1.0014",
-                "opt:LEGS": "0.975",
-                "opt:UPPER": "0.9732",
-                "opt:PUSH+LEGS": "0.9253",
-                "opt:PULL+LEGS": "0.8877",
-                "opt:PUSH": "0.7492",
-                "opt:PULL": "0.6695"
+                "opt:FULL": "1.0134",
+                "opt:UPPER": "0.9722",
+                "opt:PUSH+LEGS": "0.9501",
+                "opt:LEGS": "0.933",
+                "opt:PULL+LEGS": "0.9204",
+                "opt:PUSH": "0.7426",
+                "opt:PULL": "0.7105"
             },
-            "digest": "92fa956e5c9a729d97e8f118"
+            "digest": "903abbdf5018b86dfd5fb536"
         },
         {
             "week": 14,
@@ -235,19 +235,19 @@
         {
             "week": 17,
             "j": "7.9153",
-            "evaluated": 806,
+            "evaluated": 794,
             "in_band": 2,
             "best": "2026-10-19/free=FULL 2026-10-20/planned=FULL 2026-10-21/free=- 2026-10-22/addon=CORE 2026-10-24/free=- 2026-10-25/addon=LEGS",
             "today": {
-                "opt:FULL": "0.7702",
-                "opt:UPPER": "0.6341",
-                "opt:PUSH+LEGS": "0.5309",
-                "opt:PULL": "0.5014",
-                "opt:PULL+LEGS": "0.4729",
-                "opt:PUSH": "0.4573",
-                "opt:LEGS": "0.4553"
+                "opt:FULL": "0.7693",
+                "opt:UPPER": "0.7085",
+                "opt:PUSH+LEGS": "0.5348",
+                "opt:PULL": "0.5006",
+                "opt:PULL+LEGS": "0.4759",
+                "opt:PUSH": "0.4565",
+                "opt:LEGS": "0.4545"
             },
-            "digest": "5be156a9d431612f523ccfd5"
+            "digest": "c4deecede5e8d851f949e2ef"
         },
         {
             "week": 18,
@@ -269,24 +269,24 @@
             "today": {
                 "opt:A:none": "0.5"
             },
-            "digest": "5c0e807e6f5565fe418d8034"
+            "digest": "48f1e35f514ca25e2e944202"
         },
         {
             "week": 20,
-            "j": "11.7594",
-            "evaluated": 422,
-            "in_band": 1,
-            "best": "2026-10-09/free=FULL 2026-10-10/free=- 2026-10-11/free=FULL",
+            "j": "11.8556",
+            "evaluated": 410,
+            "in_band": 2,
+            "best": "2026-10-09/free=FULL 2026-10-10/free=UPPER 2026-10-11/free=FULL",
             "today": {
-                "opt:FULL": "0.5946",
-                "opt:UPPER": "0.5625",
-                "opt:PULL": "0.5533",
-                "opt:PUSH": "0.4737",
-                "opt:PUSH+LEGS": "0.4556",
-                "opt:LEGS": "0.4477",
-                "opt:PULL+LEGS": "0.3777"
+                "opt:FULL": "0.5948",
+                "opt:UPPER": "0.5729",
+                "opt:PULL+LEGS": "0.5471",
+                "opt:PUSH+LEGS": "0.5322",
+                "opt:PULL": "0.5",
+                "opt:LEGS": "0.451",
+                "opt:PUSH": "0.4467"
             },
-            "digest": "3714be1df009f2cc8226b388"
+            "digest": "6020bd9f680d79839fad0538"
         },
         {
             "week": 21,
@@ -343,24 +343,24 @@
             "in_band": 4,
             "best": "2026-10-23/free=- 2026-10-24/free=FULL",
             "today": {},
-            "digest": "17315cc67183133910a029b4"
+            "digest": "dde08f8909313fc23f562884"
         },
         {
             "week": 26,
-            "j": "8.4062",
-            "evaluated": 322,
-            "in_band": 3,
-            "best": "2026-12-28/free=- 2026-12-29/free=- 2026-12-30/planned=FULL 2026-12-31/free=- 2027-01-01/free=- 2027-01-02/free=- 2027-01-03/free=FULL",
+            "j": "8.4545",
+            "evaluated": 323,
+            "in_band": 4,
+            "best": "2026-12-28/free=- 2026-12-29/free=- 2026-12-30/planned=FULL 2026-12-31/free=FULL 2027-01-01/free=- 2027-01-02/free=- 2027-01-03/free=-",
             "today": {
-                "opt:UPPER": "0.3813",
-                "opt:FULL": "0.3775",
-                "opt:PULL+LEGS": "0.3723",
-                "opt:PUSH+LEGS": "0.2763",
-                "opt:PULL": "0.1534",
-                "opt:LEGS": "-0.0443",
-                "opt:PUSH": "-0.0543"
+                "opt:UPPER": "0.3732",
+                "opt:FULL": "0.3695",
+                "opt:PULL+LEGS": "0.3642",
+                "opt:PUSH+LEGS": "0.2679",
+                "opt:PULL": "0.1462",
+                "opt:LEGS": "-0.0524",
+                "opt:PUSH": "-0.0624"
             },
-            "digest": "a257cced357ab5c86f03b3f0"
+            "digest": "923a05a58fc1d1770ec932ef"
         },
         {
             "week": 27,
@@ -397,38 +397,38 @@
         },
         {
             "week": 30,
-            "j": "5.3148",
+            "j": "5.3154",
             "evaluated": 319,
             "in_band": 4,
             "best": "2026-12-28/free=UPPER 2026-12-30/free=- 2027-01-02/free=- 2027-01-03/free=UPPER",
             "today": {
-                "opt:UPPER": "0.6105",
-                "opt:PUSH": "0.3255",
-                "opt:PULL": "0.1855"
+                "opt:UPPER": "0.6089",
+                "opt:PUSH": "0.324",
+                "opt:PULL": "0.1839"
             },
-            "digest": "810be3048ecfa691c03f0a5f"
+            "digest": "caf7e0ec3774f06b7ba08059"
         },
         {
             "week": 31,
-            "j": "5.7019",
+            "j": "5.7603",
             "evaluated": 885,
-            "in_band": 4,
+            "in_band": 8,
             "best": "2027-03-23/free=- 2027-03-24/addon=PUSH 2027-03-26/free=- 2027-03-27/free=UPPER 2027-03-28/free=UPPER",
             "today": {
                 "opt:A:none": "0.5"
             },
-            "digest": "045f44dce5f28d4dfff1c2e5"
+            "digest": "b7e3f9cc175c21e96c348510"
         },
         {
             "week": 32,
-            "j": "8.3225",
-            "evaluated": 129,
-            "in_band": 2,
-            "best": "2026-10-08/planned=FULL 2026-10-09/free=FULL 2026-10-10/free=PULL+LEGS 2026-10-11/addon=PUSH",
+            "j": "8.3408",
+            "evaluated": 132,
+            "in_band": 3,
+            "best": "2026-10-08/planned=FULL 2026-10-09/free=UPPER 2026-10-10/free=PULL+LEGS 2026-10-11/addon=PUSH",
             "today": {
-                "opt:FULL": "1.0606"
+                "opt:FULL": "1.0698"
             },
-            "digest": "6457fb114caa26d85b6cbe1b"
+            "digest": "850f25cd592fac0a4a277c0b"
         },
         {
             "week": 33,
@@ -457,7 +457,7 @@
             "in_band": 3,
             "best": "2027-03-22/free=- 2027-03-23/free=- 2027-03-24/addon=LEGS 2027-03-25/planned=FULL 2027-03-26/free=- 2027-03-27/free=- 2027-03-28/planned=FULL",
             "today": {},
-            "digest": "b3b850f3fca4a6302e77ce47"
+            "digest": "e6dd94a3c92ebd79c4e69c84"
         },
         {
             "week": 36,
@@ -479,50 +479,50 @@
             "today": {
                 "opt:UPPER": "1.1495",
                 "opt:PULL": "0.9076",
-                "opt:PUSH": "0.8313"
+                "opt:PUSH": "0.8342"
             },
-            "digest": "e79bc12072cdb46584253ac6"
+            "digest": "8e77aa8a83dafc873f019504"
         },
         {
             "week": 38,
-            "j": "8.7796",
-            "evaluated": 668,
-            "in_band": 7,
-            "best": "2026-12-28/free=PULL+LEGS 2026-12-29/free=- 2026-12-30/free=- 2026-12-31/addon=PUSH 2027-01-01/planned=PUSH+LEGS 2027-01-02/free=- 2027-01-03/free=UPPER",
+            "j": "8.7679",
+            "evaluated": 671,
+            "in_band": 8,
+            "best": "2026-12-28/free=PULL+LEGS 2026-12-29/free=- 2026-12-30/free=- 2026-12-31/addon=- 2027-01-01/planned=PUSH+LEGS 2027-01-02/free=- 2027-01-03/free=UPPER",
             "today": {
-                "opt:UPPER": "0.2031",
-                "opt:PULL": "0.1589",
-                "opt:FULL": "0.1023",
-                "opt:PULL+LEGS": "0.0838",
-                "opt:PUSH": "0.0472",
-                "opt:LEGS": "0.0359",
-                "opt:PUSH+LEGS": "0.0121",
-                "opt:CORE": "-1.5488"
+                "opt:UPPER": "0.2082",
+                "opt:PULL": "0.1657",
+                "opt:FULL": "0.1074",
+                "opt:PULL+LEGS": "0.0912",
+                "opt:PUSH": "0.0524",
+                "opt:LEGS": "0.0433",
+                "opt:PUSH+LEGS": "0.0172",
+                "opt:CORE": "-1.5438"
             },
-            "digest": "f9d1bb0b173348098006a4b1"
+            "digest": "f85ee2a7a6f1784ac94726c5"
         },
         {
             "week": 39,
-            "j": "6.6163",
+            "j": "6.9327",
             "evaluated": 32,
             "in_band": 1,
-            "best": "2027-03-27/free=PUSH 2027-03-28/free=PULL+LEGS",
+            "best": "2027-03-27/free=UPPER 2027-03-28/free=PUSH+LEGS",
             "today": {},
-            "digest": "b6c1925470fe5340e7b45c61"
+            "digest": "5a69f8b193291911bd2b5029"
         },
         {
             "week": 40,
-            "j": "4.8716",
-            "evaluated": 834,
+            "j": "4.8839",
+            "evaluated": 826,
             "in_band": 4,
             "best": "2026-10-05/free=UPPER 2026-10-06/free=UPPER 2026-10-08/free=- 2026-10-09/addon=PUSH 2026-10-10/free=-",
             "today": {
-                "opt:UPPER": "0.7243",
-                "opt:PUSH": "0.5816",
-                "opt:PULL": "0.5138",
-                "opt:LEGS": "0.213"
+                "opt:UPPER": "0.7304",
+                "opt:PUSH": "0.5851",
+                "opt:PULL": "0.5309",
+                "opt:LEGS": "0.2129"
             },
-            "digest": "5a3b12eca0cdadeb00940ff9"
+            "digest": "fb83dd836b95317d4bf8ccfd"
         },
         {
             "week": 41,
@@ -556,68 +556,68 @@
         },
         {
             "week": 44,
-            "j": "8.6949",
-            "evaluated": 569,
+            "j": "8.7029",
+            "evaluated": 577,
             "in_band": 8,
             "best": "2026-10-06/free=- 2026-10-07/free=UPPER 2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=- 2026-10-11/free=UPPER",
             "today": {
-                "opt:UPPER": "0.4255",
-                "opt:PULL": "0.0997",
-                "opt:PUSH": "0.0714"
+                "opt:UPPER": "0.423",
+                "opt:PULL": "0.0967",
+                "opt:PUSH": "0.0681"
             },
-            "digest": "4dcefa17d075a8f637add6dc"
+            "digest": "bbbf6a49fce4117c5892bccc"
         },
         {
             "week": 45,
-            "j": "4.9159",
+            "j": "4.9169",
             "evaluated": 200,
             "in_band": 16,
             "best": "2026-10-19/free=- 2026-10-21/free=- 2026-10-22/free=- 2026-10-23/planned=LEGS 2026-10-24/addon=CORE 2026-10-25/free=LEGS",
             "today": {},
-            "digest": "d478e25bc968efddace84149"
+            "digest": "a2ead3aceb3ac6e9e6c4bb89"
         },
         {
             "week": 46,
-            "j": "8.9293",
-            "evaluated": 51,
-            "in_band": 1,
-            "best": "2027-01-02/free=UPPER 2027-01-03/free=FULL",
+            "j": "9.1544",
+            "evaluated": 52,
+            "in_band": 2,
+            "best": "2027-01-02/free=FULL 2027-01-03/free=UPPER",
             "today": {},
-            "digest": "f295852eff670e8017d30e42"
+            "digest": "b2bc2e8c39abacd4f6a44e17"
         },
         {
             "week": 47,
-            "j": "8.6071",
-            "evaluated": 742,
-            "in_band": 1,
+            "j": "8.6109",
+            "evaluated": 756,
+            "in_band": 2,
             "best": "2027-03-22/free=FULL 2027-03-23/free=- 2027-03-25/planned=UPPER 2027-03-26/free=PULL+LEGS 2027-03-27/free=- 2027-03-28/addon=PUSH",
             "today": {
-                "opt:LEGS": "0.2995",
-                "opt:PUSH+LEGS": "0.2714",
-                "opt:FULL": "0.2605",
-                "opt:PULL+LEGS": "0.2349",
-                "opt:UPPER": "0.2053",
-                "opt:PUSH": "0.1754",
-                "opt:PULL": "0.0856"
+                "opt:LEGS": "0.3188",
+                "opt:PUSH+LEGS": "0.26",
+                "opt:FULL": "0.2398",
+                "opt:UPPER": "0.2178",
+                "opt:PULL+LEGS": "0.2016",
+                "opt:PUSH": "0.1739",
+                "opt:PULL": "0.075"
             },
-            "digest": "90edb76d43354a071a080dba"
+            "digest": "f1dc8b3535a31bc1dbabf82d"
         },
         {
             "week": 48,
-            "j": "10.1231",
+            "j": "10.1274",
             "evaluated": 462,
-            "in_band": 3,
-            "best": "2026-10-07/free=FULL 2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=- 2026-10-11/free=FULL",
+            "in_band": 5,
+            "best": "2026-10-07/free=- 2026-10-08/free=FULL 2026-10-09/free=- 2026-10-10/free=- 2026-10-11/free=FULL",
             "today": {
-                "opt:FULL": "0.5028",
-                "opt:PUSH+LEGS": "0.4147",
-                "opt:PULL+LEGS": "0.339",
-                "opt:LEGS": "0.2509",
-                "opt:UPPER": "0.093",
-                "opt:PUSH": "0.0049",
-                "opt:PULL": "-0.1172"
+                "opt:FULL": "0.499",
+                "opt:PUSH+LEGS": "0.4106",
+                "opt:PULL+LEGS": "0.3335",
+                "opt:LEGS": "0.245",
+                "opt:UPPER": "0.0892",
+                "opt:PUSH": "7.0E-4",
+                "opt:PULL": "-0.1228"
             },
-            "digest": "1464f357c3f51e6d864ec7ff"
+            "digest": "391acac5a7966265d06fe0c4"
         },
         {
             "week": 49,
@@ -647,26 +647,26 @@
         },
         {
             "week": 51,
-            "j": "8.6753",
+            "j": "8.684",
             "evaluated": 249,
-            "in_band": 8,
+            "in_band": 12,
             "best": "2027-03-24/free=UPPER 2027-03-25/free=- 2027-03-26/free=- 2027-03-28/free=UPPER",
             "today": {},
-            "digest": "ac625291949e614df99503ec"
+            "digest": "623358920165ac780eebc44e"
         },
         {
             "week": 52,
-            "j": "4.1813",
+            "j": "4.2642",
             "evaluated": 505,
-            "in_band": 16,
+            "in_band": 4,
             "best": "2026-10-05/free=UPPER 2026-10-06/free=UPPER 2026-10-11/free=-",
             "today": {
-                "opt:UPPER": "0.6854",
-                "opt:PULL": "0.584",
-                "opt:PUSH": "0.4935",
-                "opt:LEGS": "0.0239"
+                "opt:UPPER": "0.7266",
+                "opt:PULL": "0.5845",
+                "opt:PUSH": "0.5088",
+                "opt:LEGS": "0.0236"
             },
-            "digest": "d559eb2ebe3227c71ad8eb09"
+            "digest": "aa7efa7ea72eab682cfb1203"
         },
         {
             "week": 53,
@@ -681,15 +681,15 @@
         },
         {
             "week": 54,
-            "j": "5.2691",
+            "j": "5.2863",
             "evaluated": 480,
             "in_band": 8,
             "best": "2026-12-28/free=- 2026-12-29/planned=UPPER 2026-12-30/free=- 2027-01-01/addon=CORE 2027-01-02/free=- 2027-01-03/free=UPPER",
             "today": {
-                "opt:PUSH": "0.0692",
-                "opt:UPPER": "0.062"
+                "opt:PUSH": "0.1207",
+                "opt:UPPER": "0.0618"
             },
-            "digest": "5fabd5778ae51f17f0d6f29d"
+            "digest": "dbd7e83140e9c117f01d0915"
         },
         {
             "week": 55,
@@ -698,14 +698,14 @@
             "in_band": 3,
             "best": "2027-03-22/free=- 2027-03-23/free=- 2027-03-24/free=UPPER 2027-03-25/free=- 2027-03-26/free=- 2027-03-27/addon=- 2027-03-28/planned=FULL",
             "today": {
-                "opt:UPPER": "0.2071",
-                "opt:PUSH": "0.1938",
-                "opt:PULL+LEGS": "0.0865",
-                "opt:PULL": "0.0798",
-                "opt:PUSH+LEGS": "0.0361",
-                "opt:LEGS": "0.0324"
+                "opt:UPPER": "0.2064",
+                "opt:PUSH": "0.1931",
+                "opt:PULL+LEGS": "0.0857",
+                "opt:PULL": "0.0792",
+                "opt:PUSH+LEGS": "0.0353",
+                "opt:LEGS": "0.0318"
             },
-            "digest": "d71fc7fde4b23246719c7db4"
+            "digest": "9ed4bfa98463d309e22e4672"
         },
         {
             "week": 56,
@@ -714,9 +714,9 @@
             "in_band": 1,
             "best": "2026-10-05/planned=CORE 2026-10-06/free=- 2026-10-07/free=- 2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=- 2026-10-11/free=-",
             "today": {
-                "opt:CORE": "-3.8483"
+                "opt:CORE": "-3.8522"
             },
-            "digest": "ad1ca50c76b157f7114e33a5"
+            "digest": "f3b21de8f3548e2df359f342"
         },
         {
             "week": 57,
@@ -725,16 +725,16 @@
             "in_band": 3,
             "best": "2026-10-19/free=FULL 2026-10-20/addon=- 2026-10-21/free=PUSH+LEGS 2026-10-22/planned=UPPER 2026-10-23/free=-",
             "today": {
-                "opt:FULL": "0.5814",
-                "opt:PULL+LEGS": "0.533",
-                "opt:PUSH+LEGS": "0.4682",
+                "opt:FULL": "0.5818",
+                "opt:PULL+LEGS": "0.5335",
+                "opt:PUSH+LEGS": "0.4683",
                 "opt:LEGS": "0.4456",
-                "opt:UPPER": "0.3559",
-                "opt:PULL": "0.2786",
-                "opt:PUSH": "0.2684",
+                "opt:UPPER": "0.3569",
+                "opt:PULL": "0.2791",
+                "opt:PUSH": "0.2689",
                 "opt:CORE": "0.1911"
             },
-            "digest": "2f72c63800ce7f624b4a1cd9"
+            "digest": "ff1fecae4a703f56a867d242"
         },
         {
             "week": 58,
@@ -750,12 +750,12 @@
         },
         {
             "week": 59,
-            "j": "10.6697",
-            "evaluated": 677,
+            "j": "10.6723",
+            "evaluated": 682,
             "in_band": 1,
             "best": "2027-03-23/free=- 2027-03-24/free=FULL 2027-03-25/free=- 2027-03-26/free=- 2027-03-27/free=FULL 2027-03-28/free=-",
             "today": {},
-            "digest": "f73a153f5dd11d164d80e569"
+            "digest": "125816004b83d7bd9549ebcf"
         },
         {
             "week": 60,
@@ -776,32 +776,32 @@
         },
         {
             "week": 61,
-            "j": "4.9981",
-            "evaluated": 762,
+            "j": "4.9979",
+            "evaluated": 760,
             "in_band": 7,
             "best": "2026-10-19/free=UPPER 2026-10-21/free=- 2026-10-23/free=- 2026-10-24/free=UPPER 2026-10-25/addon=LEGS",
             "today": {
-                "opt:UPPER": "0.501",
-                "opt:PULL": "0.4825",
-                "opt:FULL": "0.4514",
-                "opt:PULL+LEGS": "0.4488",
-                "opt:PUSH+LEGS": "0.2226",
-                "opt:LEGS": "0.1814",
-                "opt:PUSH": "0.1149",
-                "opt:CORE": "-0.0253"
+                "opt:UPPER": "0.5013",
+                "opt:PULL": "0.4833",
+                "opt:FULL": "0.4518",
+                "opt:PULL+LEGS": "0.4493",
+                "opt:PUSH+LEGS": "0.2231",
+                "opt:LEGS": "0.1819",
+                "opt:PUSH": "0.1154",
+                "opt:CORE": "-0.0249"
             },
-            "digest": "9fe0b3e4b2dc7c5bdd1584f5"
+            "digest": "a236fa7b0e64f09b00126c8c"
         },
         {
             "week": 62,
-            "j": "10.9559",
+            "j": "10.9634",
             "evaluated": 8,
             "in_band": 1,
             "best": "2026-12-31/planned=PULL+LEGS 2027-01-02/free=PULL+LEGS 2027-01-03/planned=PUSH",
             "today": {
                 "opt:PULL+LEGS": "1.1049"
             },
-            "digest": "7e6d9a1522193d9c1961b231"
+            "digest": "a54ccb4e621a8d578671e0f9"
         },
         {
             "week": 63,
@@ -817,25 +817,25 @@
         },
         {
             "week": 64,
-            "j": "9.4068",
-            "evaluated": 504,
-            "in_band": 4,
+            "j": "9.4069",
+            "evaluated": 498,
+            "in_band": 5,
             "best": "2026-10-06/free=FULL 2026-10-07/free=- 2026-10-08/free=- 2026-10-09/free=- 2026-10-11/free=PULL+LEGS",
             "today": {
-                "opt:FULL": "0.5027",
-                "opt:UPPER": "0.4763",
-                "opt:PULL+LEGS": "0.4257",
-                "opt:LEGS": "0.3436",
-                "opt:PUSH+LEGS": "0.3414",
+                "opt:FULL": "0.5026",
+                "opt:UPPER": "0.4859",
+                "opt:PULL+LEGS": "0.4336",
+                "opt:LEGS": "0.3435",
+                "opt:PUSH+LEGS": "0.3419",
                 "opt:PULL": "0.3115",
-                "opt:PUSH": "0.0243"
+                "opt:PUSH": "0.0242"
             },
-            "digest": "773f8011bc0b4ee60e0e3442"
+            "digest": "e7ab9e2c9be9d001d959987b"
         },
         {
             "week": 65,
             "j": "6.9556",
-            "evaluated": 165,
+            "evaluated": 169,
             "in_band": 4,
             "best": "2026-10-21/addon=- 2026-10-22/free=FULL 2026-10-23/free=- 2026-10-24/planned=PULL+LEGS",
             "today": {
@@ -843,18 +843,18 @@
                 "opt:C:PUSH": "0.4927",
                 "opt:C:LEGS": "0.4829"
             },
-            "digest": "5c0d81e99cee1a630c8596f6"
+            "digest": "5904844d1b5e4d8bc2a133f7"
         },
         {
             "week": 66,
-            "j": "5.1106",
+            "j": "5.1225",
             "evaluated": 153,
             "in_band": 16,
             "best": "2026-12-28/free=- 2026-12-30/planned=LEGS 2026-12-31/free=- 2027-01-01/free=LEGS 2027-01-03/free=LEGS",
             "today": {
-                "opt:PUSH": "0.004"
+                "opt:PUSH": "-0.002"
             },
-            "digest": "37cfb3afc5f96d9ce0cdcf79"
+            "digest": "e64c9d86d286eed66d6ae01e"
         },
         {
             "week": 67,
@@ -875,12 +875,12 @@
         },
         {
             "week": 69,
-            "j": "6.2665",
+            "j": "6.309",
             "evaluated": 184,
             "in_band": 3,
-            "best": "2026-10-23/free=FULL 2026-10-24/addon=LEGS 2026-10-25/free=UPPER",
+            "best": "2026-10-23/free=FULL 2026-10-24/addon=LEGS 2026-10-25/free=FULL",
             "today": {},
-            "digest": "c0ee63dc14076dfd0e5e3638"
+            "digest": "232bdd22f551cc53dc00d6f8"
         },
         {
             "week": 70,
@@ -895,52 +895,52 @@
         },
         {
             "week": 71,
-            "j": "6.8468",
+            "j": "6.8469",
             "evaluated": 1401,
             "in_band": 26,
             "best": "2027-03-22/free=- 2027-03-23/free=UPPER 2027-03-24/free=- 2027-03-25/free=- 2027-03-26/free=- 2027-03-27/free=- 2027-03-28/free=UPPER",
             "today": {
-                "opt:UPPER": "-0.1754",
-                "opt:PULL": "-0.2854",
-                "opt:PUSH": "-0.3986",
-                "opt:LEGS": "-0.7273"
+                "opt:UPPER": "-0.1756",
+                "opt:PULL": "-0.2855",
+                "opt:PUSH": "-0.3988",
+                "opt:LEGS": "-0.7274"
             },
-            "digest": "064fe1609c9fb3a95dd8e856"
+            "digest": "a5bb75e6dce725b8a269a9b2"
         },
         {
             "week": 72,
-            "j": "10.5355",
-            "evaluated": 313,
-            "in_band": 2,
+            "j": "10.5758",
+            "evaluated": 315,
+            "in_band": 1,
             "best": "2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=FULL 2026-10-11/free=FULL",
             "today": {
-                "opt:FULL": "0.4441",
-                "opt:UPPER": "0.3339",
-                "opt:PULL+LEGS": "0.2038",
-                "opt:PUSH+LEGS": "0.0742",
-                "opt:PULL": "-0.1437",
-                "opt:PUSH": "-0.3319",
-                "opt:LEGS": "-0.3638"
+                "opt:FULL": "0.4445",
+                "opt:UPPER": "0.3256",
+                "opt:PULL+LEGS": "0.2027",
+                "opt:PUSH+LEGS": "0.0721",
+                "opt:PULL": "-0.1452",
+                "opt:PUSH": "-0.3371",
+                "opt:LEGS": "-0.369"
             },
-            "digest": "ca854a4bbfe9df41ca636ce0"
+            "digest": "aef89b12fa67ccee96adf62c"
         },
         {
             "week": 73,
-            "j": "8.3564",
+            "j": "8.3581",
             "evaluated": 294,
-            "in_band": 9,
+            "in_band": 10,
             "best": "2026-10-19/planned=UPPER 2026-10-20/free=- 2026-10-21/free=- 2026-10-22/free=- 2026-10-23/free=- 2026-10-24/free=- 2026-10-25/free=PULL+LEGS",
             "today": {
-                "opt:UPPER": "1.8819",
+                "opt:UPPER": "1.882",
                 "opt:FULL": "1.8679",
                 "opt:PULL+LEGS": "1.8465",
-                "opt:PULL": "1.7751",
+                "opt:PULL": "1.7753",
                 "opt:PUSH+LEGS": "1.0966",
                 "opt:LEGS": "0.8804",
                 "opt:PUSH": "0.8694",
                 "opt:CORE": "-2.072"
             },
-            "digest": "0c2d2fcd1b779e573253be69"
+            "digest": "500aa88a3cb5ea2de076dec9"
         },
         {
             "week": 74,
@@ -976,36 +976,36 @@
         },
         {
             "week": 77,
-            "j": "6.0917",
-            "evaluated": 245,
-            "in_band": 4,
-            "best": "2026-10-21/free=- 2026-10-22/free=PULL 2026-10-23/planned=PUSH+LEGS 2026-10-24/free=- 2026-10-25/free=UPPER",
+            "j": "6.1549",
+            "evaluated": 213,
+            "in_band": 12,
+            "best": "2026-10-21/free=- 2026-10-22/free=UPPER 2026-10-23/planned=PUSH+LEGS 2026-10-24/free=- 2026-10-25/free=UPPER",
             "today": {
-                "opt:UPPER": "0.2997",
-                "opt:PULL": "0.2576",
-                "opt:PUSH": "0.1571"
+                "opt:UPPER": "0.2729",
+                "opt:PULL": "0.2307",
+                "opt:PUSH": "0.1287"
             },
-            "digest": "176b0bac39cf832dbc360549"
+            "digest": "e283998bf3ef6e1286e30341"
         },
         {
             "week": 78,
-            "j": "7.3323",
-            "evaluated": 576,
+            "j": "7.3434",
+            "evaluated": 587,
             "in_band": 2,
             "best": "2026-12-29/free=UPPER 2026-12-30/free=- 2026-12-31/planned=PULL+LEGS 2027-01-02/free=- 2027-01-03/addon=PUSH",
             "today": {},
-            "digest": "846649ebd0cfa4f1593119c9"
+            "digest": "15fc5ceee95c635f4a8d223a"
         },
         {
             "week": 79,
-            "j": "4.7269",
+            "j": "4.8111",
             "evaluated": 402,
             "in_band": 16,
-            "best": "2026-10-06/free=- 2026-10-07/free=LEGS 2026-10-08/addon=- 2026-10-09/free=LEGS",
+            "best": "2026-10-06/free=- 2026-10-07/free=LEGS 2026-10-08/addon=LEGS 2026-10-09/free=LEGS",
             "today": {
                 "opt:C:none": "0.5"
             },
-            "digest": "27a607ed2455e6f993e08ad1"
+            "digest": "409ac8678531e6bc4ff9a6e8"
         },
         {
             "week": 80,
@@ -1026,32 +1026,32 @@
         },
         {
             "week": 81,
-            "j": "8.8777",
-            "evaluated": 562,
+            "j": "8.881",
+            "evaluated": 560,
             "in_band": 1,
             "best": "2026-12-31/addon=PUSH 2027-01-01/free=FULL 2027-01-02/free=- 2027-01-03/free=FULL",
             "today": {
-                "opt:C:PUSH": "0.6077",
-                "opt:C:LEGS": "0.5808",
-                "opt:C:CORE": "0.567",
+                "opt:C:PUSH": "0.6098",
+                "opt:C:LEGS": "0.5819",
+                "opt:C:CORE": "0.5678",
                 "opt:C:none": "0.5"
             },
-            "digest": "2cb66e5135f0b8910d5d1951"
+            "digest": "7952d1a9bc2e747cf5e524a2"
         },
         {
             "week": 82,
-            "j": "9.8541",
+            "j": "9.8633",
             "evaluated": 200,
             "in_band": 1,
             "best": "2027-03-22/free=- 2027-03-23/free=- 2027-03-24/free=- 2027-03-25/free=FULL 2027-03-27/planned=FULL",
             "today": {
-                "opt:FULL": "-0.4675",
-                "opt:UPPER": "-0.4954",
-                "opt:PULL+LEGS": "-0.5785",
-                "opt:PULL": "-0.8779",
-                "opt:PUSH": "-0.9855"
+                "opt:FULL": "-0.472",
+                "opt:UPPER": "-0.5001",
+                "opt:PULL+LEGS": "-0.5831",
+                "opt:PULL": "-0.8824",
+                "opt:PUSH": "-0.9902"
             },
-            "digest": "54b341235da758b2d49f8e47"
+            "digest": "098870dfe59149cc629e1058"
         },
         {
             "week": 83,
@@ -1073,25 +1073,25 @@
         },
         {
             "week": 84,
-            "j": "7.6417",
-            "evaluated": 933,
+            "j": "7.6448",
+            "evaluated": 934,
             "in_band": 9,
             "best": "2026-10-19/planned=FULL 2026-10-20/free=- 2026-10-21/free=- 2026-10-22/free=- 2026-10-23/free=UPPER 2026-10-24/free=- 2026-10-25/free=PUSH+LEGS",
             "today": {
-                "opt:FULL": "1.2036"
+                "opt:FULL": "1.2049"
             },
-            "digest": "91926eecc1b9f7948f571542"
+            "digest": "a4220d41cf5b978997acd436"
         },
         {
             "week": 85,
-            "j": "9.2027",
+            "j": "9.2079",
             "evaluated": 164,
             "in_band": 1,
             "best": "2026-12-28/planned=PULL+LEGS 2026-12-29/free=PUSH+LEGS 2026-12-30/free=UPPER 2026-12-31/free=- 2027-01-01/planned=CORE 2027-01-02/free=- 2027-01-03/free=-",
             "today": {
-                "opt:PULL+LEGS": "0.7091"
+                "opt:PULL+LEGS": "0.7114"
             },
-            "digest": "1fd1e71ba373bd62ce2da72f"
+            "digest": "d5f4826cc8bc5531d1bd9018"
         },
         {
             "week": 86,
@@ -1104,31 +1104,31 @@
         },
         {
             "week": 87,
-            "j": "7.7673",
+            "j": "7.7714",
             "evaluated": 629,
-            "in_band": 60,
+            "in_band": 64,
             "best": "2026-10-05/planned=FULL 2026-10-06/free=- 2026-10-07/free=- 2026-10-08/free=- 2026-10-09/free=- 2026-10-10/free=PUSH 2026-10-11/free=PULL",
             "today": {
-                "opt:FULL": "0.8382"
+                "opt:FULL": "0.838"
             },
-            "digest": "772ce6eff1edd40e9d5f7923"
+            "digest": "1ba664a46578fcc4e349b796"
         },
         {
             "week": 88,
-            "j": "10.2607",
-            "evaluated": 287,
+            "j": "10.2625",
+            "evaluated": 289,
             "in_band": 1,
             "best": "2026-10-22/free=- 2026-10-23/free=FULL 2026-10-24/free=- 2026-10-25/free=FULL",
             "today": {
-                "opt:FULL": "0.4355",
-                "opt:UPPER": "0.1992",
-                "opt:PULL+LEGS": "0.1669",
-                "opt:PUSH+LEGS": "0.1496",
-                "opt:LEGS": "-0.0723",
-                "opt:PUSH": "-0.2624",
-                "opt:PULL": "-0.286"
+                "opt:FULL": "0.4366",
+                "opt:UPPER": "0.204",
+                "opt:PULL+LEGS": "0.1714",
+                "opt:PUSH+LEGS": "0.1515",
+                "opt:LEGS": "-0.0732",
+                "opt:PUSH": "-0.2633",
+                "opt:PULL": "-0.2869"
             },
-            "digest": "22595b04b11c2a2aa21e0c43"
+            "digest": "881fdc41970108ac47bba34f"
         },
         {
             "week": 89,
@@ -1137,24 +1137,24 @@
             "in_band": 16,
             "best": "2026-12-28/free=- 2026-12-29/free=UPPER 2026-12-30/planned=PULL+LEGS 2026-12-31/free=- 2027-01-01/free=- 2027-01-02/free=- 2027-01-03/free=LEGS",
             "today": {
-                "opt:LEGS": "0.0343",
+                "opt:LEGS": "0.0472",
                 "opt:PUSH": "-0.7149"
             },
-            "digest": "874414dc96474c4ace842165"
+            "digest": "59e920d1bf0674e95e98b364"
         },
         {
             "week": 90,
-            "j": "8.7847",
+            "j": "8.7809",
             "evaluated": 84,
             "in_band": 1,
             "best": "2027-03-23/addon=LEGS 2027-03-24/free=- 2027-03-25/free=- 2027-03-26/planned=PULL 2027-03-27/free=- 2027-03-28/free=FULL",
             "today": {
-                "opt:C:LEGS": "0.6527",
+                "opt:C:LEGS": "0.6508",
                 "opt:C:PUSH": "0.6231",
                 "opt:C:none": "0.5",
                 "opt:C:CORE": "-1.1165"
             },
-            "digest": "99d5b92f5357a155f62a0f7e"
+            "digest": "3b6a376708261903eae1eef5"
         },
         {
             "week": 91,
@@ -1163,9 +1163,9 @@
             "in_band": 4,
             "best": "2026-10-08/free=- 2026-10-09/addon=- 2026-10-11/free=LEGS",
             "today": {
-                "opt:LEGS": "-0.3363"
+                "opt:LEGS": "-0.3547"
             },
-            "digest": "6b7b378dde789d347cd7b1d4"
+            "digest": "edde1f636d4b2ec472984890"
         },
         {
             "week": 92,
@@ -1180,21 +1180,21 @@
         },
         {
             "week": 93,
-            "j": "7.2635",
+            "j": "7.2682",
             "evaluated": 1009,
             "in_band": 1,
             "best": "2026-12-28/free=UPPER 2026-12-29/free=- 2026-12-30/free=- 2027-01-01/free=- 2027-01-02/free=FULL 2027-01-03/free=-",
             "today": {
-                "opt:UPPER": "0.6704",
-                "opt:FULL": "0.5286",
-                "opt:PULL": "0.2901",
-                "opt:PULL+LEGS": "0.2474",
-                "opt:PUSH+LEGS": "0.1498",
-                "opt:PUSH": "-0.037",
-                "opt:LEGS": "-0.1234",
-                "opt:CORE": "-0.6319"
+                "opt:UPPER": "0.6717",
+                "opt:FULL": "0.5278",
+                "opt:PULL": "0.2915",
+                "opt:PULL+LEGS": "0.2466",
+                "opt:PUSH+LEGS": "0.1491",
+                "opt:PUSH": "-0.0377",
+                "opt:LEGS": "-0.1244",
+                "opt:CORE": "-0.6329"
             },
-            "digest": "f406f71e6d9a4f8eb5753a06"
+            "digest": "b8a308d97b493a65e4c99775"
         },
         {
             "week": 94,
@@ -1216,27 +1216,27 @@
             "in_band": 1,
             "best": "2026-10-09/free=- 2026-10-10/free=UPPER 2026-10-11/addon=-",
             "today": {
-                "opt:PUSH": "0.1189",
-                "opt:PULL": "-0.0913",
-                "opt:UPPER": "-0.1238",
-                "opt:PUSH+LEGS": "-0.3868",
-                "opt:PULL+LEGS": "-0.4244",
+                "opt:PUSH": "0.105",
+                "opt:PULL": "-0.0773",
+                "opt:UPPER": "-0.1112",
+                "opt:PUSH+LEGS": "-0.2215",
+                "opt:PULL+LEGS": "-0.4049",
                 "opt:LEGS": "-0.5497"
             },
-            "digest": "d2407429a8e81ff74e9a3d3e"
+            "digest": "6b64bcb9a696dd2087be0fb8"
         },
         {
             "week": 96,
-            "j": "8.1306",
+            "j": "8.1333",
             "evaluated": 248,
             "in_band": 8,
             "best": "2026-10-19/free=- 2026-10-20/planned=UPPER 2026-10-21/free=- 2026-10-22/free=- 2026-10-24/free=- 2026-10-25/free=UPPER",
             "today": {
-                "opt:PUSH": "-0.4119",
-                "opt:PULL": "-0.4274",
-                "opt:UPPER": "-0.5337"
+                "opt:UPPER": "0.034",
+                "opt:PULL": "-0.2538",
+                "opt:PUSH": "-0.4124"
             },
-            "digest": "571108a524cec9886f5460da"
+            "digest": "91d2ea9be7f55d32229dd427"
         },
         {
             "week": 97,
@@ -1248,13 +1248,13 @@
                 "opt:FULL": "0.4213",
                 "opt:UPPER": "0.376",
                 "opt:PULL+LEGS": "0.3253",
-                "opt:PUSH+LEGS": "0.254",
+                "opt:PUSH+LEGS": "0.2545",
                 "opt:PULL": "0.1441",
                 "opt:LEGS": "0.086",
                 "opt:PUSH": "0.0477",
                 "opt:CORE": "-2.6877"
             },
-            "digest": "f2379e1575f597039b4ebec8"
+            "digest": "7f5df49e70eeb8d558130445"
         },
         {
             "week": 98,
@@ -1265,42 +1265,42 @@
             "today": {
                 "opt:LEGS": "0.4663"
             },
-            "digest": "7137833728c1a636c1ce570c"
+            "digest": "e673872a347413feb09f318f"
         },
         {
             "week": 99,
-            "j": "9.7288",
+            "j": "9.7314",
             "evaluated": 644,
             "in_band": 1,
             "best": "2026-10-05/free=FULL 2026-10-06/free=- 2026-10-07/free=- 2026-10-08/free=UPPER 2026-10-09/free=- 2026-10-10/planned=LEGS 2026-10-11/free=-",
             "today": {
-                "opt:PULL": "-0.4918",
-                "opt:PULL+LEGS": "-0.4998",
-                "opt:PUSH+LEGS": "-0.5189",
-                "opt:UPPER": "-0.5655",
-                "opt:PUSH": "-0.632",
-                "opt:LEGS": "-0.6516",
-                "opt:FULL": "-0.7034"
+                "opt:PULL": "-0.4951",
+                "opt:PULL+LEGS": "-0.5031",
+                "opt:PUSH+LEGS": "-0.5223",
+                "opt:UPPER": "-0.569",
+                "opt:LEGS": "-0.6549",
+                "opt:PUSH": "-0.6563",
+                "opt:FULL": "-0.7068"
             },
-            "digest": "c3d520d8934c31308e13120d"
+            "digest": "eaf030bcb375e0c9cfad7fd8"
         },
         {
             "week": 100,
-            "j": "6.9699",
-            "evaluated": 951,
-            "in_band": 2,
+            "j": "6.9631",
+            "evaluated": 957,
+            "in_band": 3,
             "best": "2026-10-20/free=- 2026-10-21/planned=FULL 2026-10-22/addon=PUSH 2026-10-23/free=- 2026-10-24/free=- 2026-10-25/free=FULL",
             "today": {
-                "opt:PUSH+LEGS": "-0.0881",
-                "opt:UPPER": "-0.0945",
-                "opt:FULL": "-0.1433",
-                "opt:LEGS": "-0.1788",
-                "opt:PULL": "-0.1792",
-                "opt:PULL+LEGS": "-0.1831",
-                "opt:PUSH": "-0.2317",
-                "opt:CORE": "-0.3695"
+                "opt:FULL": "0.1068",
+                "opt:PULL+LEGS": "0.0163",
+                "opt:UPPER": "0.0015",
+                "opt:PUSH+LEGS": "-0.0813",
+                "opt:PULL": "-0.1327",
+                "opt:LEGS": "-0.1757",
+                "opt:PUSH": "-0.2266",
+                "opt:CORE": "-0.3663"
             },
-            "digest": "10f0f5c1e8b2dbce68427206"
+            "digest": "38d7b17a586ba38f03ebaf5d"
         },
         {
             "week": 101,
@@ -1309,7 +1309,7 @@
             "in_band": 1,
             "best": "2026-12-28/free=- 2026-12-29/free=- 2026-12-30/free=- 2026-12-31/planned=FULL 2027-01-01/planned=UPPER 2027-01-02/free=-",
             "today": {},
-            "digest": "4aee830fb0804746bdfe18a2"
+            "digest": "030145090ae7a73229184a7f"
         },
         {
             "week": 102,
@@ -1318,77 +1318,77 @@
             "in_band": 1,
             "best": "2027-03-22/free=- 2027-03-23/free=- 2027-03-24/free=- 2027-03-25/free=- 2027-03-26/planned=FULL 2027-03-27/free=- 2027-03-28/planned=FULL",
             "today": {},
-            "digest": "0d0d0716d5db5ee7539dfc57"
+            "digest": "208a9b12c68ffff125012359"
         },
         {
             "week": 103,
-            "j": "12.2427",
-            "evaluated": 735,
-            "in_band": 1,
-            "best": "2026-10-05/free=FULL 2026-10-06/free=- 2026-10-07/free=- 2026-10-08/free=- 2026-10-09/planned=PULL+LEGS 2026-10-10/free=- 2026-10-11/free=FULL",
+            "j": "12.262",
+            "evaluated": 742,
+            "in_band": 2,
+            "best": "2026-10-05/free=- 2026-10-06/free=- 2026-10-07/free=FULL 2026-10-08/free=- 2026-10-09/planned=PULL+LEGS 2026-10-10/free=- 2026-10-11/free=FULL",
             "today": {
-                "opt:PUSH": "-0.2915",
-                "opt:UPPER": "-0.3245",
-                "opt:PUSH+LEGS": "-0.4371",
-                "opt:FULL": "-0.5132",
-                "opt:PULL+LEGS": "-0.5425",
-                "opt:PULL": "-0.5774",
-                "opt:LEGS": "-0.6916",
-                "opt:CORE": "-0.7026"
+                "opt:UPPER": "-0.3779",
+                "opt:PUSH": "-0.4333",
+                "opt:PUSH+LEGS": "-0.4889",
+                "opt:FULL": "-0.5668",
+                "opt:PULL+LEGS": "-0.5957",
+                "opt:PULL": "-0.6305",
+                "opt:LEGS": "-0.7448",
+                "opt:CORE": "-0.7557"
             },
-            "digest": "8bd5b8f5e0e65d71643f543d"
+            "digest": "7c93acba25693c69be3d65b0"
         },
         {
             "week": 104,
-            "j": "9.3171",
-            "evaluated": 293,
+            "j": "9.3341",
+            "evaluated": 301,
             "in_band": 1,
             "best": "2026-10-21/free=- 2026-10-22/free=UPPER 2026-10-23/free=- 2026-10-25/free=FULL",
             "today": {
-                "opt:UPPER": "0.3357",
-                "opt:PUSH": "0.1708",
-                "opt:PULL": "0.1331",
-                "opt:FULL": "0.0439",
-                "opt:PUSH+LEGS": "-0.1211",
-                "opt:PULL+LEGS": "-0.1587",
-                "opt:LEGS": "-0.2567"
+                "opt:UPPER": "0.3295",
+                "opt:PUSH": "0.1639",
+                "opt:PULL": "0.1251",
+                "opt:FULL": "0.0376",
+                "opt:PUSH+LEGS": "-0.128",
+                "opt:PULL+LEGS": "-0.1667",
+                "opt:LEGS": "-0.2651"
             },
-            "digest": "b963c21e0946afc73ddce302"
+            "digest": "9408482ae44dfcda555508a1"
         },
         {
             "week": 105,
-            "j": "9.0368",
-            "evaluated": 439,
-            "in_band": 2,
+            "j": "9.0505",
+            "evaluated": 451,
+            "in_band": 1,
             "best": "2026-12-28/free=- 2026-12-29/free=- 2026-12-30/planned=FULL 2026-12-31/free=PUSH+LEGS 2027-01-02/free=- 2027-01-03/free=PULL+LEGS",
             "today": {
-                "opt:FULL": "0.4667",
-                "opt:PULL+LEGS": "0.3599",
-                "opt:PUSH+LEGS": "0.3352",
-                "opt:UPPER": "0.2369",
-                "opt:LEGS": "0.1921",
-                "opt:PUSH": "0.0746",
-                "opt:PULL": "0.0682",
-                "opt:CORE": "-1.3837"
+                "opt:FULL": "0.4646",
+                "opt:PULL+LEGS": "0.3718",
+                "opt:PUSH+LEGS": "0.3155",
+                "opt:UPPER": "0.2335",
+                "opt:LEGS": "0.2031",
+                "opt:PULL": "0.0825",
+                "opt:PUSH": "0.0588",
+                "opt:CORE": "-1.3905"
             },
-            "digest": "d6b2eaad1b525263eed3ac9a"
+            "digest": "33bf4754c17a72aa62e57269"
         },
         {
             "week": 106,
             "j": "8.1394",
-            "evaluated": 270,
+            "evaluated": 290,
             "in_band": 2,
             "best": "2027-03-22/free=- 2027-03-23/planned=UPPER 2027-03-25/free=- 2027-03-26/planned=PULL+LEGS 2027-03-27/addon=PUSH 2027-03-28/free=FULL",
             "today": {
+                "opt:PULL+LEGS": "0.1678",
                 "opt:FULL": "0.1251",
-                "opt:PULL+LEGS": "0.0982",
                 "opt:LEGS": "0.0435",
                 "opt:UPPER": "-0.0561",
-                "opt:PUSH+LEGS": "-0.0968",
-                "opt:PULL": "-0.2411",
-                "opt:PUSH": "-0.2993"
+                "opt:PUSH+LEGS": "-0.0657",
+                "opt:PULL": "-0.2359",
+                "opt:PUSH": "-0.2994"
             },
-            "digest": "2fbe8033e0e0c9fcc45c93d7"
+            "digest": "658f6c1d7219912a0beb4663"
         },
         {
             "week": 107,
@@ -1409,21 +1409,21 @@
         },
         {
             "week": 108,
-            "j": "7.7614",
+            "j": "7.7557",
             "evaluated": 761,
             "in_band": 2,
             "best": "2026-10-19/planned=FULL 2026-10-21/free=UPPER 2026-10-23/free=- 2026-10-24/free=- 2026-10-25/addon=PUSH",
             "today": {
-                "opt:FULL": "1.565",
-                "opt:PULL+LEGS": "1.5523",
+                "opt:FULL": "1.5621",
+                "opt:PULL+LEGS": "1.5525",
                 "opt:LEGS": "1.448",
-                "opt:PUSH+LEGS": "1.4425",
-                "opt:UPPER": "1.2579",
-                "opt:PULL": "0.9838",
+                "opt:PUSH+LEGS": "1.445",
+                "opt:UPPER": "1.2294",
+                "opt:PULL": "0.9842",
                 "opt:PUSH": "0.9595",
                 "opt:CORE": "0.5868"
             },
-            "digest": "68e2326c8fa78f23528c08e6"
+            "digest": "b47a1635993aface8ca3a7fd"
         },
         {
             "week": 109,
@@ -1436,21 +1436,21 @@
         },
         {
             "week": 110,
-            "j": "8.6694",
-            "evaluated": 520,
-            "in_band": 2,
+            "j": "8.6758",
+            "evaluated": 521,
+            "in_band": 1,
             "best": "2027-03-22/free=- 2027-03-23/free=- 2027-03-24/planned=LEGS 2027-03-26/free=UPPER 2027-03-27/free=- 2027-03-28/free=UPPER",
             "today": {
-                "opt:UPPER": "0.002",
-                "opt:PULL": "-0.1685",
-                "opt:FULL": "-0.2803",
-                "opt:PUSH": "-0.37",
-                "opt:PULL+LEGS": "-0.4808",
-                "opt:PUSH+LEGS": "-0.6186",
-                "opt:LEGS": "-1.1822",
-                "opt:CORE": "-2.9186"
+                "opt:UPPER": "-0.0013",
+                "opt:PULL": "-0.1717",
+                "opt:FULL": "-0.2835",
+                "opt:PUSH": "-0.3721",
+                "opt:PULL+LEGS": "-0.484",
+                "opt:PUSH+LEGS": "-0.6221",
+                "opt:LEGS": "-1.1845",
+                "opt:CORE": "-2.9217"
             },
-            "digest": "f70fb49cd8bb364fb85cd8bb"
+            "digest": "5ddc9cd291a09295d8fc9afd"
         },
         {
             "week": 111,
@@ -1477,39 +1477,39 @@
         },
         {
             "week": 113,
-            "j": "8.1804",
-            "evaluated": 300,
+            "j": "8.2049",
+            "evaluated": 302,
             "in_band": 1,
             "best": "2026-12-28/free=FULL 2026-12-29/planned=UPPER 2026-12-30/free=- 2026-12-31/free=- 2027-01-01/free=- 2027-01-02/free=-",
             "today": {
-                "opt:FULL": "0.6032",
-                "opt:PULL+LEGS": "0.4379",
-                "opt:PUSH+LEGS": "0.3477",
-                "opt:UPPER": "0.2755",
-                "opt:LEGS": "0.0491",
-                "opt:PULL": "-0.166",
-                "opt:PUSH": "-0.452",
-                "opt:CORE": "-1.0644"
+                "opt:FULL": "0.6145",
+                "opt:PULL+LEGS": "0.4472",
+                "opt:PUSH+LEGS": "0.3602",
+                "opt:UPPER": "0.2757",
+                "opt:LEGS": "0.0482",
+                "opt:PULL": "-0.1669",
+                "opt:PUSH": "-0.453",
+                "opt:CORE": "-1.0654"
             },
-            "digest": "f90e5c4045fae92262332c5e"
+            "digest": "d2a8fa6cb194e788c3c9d4f4"
         },
         {
             "week": 114,
-            "j": "9.0612",
+            "j": "9.0615",
             "evaluated": 317,
             "in_band": 2,
             "best": "2027-03-25/free=UPPER 2027-03-26/free=- 2027-03-27/free=- 2027-03-28/free=FULL",
             "today": {},
-            "digest": "2752e1433cb786fa595fb624"
+            "digest": "9b8d1d663281e84afd6efcc3"
         },
         {
             "week": 115,
-            "j": "7.179",
+            "j": "7.1792",
             "evaluated": 669,
             "in_band": 11,
             "best": "2026-10-06/free=UPPER 2026-10-07/free=- 2026-10-09/free=- 2026-10-10/free=- 2026-10-11/free=PULL+LEGS",
             "today": {},
-            "digest": "3e54e951d57c76d9e14e6a8b"
+            "digest": "b90a41910b7da85d16976f4e"
         },
         {
             "week": 116,
@@ -1522,17 +1522,17 @@
         },
         {
             "week": 117,
-            "j": "11.5395",
-            "evaluated": 406,
-            "in_band": 11,
-            "best": "2026-12-29/free=- 2026-12-30/planned=UPPER 2026-12-31/free=- 2027-01-01/free=- 2027-01-02/free=LEGS 2027-01-03/free=PULL",
+            "j": "11.5441",
+            "evaluated": 400,
+            "in_band": 7,
+            "best": "2026-12-29/free=- 2026-12-30/planned=UPPER 2026-12-31/free=- 2027-01-01/free=PULL+LEGS 2027-01-02/free=- 2027-01-03/free=LEGS",
             "today": {
-                "opt:PULL+LEGS": "0.4507",
-                "opt:UPPER": "0.3745",
-                "opt:PULL": "0.3658",
-                "opt:PUSH": "0.0148"
+                "opt:PULL+LEGS": "0.437",
+                "opt:UPPER": "0.3607",
+                "opt:PULL": "0.3519",
+                "opt:PUSH": "-4.0E-4"
             },
-            "digest": "4bf42fab78a3572d6a048169"
+            "digest": "0209c368f2bea881660a59bd"
         },
         {
             "week": 118,

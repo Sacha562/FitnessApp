@@ -70,12 +70,12 @@ object ModuleRegistry {
         "sse" to SemVer(1, 2, 0),
         "substitute" to SemVer(1, 1, 0),
         "time" to SemVer(1, 1, 0),
-        "today" to SemVer(1, 6, 0),
+        "today" to SemVer(1, 8, 0),
         "ui.prefill" to SemVer(1, 2, 0),
         "ui.todaycard" to SemVer(1, 1, 0),
         "warmup" to SemVer(1, 1, 0),
         "warnings" to SemVer(1, 4, 0),
-        "weekplan" to SemVer(1, 2, 0),
+        "weekplan" to SemVer(1, 4, 0),
     )
 
     private fun layer(layer: Layer, vararg ids: String): List<Entry> =

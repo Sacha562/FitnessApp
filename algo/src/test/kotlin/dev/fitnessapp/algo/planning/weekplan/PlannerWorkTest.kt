@@ -17,10 +17,10 @@ class PlannerWorkTest {
     fun `worst case shares the work of plans that begin the same`() {
         val ctx = WeeklyPlanner.Context(PlannerWeeks.worstCase(params), params)
         val plan = WeeklyPlanner.plan(ctx)
-        plan.planId shouldBe "2474cfabb601927b"
-        plan.evaluated shouldBe 62_950
+        plan.planId shouldBe "ba9a86a5052fedf8"
+        plan.evaluated shouldBe 60_807
         ctx.search.work.plans shouldBe 162_681
-        ctx.search.work.allocations shouldBeLessThanOrEqual 272_276
-        ctx.search.work.readiness shouldBeLessThanOrEqual 40_704
+        ctx.search.work.allocations shouldBeLessThanOrEqual 288_638
+        ctx.search.work.readiness shouldBeLessThanOrEqual 189_344
     }
 }
