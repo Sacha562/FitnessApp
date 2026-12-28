@@ -15,11 +15,11 @@ import dev.fitnessapp.algo.core.params.ParamSpec
 import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.core.registry.ModuleRef
 import dev.fitnessapp.algo.core.registry.ModuleRegistry
+import dev.fitnessapp.algo.planning.allocator.AddOnSlot
 import dev.fitnessapp.algo.planning.allocator.AllocInput
 import dev.fitnessapp.algo.planning.allocator.Allocation
 import dev.fitnessapp.algo.planning.allocator.Allocator
 import dev.fitnessapp.algo.planning.allocator.SessionType
-import dev.fitnessapp.algo.targets.Targets
 import dev.fitnessapp.algo.targets.runs.RunRestDay
 import dev.fitnessapp.algo.targets.runs.Runs
 import java.time.Duration
@@ -50,29 +50,38 @@ internal class Point(
     }
 }
 
-/** One simulated general session or add-on of a plan. */
-internal class SimSession(
-    val point: Point,
-    /** The start and budget the session got among its point's candidates (D77). */
-    val start: Instant,
-    val budgetMin: Double,
-    val type: SessionType,
-    val alloc: Allocation,
-    val readiness: ReadinessOut,
-    /** The Vhyp accounted before this session (done, committed and the plan's earlier sessions). */
-    val vBefore: Map<String, Double>,
-    val runPenalty: Double,
-)
+/** One simulated general session or add-on of a plan; the maps are built when they are read. */
+internal class SimSession(private val search: PlanSearch, private val step: Step) {
+    val point: Point get() = step.point
 
-/** One evaluated plan: the choice per point, the simulated sessions, J and its terms. */
-internal class Eval(
-    val choice: IntArray,
-    val sessions: List<SimSession>,
-    val j: Double,
-    val terms: Map<String, Double>,
-    val doses: List<Dose>,
-    val vEnd: Map<String, Double>,
-)
+    /** The start and budget the session got among its point's candidates (D77). */
+    val start: Instant get() = step.point.starts[step.start].first
+    val budgetMin: Double get() = step.point.starts[step.start].second
+    val type: SessionType get() = step.alloc.type
+    val alloc: Allocation get() = search.allocation(step.alloc)
+    val readiness: ReadinessOut by lazy(LazyThreadSafetyMode.NONE) { search.readinessOut(step.ready) }
+
+    /** The Vhyp accounted before this session (done, committed and the plan's earlier sessions). */
+    val vBefore: Map<String, Double> by lazy(LazyThreadSafetyMode.NONE) { search.vMap(step.before.v) }
+    val runPenalty: Double get() = step.alloc.runPenalty
+}
+
+/**
+ * One evaluated plan: the choice per point and J. Its sessions and terms are built when they are read: a run evaluates
+ * more than a hundred thousand plans and looks at a few dozen.
+ */
+internal class Eval(private val search: PlanSearch, val choice: IntArray, val j: Double, private val before: State, private val last: Step?) {
+    private val steps: List<Step> by lazy(LazyThreadSafetyMode.NONE) { before.steps() + listOfNotNull(last) }
+    val sessions: List<SimSession> by lazy(LazyThreadSafetyMode.NONE) { steps.map { SimSession(search, it) } }
+    val terms: Map<String, Double> by lazy(LazyThreadSafetyMode.NONE) { search.terms(before, last) }
+    val doses: List<Dose> by lazy(LazyThreadSafetyMode.NONE) { steps.map { search.dose(it) } }
+    val vEnd: Map<String, Double> by lazy(LazyThreadSafetyMode.NONE) {
+        search.vMap(if (last == null) before.v else DoubleArray(before.v.size) { before.v[it] + last.alloc.vhyp[it] })
+    }
+}
+
+/** What a session at one point may train (8.6): the group availability, the forbidden groups and tags, and the add-on slot. */
+internal class Limits(val available: Map<String, Boolean>, val forbiddenGroups: Set<String>, val forbiddenTags: Set<String>, val addOn: AddOnSlot?)
 
 /** The day model of 8.4 for one date. */
 internal class DayModel(
@@ -90,7 +99,7 @@ internal class DayModel(
  * (8.4) finds the free days and their slots; every plan of up to `kMax` general sessions on free days, with a type for
  * each and a family (or none) for each add-on slot, is simulated in time order with the allocator (7) and readiness (4),
  * checked against H1-H8 (8.5) and scored by the objective of 8.6; the C52 tie band and key pick the plan. Exhaustive,
- * so the choice is optimal for the model and explainable; allocations and readiness are memoised on the plan prefix.
+ * so the choice is optimal for the model and explainable; [PlanSearch] does the work plans share only once.
  */
 object WeeklyPlanner : DeclaresParams {
     val ref: ModuleRef = ModuleRegistry.ref("weekplan")
@@ -126,29 +135,62 @@ object WeeklyPlanner : DeclaresParams {
         else -> 4 + t.ordinal
     }
 
-    fun plan(input: WeekPlanInput, params: ParamView): WeekPlan {
-        val ctx = Context(input, params)
-        val tieBand = params.double("weekplan.tie_band")
-        var best: Eval? = null
-        val band = ArrayList<Eval>()
-        val top = ArrayList<Eval>()
+    fun plan(input: WeekPlanInput, params: ParamView): WeekPlan = plan(Context(input, params))
+
+    internal fun plan(ctx: Context): WeekPlan {
+        val tieBand = ctx.params.double("weekplan.tie_band")
+        val kept = TieBand(tieBand)
+        val top = TopPlans()
         var evaluated = 0
         ctx.enumerate { e ->
             evaluated++
-            val bj = best?.let { round6(it.j) }
-            if (bj == null || round6(e.j) > bj) best = e
-            val star = round6(best!!.j)
-            band.removeAll { round6(it.j) < star - tieBand - 1e-9 }
-            if (round6(e.j) >= star - tieBand - 1e-9) band += e
-            top += e
-            if (top.size > TOP_KEEP * 4) { top.sortWith(compareByDescending<Eval> { round6(it.j) }.then(ctx.tieKey)); while (top.size > TOP_KEEP) top.removeAt(top.size - 1) }
+            kept.add(e)
+            top.add(e)
         }
-        val star = best ?: error("weekplan: no feasible plan (the empty plan is always feasible)")
-        band.sortWith(ctx.tieKey)
+        val star = kept.star ?: error("weekplan: no feasible plan (the empty plan is always feasible)")
+        val band = kept.plans.sortedWith(ctx.tieKey)
         val chosen = band.first()
-        top.sortWith(compareByDescending<Eval> { round6(it.j) }.then(ctx.tieKey))
+        val order = compareByDescending<Eval> { round6(it.j) }.then(ctx.tieKey)
+        val best = top.plans.sortedWith(order).take(TOP_KEEP)
         val keyUsed = if (band.size < 2) "only" else ctx.tieKeyUsed(band[0], band[1])
-        return ctx.output(chosen, Band(Grid.ratio(star.j), tieBand, band.size, keyUsed), top.take(TOP_KEEP).let { l -> if (chosen in l) l else l + chosen }, evaluated)
+        return ctx.output(chosen, Band(Grid.ratio(star.j), tieBand, band.size, keyUsed), best.let { l -> if (chosen in l) l else l + chosen }, evaluated)
+    }
+
+    /** The best plan so far (the first of equal J) and the plans within the tie band below it, in the order they came (C52). */
+    internal class TieBand(private val width: Double) {
+        var star: Eval? = null
+            private set
+
+        /** The J (on the 1e-6 grid) a plan needs now to be kept. */
+        private var floor = Double.NEGATIVE_INFINITY
+        val plans = ArrayList<Eval>()
+
+        fun add(e: Eval) {
+            val j = round6(e.j)
+            val best = star
+            if (best == null || j > round6(best.j)) {
+                star = e
+                floor = j - width - 1e-9
+                plans.removeAll { round6(it.j) < floor }
+            }
+            if (j >= floor) plans += e
+        }
+    }
+
+    /** The plans that can still be among the best [TOP_KEEP] (8.11): those whose J is at least the [TOP_KEEP]th highest so far. */
+    private class TopPlans {
+        private val best = DoubleArray(TOP_KEEP) { Double.NEGATIVE_INFINITY }
+        val plans = ArrayList<Eval>()
+
+        fun add(e: Eval) {
+            val j = round6(e.j)
+            if (j < best[TOP_KEEP - 1]) return
+            plans += e
+            var i = TOP_KEEP - 1
+            while (i > 0 && best[i - 1] < j) { best[i] = best[i - 1]; i-- }
+            best[i] = maxOf(best[i], j)
+            if (plans.size > TOP_KEEP * 4) plans.removeAll { round6(it.j) < best[TOP_KEEP - 1] }
+        }
     }
 
     /** The day keys of a plan (8.6 stability term): the recommended type, the add-on family, or none, per date. */
@@ -178,9 +220,6 @@ object WeeklyPlanner : DeclaresParams {
         val today: LocalDate = Week.localDate(input.now, zone)
         val dates: List<LocalDate> = (0L..6L).map { input.monday.plusDays(it) }
         private val changeover = input.changeoverMin
-        private val trainedMin = params.double("setcredit.trained_min_credit")
-        private val heavyFs = params.double("weekplan.heavy_lower_fs")
-        private val heavyH = params.double("weekplan.heavy_lower_min_h")
         private val runDoses = input.runs.map { Runs.dose(it, params) }
         val baseDoses: List<Dose> = (input.doses + runDoses).sortedWith(compareBy({ it.t }, { it.id }))
         val gapDays: Map<LocalDate, List<String>> = TreeMap<LocalDate, List<String>>().also { m ->
@@ -294,250 +333,49 @@ object WeeklyPlanner : DeclaresParams {
 
         // ---- Enumeration (8.6) ----
 
-        fun enumerate(visit: (Eval) -> Unit) {
-            val choice = IntArray(points.size)
-            fun rec(i: Int, freeUsed: Int) {
-                if (i == points.size) {
-                    simulate(choice)?.let(visit)
-                    return
-                }
-                val p = points[i]
-                for (c in p.options.indices) {
-                    val t = p.options[c]
-                    val nf = freeUsed + if (p.kind == Point.FREE && t != null) 1 else 0
-                    if (nf > kMax) continue
-                    choice[i] = c
-                    rec(i + 1, nf)
-                }
-                choice[i] = 0
-            }
-            rec(0, 0)
+        val search: PlanSearch by lazy(LazyThreadSafetyMode.NONE) { PlanSearch(this) }
+
+        /** Visits every feasible plan, in lexicographic order of the choices per point. */
+        fun enumerate(visit: (Eval) -> Unit) = search.enumerate(visit)
+
+        /** Simulates one plan in time order on its own; null when a hard constraint fails or an allocation is infeasible ([failure]). */
+        fun simulate(choice: IntArray): Eval? {
+            val out = search.simulate(choice)
+            failure = (out as? Dead)?.let { it.code to it.point }
+            return out as? Eval
         }
 
-        private val allocMemo = TreeMap<String, Allocation>()
-        private val readyMemo = TreeMap<String, ReadinessOut>()
-
-        private fun ready(t: Instant, extra: List<Dose>, key: String): ReadinessOut =
-            readyMemo.getOrPut("${t.toEpochMilli()}|$key") { Readiness.evaluate(baseDoses + extra, t, null, null, params) }
-
-        private val protectMemo = TreeMap<String, ReadinessOut>()
-
-        /** Readiness at a penalty window's end over the base doses and the plan doses [keep] passes, memoised on their allocation keys. */
-        private fun protectReady(wi: Int, t: Instant, extra: List<Dose>, keys: List<String>, keep: (Dose) -> Boolean): ReadinessOut {
-            val kept = extra.indices.filter { keep(extra[it]) }
-            val key = "$wi|" + kept.joinToString(";") { extra[it].id + "=" + keys[it] }
-            return protectMemo.getOrPut(key) { Readiness.evaluate(baseDoses + kept.map { extra[it] }, t, null, null, params) }
-        }
-
-        private val membersMemo = TreeMap<SessionType, Set<String>>()
-
-        private fun members(t: SessionType): Set<String> = membersMemo.getOrPut(t) {
-            val m = t.families.flatMap { Groups.FAMILIES.getValue(it) }.toMutableSet()
-            if (t != SessionType.CORE) m += Groups.FAMILIES.getValue("CORE")
-            m
-        }
+        /** Why the last [simulate] returned null: the reason code (0.6) and the point it failed at. */
+        var failure: Pair<String, Int>? = null
+            private set
 
         fun hardWindows(start: Instant, budgetMin: Double) = input.protectedWindows.filter {
             it.mode == "hard" && it.from.isBefore(start.plusMillis((budgetMin * 60_000.0).toLong())) && start.isBefore(it.to)
         }
 
-        /** Why the last [simulate] returned null: the reason code (0.6) and the point it failed at. */
-        var failure: Pair<String, Int>? = null
-
-        /** Simulates one plan in time order; null when a hard constraint fails or an allocation is infeasible. */
-        fun simulate(choice: IntArray): Eval? {
-            failure = null
-            val chosen = points.filter { it.options[choice[it.index]] != null }
-            val standalone = chosen.filter { it.standalone }
-            // H8 (one visit per day) holds by construction: free days have no gym item; H5 by kMax.
-            val vh = TreeMap<String, Double>()
-            Groups.CANONICAL.forEach { g -> vh[g] = (input.done[g] ?: 0.0) + (input.committed[g] ?: 0.0) }
-            val trained = TreeMap(input.sessionsTraining)
-            val extra = ArrayList<Dose>()
-            // The allocation memo key behind each dose of [extra]: equal keys give equal doses (the protection memo).
-            val extraKeys = ArrayList<String>()
-            val sessions = ArrayList<SimSession>()
-            // The week's general sessions and, across the week boundary, the previous week's (D74).
-            val generalDone = input.priorGeneral + input.fixed.filter { it.general }
-            val heavy = generalDone.filter { it.heavyLowerFs >= heavyFs - 1e-9 }.map { it.start }.toMutableList()
-            val tagged = generalDone.filter { it.tags.any { t -> t in input.gapRule?.appliesToTags.orEmpty() } }.map { it.date }.toMutableList()
-            var prefix = ""
-            var runPen = 0.0
-            var lowG = 0
-            var spill = 0.0
-            for (p in chosen) {
-                val type = p.options[choice[p.index]]!!
-                val opp = TreeMap<String, Int>()
-                val later = standalone.filter { it.start >= p.start }
-                for (g in Groups.CANONICAL) opp[g] = later.count { s -> g in members(s.options[choice[s.index]]!!) }.coerceAtLeast(1)
-                // D77: the candidate starts in time order. A later start is tried only while the earlier ones break a hard
-                // rule or leave a member group below R_FULL, and it is taken only when its session gain beats the best so far
-                // by more than the tie band.
-                var pick: Cand? = null
-                var firstFailure: Pair<String, Int>? = null
-                for ((ci, sb) in p.starts.withIndex()) {
-                    if (pick != null && !pick.recovering) break
-                    val c = candidate(p, ci, sb.first, sb.second, type, choice, vh, opp, extra, prefix, heavy)
-                    if (c.failure != null) { if (firstFailure == null) firstFailure = c.failure to p.index; continue }
-                    if (pick == null || c.gain > pick.gain + tieBand + 1e-9) pick = c
-                }
-                if (pick == null) { failure = firstFailure; return null }
-                val alloc = pick.alloc
-                if (pick.heavy) heavy += pick.start
-                // H1 pairwise: general sessions with a gap-rule tag keep `minGapDays` apart (the date does not depend on the start).
-                val gr = input.gapRule
-                if (gr != null && alloc.predictedTags.any { it in gr.appliesToTags }) {
-                    if (tagged.any { kotlin.math.abs(Week.calendarDays(it, p.date)) <= gr.days }) { failure = "GAP_DAY" to p.index; return null }
-                    tagged += p.date
-                }
-                val before = TreeMap(vh)
-                alloc.vhyp.forEach { (g, v) -> vh[g] = (vh[g] ?: 0.0) + v }
-                Groups.CANONICAL.filter { (alloc.vhyp[it] ?: 0.0) >= trainedMin }.forEach { trained[it] = (trained[it] ?: 0) + 1 }
-                alloc.dose?.let { extra += it.copy(id = "plan:${p.index}:${choice[p.index]}"); extraKeys += pick.key }
-                runPen += pick.pen
-                if (p.standalone && pick.r.g < params.double("weekplan.g_low")) lowG++
-                input.targets.groups.forEach { (g, gt) -> if (gt.status == "skip") spill += alloc.credit[g] ?: 0.0 }
-                sessions += SimSession(p, pick.start, pick.budget, type, alloc, pick.r, before, pick.pen)
-                prefix += "${p.index}:${choice[p.index]}@${pick.index};"
-            }
-            return score(choice, sessions, vh, trained, extra, extraKeys, runPen, lowG, spill)
-        }
-
-        /** One candidate start of a session (D77): its allocation, the hard rule it breaks, its gain and run penalty. */
-        private class Cand(
-            val index: Int,
-            val start: Instant,
-            val budget: Double,
-            val key: String,
-            val alloc: Allocation,
-            val r: ReadinessOut,
-            val failure: String?,
-            val heavy: Boolean,
-            val pen: Double,
-            val gain: Double,
-            /** A member group of the session is below R_FULL at this start, so a later start may do better. */
-            val recovering: Boolean,
-        )
-
-        private val utilityOf = Targets.Utility(params)
-        private val rFull = params.double("readiness.r_full")
-        private val tieBand = params.double("weekplan.tie_band")
-
-        /** Simulates the session of [p] at one candidate start: H3, the allocation, H6, the run penalty and the utility gain. */
-        private fun candidate(
-            p: Point, ci: Int, start: Instant, budget: Double, type: SessionType, choice: IntArray, vh: Map<String, Double>, opp: Map<String, Int>,
-            extra: List<Dose>, prefix: String, heavy: List<Instant>,
-        ): Cand {
-            val r = ready(start, extra, prefix)
-            val key = "${p.index}:${choice[p.index]}@$ci|$prefix|${opp.values.joinToString(",")}"
-            val alloc = allocMemo.getOrPut(key) { allocate(p, type, vh, opp, r, start, budget) }
-            val recovering = members(type).any { (r.r[it] ?: 1.0) < rFull - 1e-9 }
-            fun fail(code: String) = Cand(ci, start, budget, key, alloc, r, code, false, 0.0, 0.0, recovering)
-            // H3: a hard all-gym window excludes any overlapping standalone session.
-            if (input.protectedWindows.any { it.mode == "hard" && it.scope == "all_gym" } && p.standalone &&
-                hardWindows(start, budget).any { it.scope == "all_gym" }
-            ) return fail("REST_BEFORE")
-            if (!alloc.feasible) return fail(alloc.infeasibleReason ?: "NOTHING_TO_TRAIN")
-            // H6: heavy-lower sessions at least HEAVY_LOWER_MIN_H apart.
-            val isHeavy = listOf("quads", "hamstrings", "glutes").sumOf { alloc.credit[it] ?: 0.0 } >= heavyFs - 1e-9
-            if (isHeavy && heavy.any { kotlin.math.abs(Week.elapsedHours(it, start)) < heavyH - 1e-9 }) return fail("HEAVY_LOWER_GAP")
-            val legFs = Groups.FAMILIES.getValue("LEGS").sumOf { alloc.direct[it] ?: 0.0 }
-            val pen = Runs.penalty(start, start.plusMillis((alloc.estMinutes * 60_000.0).toLong()), legFs, input.runs, input.runningPriority, params).value
-            var gain = -pen
-            for (g in Groups.CANONICAL) {
-                val gt = input.targets.groups[g] ?: continue
-                val v = alloc.vhyp[g] ?: continue
-                val v0 = vh[g] ?: 0.0
-                gain += gt.w * (utilityOf.of(gt, v0 + v, input.targets.base) - utilityOf.of(gt, v0, input.targets.base))
-            }
-            return Cand(ci, start, budget, key, alloc, r, null, isHeavy, pen, gain, recovering)
-        }
-
-        private fun allocate(p: Point, type: SessionType, vBefore: Map<String, Double>, opp: Map<String, Int>, r: ReadinessOut, start: Instant, budgetMin: Double): Allocation {
+        fun limits(p: Point, type: SessionType, start: Instant, budgetMin: Double): Limits {
             val hard = hardWindows(start, budgetMin).filter { it.scope != "all_gym" }
             val a = p.addOn
-            val fam = a?.families?.first { it.type == type }
-            val forbiddenGroups = input.ownedGroups + hard.flatMap { it.groups } + fam?.slot?.forbidGroups.orEmpty()
-            val tags = (gapDays[p.date].orEmpty() + hard.flatMap { it.sessionTags } + input.forbiddenSessionTags + a?.forbiddenSessionTags.orEmpty()).toSortedSet()
-            val available = if (fam != null) Groups.CANONICAL.associateWith { it in fam.slot.allowedGroups }
-            else input.availability.of(p.date !in challengeDates, gapDays[p.date].orEmpty(), hard.map { it.id }.sorted())
-            return Allocator.allocate(
-                AllocInput(
-                    type = type, start = start, budgetMin = budgetMin, vBefore = vBefore, opp = opp, readiness = r.r, targets = input.targets,
-                    available = available, forbiddenGroups = forbiddenGroups.toSortedSet(), forbiddenSessionTags = tags, tagRules = input.tagRules,
-                    addOn = fam?.slot, qBase = input.qBase, doseId = "plan:${p.index}",
-                ),
-                params,
+            val slot = a?.families?.first { it.type == type }?.slot
+            return Limits(
+                available = if (slot != null) Groups.CANONICAL.associateWith { it in slot.allowedGroups }
+                else input.availability.of(p.date !in challengeDates, gapDays[p.date].orEmpty(), hard.map { it.id }.sorted()),
+                forbiddenGroups = (input.ownedGroups + hard.flatMap { it.groups } + slot?.forbidGroups.orEmpty()).toSortedSet(),
+                forbiddenTags = (gapDays[p.date].orEmpty() + hard.flatMap { it.sessionTags } + input.forbiddenSessionTags + a?.forbiddenSessionTags.orEmpty()).toSortedSet(),
+                addOn = slot,
             )
         }
 
-        private fun score(
-            choice: IntArray,
-            sessions: List<SimSession>,
-            vEnd: Map<String, Double>,
-            trained: Map<String, Int>,
-            extra: List<Dose>,
-            extraKeys: List<String>,
-            runPen: Double,
-            lowG: Int,
-            spill: Double,
-        ): Eval {
-            val t = input.targets
-            var util = 0.0
-            var freq = 0.0
-            for (g in Groups.CANONICAL) {
-                val gt = t.groups[g] ?: continue
-                util += gt.w * Targets.utility(gt, vEnd[g] ?: 0.0, t.base, params)
-                if (gt.status == "improve" && (trained[g] ?: 0) >= gt.freqTarget) freq += gt.w
-            }
-            freq *= params.double("weekplan.freq_bonus")
-            // Protection (8.6): the marginal deficit the plan's sessions inside a penalty window cause at its reference time.
-            var protect = 0.0
-            for ((wi, w) in input.protectedWindows.withIndex()) {
-                if (w.mode != "penalty" || !w.to.isAfter(input.now)) continue
-                val inside = sessions.filter { !it.start.isBefore(w.from) && it.start.isBefore(w.to) }
-                if (inside.isEmpty()) continue
-                val ids = inside.map { "plan:${it.point.index}:${choice[it.point.index]}" }.toSet()
-                val with = protectReady(wi, w.to, extra, extraKeys) { true }
-                val without = protectReady(wi, w.to, extra, extraKeys) { it.id !in ids }
-                val rMin = w.rMin ?: 0.0
-                for (g in w.groups) protect += maxOf(0.0, rMin - (with.r[g] ?: 1.0)) - maxOf(0.0, rMin - (without.r[g] ?: 1.0))
-                for ((k, min) in w.tissueRMin.toSortedMap()) protect += maxOf(0.0, min - (with.tissueR[k] ?: 1.0)) - maxOf(0.0, min - (without.tissueR[k] ?: 1.0))
-            }
-            protect *= params.double("weekplan.protect_w")
-            // Consecutive gym days and the week without a rest day.
-            val gymDates = (input.fixed.map { it.date } + sessions.filter { it.point.standalone }.map { it.point.date }).toSortedSet()
-            var run = 0
-            var maxRun = 0
-            for (d in dates) { run = if (d in gymDates) run + 1 else 0; maxRun = maxOf(maxRun, run) }
-            val consec = params.double("weekplan.consec_w") * maxOf(0, maxRun - params.int("weekplan.consec_free"))
-            val nGeneral = sessions.count { it.point.kind == Point.FREE }
-            val nAddOn = sessions.count { !it.point.standalone }
-            val sessionCost = params.double("weekplan.session_cost") * nGeneral
-            val addOnCost = params.double("weekplan.addon_cost") * nAddOn
-            val noRest = if (dates.all { it in gymDates }) params.double("weekplan.no_rest_w") else 0.0
-            val skip = params.double("weekplan.skip_w") * spill / 4.0
-            val low = params.double("weekplan.lowg_w") * lowG
-            var stable = 0
-            if (input.previous.isNotEmpty()) {
-                val keys = keys(sessions)
-                for (d in dates.filter { !it.isBefore(today) }) if (input.previous[d] != null && input.previous[d] == (keys[d] ?: "none")) stable++
-            }
-            val stability = params.double("weekplan.stability_w") * stable
-            val j = util + freq - protect - runPen - consec - sessionCost - addOnCost - noRest - skip - low + stability
-            val terms = TreeMap<String, Double>()
-            terms["addons"] = -addOnCost; terms["consecutive"] = -consec; terms["freq"] = freq; terms["low_g"] = -low; terms["no_rest"] = -noRest
-            terms["protect"] = -protect; terms["runs"] = -runPen; terms["sessions"] = -sessionCost; terms["skip"] = -skip; terms["stability"] = stability
-            terms["utility"] = util
-            terms.replaceAll { _, v -> Grid.ratio(v) }
-            return Eval(choice.copyOf(), sessions, round6(j), terms, extra, vEnd)
-        }
-
-        private fun keys(sessions: List<SimSession>): Map<LocalDate, String> {
-            val out = TreeMap<LocalDate, String>()
-            sessions.filter { it.point.kind == Point.FREE }.forEach { out[it.point.date] = "general:${it.type.code}" }
-            sessions.filter { !it.point.standalone }.forEach { if (out[it.point.date] == null) out[it.point.date] = "addon:${it.type.code}" }
-            return out
+        fun allocate(p: Point, type: SessionType, vBefore: Map<String, Double>, opp: Map<String, Int>, readiness: Map<String, Double>, start: Instant, budgetMin: Double): Allocation {
+            val l = limits(p, type, start, budgetMin)
+            return Allocator.allocate(
+                AllocInput(
+                    type = type, start = start, budgetMin = budgetMin, vBefore = vBefore, opp = opp, readiness = readiness, targets = input.targets,
+                    available = l.available, forbiddenGroups = l.forbiddenGroups, forbiddenSessionTags = l.forbiddenTags, tagRules = input.tagRules,
+                    addOn = l.addOn, qBase = input.qBase, doseId = "plan:${p.index}",
+                ),
+                params,
+            )
         }
 
         // ---- Tie key (C52) ----

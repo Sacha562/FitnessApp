@@ -424,12 +424,7 @@ object TodayRecommender : DeclaresParams {
     }
 
     /** Why [choice] at [point] never gave a feasible week: the minimal plan (nothing else chosen) as a witness. */
-    private fun failureFor(ctx: WeeklyPlanner.Context, point: Point?, choice: Int): String? {
-        point ?: return null
-        val c = IntArray(ctx.points.size)
-        c[point.index] = choice
-        return if (ctx.simulate(c) == null) ctx.failure?.first else null
-    }
+    private fun failureFor(ctx: WeeklyPlanner.Context, point: Point?, choice: Int): String? = point?.let { ctx.search.failure(it.index, choice)?.code }
 
     private fun better(ctx: WeeklyPlanner.Context, a: Eval, b: Eval): Boolean {
         val ja = WeeklyPlanner.round6(a.j)
@@ -439,26 +434,21 @@ object TodayRecommender : DeclaresParams {
 
     /** The band and tie key of 8.6 over every evaluated plan, as `weekplan` keeps them. */
     private class Collector(val ctx: WeeklyPlanner.Context, params: ParamView) {
-        private val band = params.double("weekplan.tie_band")
-        private var star: Eval? = null
-        private val inBand = ArrayList<Eval>()
+        private val width = params.double("weekplan.tie_band")
+        private val kept = WeeklyPlanner.TieBand(width)
         private var n = 0
 
         fun add(e: Eval) {
             n++
-            val s = star
-            if (s == null || WeeklyPlanner.round6(e.j) > WeeklyPlanner.round6(s.j)) star = e
-            val j = WeeklyPlanner.round6(star!!.j)
-            inBand.removeAll { WeeklyPlanner.round6(it.j) < j - band - 1e-9 }
-            if (WeeklyPlanner.round6(e.j) >= j - band - 1e-9) inBand += e
+            kept.add(e)
         }
 
-        fun chosen(): Eval = inBand.sortedWith(ctx.tieKey).first()
+        fun chosen(): Eval = kept.plans.sortedWith(ctx.tieKey).first()
 
         fun output(chosen: Eval): WeekPlan {
-            val sorted = inBand.sortedWith(ctx.tieKey)
+            val sorted = kept.plans.sortedWith(ctx.tieKey)
             val used = if (sorted.size < 2) "only" else ctx.tieKeyUsed(sorted[0], sorted[1])
-            return ctx.output(chosen, Band(Grid.ratio(star!!.j), band, sorted.size, used), listOf(chosen), n)
+            return ctx.output(chosen, Band(Grid.ratio(kept.star!!.j), width, sorted.size, used), listOf(chosen), n)
         }
     }
 }

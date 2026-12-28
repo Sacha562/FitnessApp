@@ -1564,10 +1564,15 @@ wins (C52 as amended 2026-10-07; this resolved OI-19). The lexicographic key onl
 
 **Cost.** This user's real week: 2 free days, `kMax = 1`, one add-on slot with 4 options → (1 + 2·8)·4 = 68 plans.
 A user without a challenge and 4 visits over 7 free days: Σ_{k≤4} C(7, k)·8^k = 162,681 plans; `K_CAP = 5` gives at
-most 850,809. Implementation: depth-first over days with prefix sharing (the simulated state after each session is
-reused), memoised allocator calls keyed by `(day, type, hash(Vbefore), hash(readiness))`, off the main thread; the
-result is cached until a replan trigger (§8.7). If the plan count before simulation exceeds `MAX_EVALS`, `kMax` is
-reduced by one until it fits (deterministic, logged).
+most 850,809. Implementation (`PlanSearch`): depth-first over days with prefix sharing, off the main thread; the result
+is cached until a replan trigger (§8.7). A session's sets depend on the sessions after it (`opp_g`), so a shared
+beginning has one simulated state per combination of later sessions per family. Allocations are memoised by `(day, type,
+start, opp_g, choices and starts of the earlier sessions)`, readiness by `(start, choices and starts of the earlier
+sessions)`. These keys leave out the earlier sessions' own `opp_g`: two plans that begin with the same choices share one
+entry although the sets of those sessions can differ, and the first plan of the enumeration fills it for both. The
+arithmetic runs on arrays in canonical group order (`AllocModel`, `ReadinessModel`); maps are built only for the plans
+that are kept. If the plan count before simulation exceeds `MAX_EVALS`, `kMax` is reduced by one until it fits
+(deterministic, logged).
 
 **Objective.**
 
@@ -4090,8 +4095,12 @@ rounded to 1e-6 before ranking; elapsed hours from `Instant`s, days and weeks fr
 
 **Performance.** `WeeklyPlanner` runs on `Dispatchers.Default`, depth-first over days with prefix sharing and an
 allocator memo; results are cached by `inputs_hash` until a replan trigger (§8.7). `TodayRecommender` reuses the
-planner's enumeration (one pass gives every "today = type" optimum). Target: < 1 s for 200k plans on the phone; the
-`evalGuard` test covers the worst case.
+planner's enumeration (one pass gives every "today = type" optimum). Target: < 1 s for 200k plans on the phone. The
+worst case (no challenge, "balanced" goals, seven free days, four visits: 162,681 plans) takes 1.1 s in a fresh JVM and
+0.6 s after that on the development PC (24 s before the shared search); it has not been timed on a phone.
+`PlannerWorkTest` bounds that case's allocations and readiness evaluations, which do not depend on the machine;
+`PlannerGoldenTest` compares generated weeks with the answers of the planner before the shared search; `evalGuard` covers
+the `MAX_EVALS` limit.
 
 **Test names (JUnit 5, one class per module).** `CalendarClassifierTest` (§1.7), `SafetyEvaluatorTest` (§2.7),
 `SetCreditTest` (§3.7), `ReadinessModelTest` (§4.7), `WeeklyTargetsTest` (§5.8), `RunInterferenceTest` (§6.7),

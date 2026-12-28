@@ -132,7 +132,8 @@ object SetCredit : DeclaresParams {
     /** `FAT(q)` of C6: the table for q 0-4, then `fat_rir_above`. */
     fun fat(q: Double, params: ParamView): Double = table(q, params.doubles("setcredit.fat_rir"), params.double("setcredit.fat_rir_above"))
 
-    private fun table(q: Double, t: List<Double>, above: Double): Double {
+    /** The entry of a per-RIR table, [above] past its end; for callers that read the table once. */
+    internal fun table(q: Double, t: List<Double>, above: Double): Double {
         val i = Groups.roundInt(maxOf(0.0, q))
         return if (i < t.size) t[i] else above
     }

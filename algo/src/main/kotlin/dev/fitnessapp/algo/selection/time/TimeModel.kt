@@ -175,25 +175,46 @@ object TimeModel : DeclaresParams {
      * for every candidate step. The arithmetic and its order are [estDose]'s, so the results are identical.
      */
     class DoseModel(params: ParamView) {
-        private val rows: List<List<Double>?> = params.tableArrays("time.group_profile").let { p -> Groups.CANONICAL.map { p[it] } }
-        private val tempo = params.double("time.tempo_s")
-        private val perSet = params.double("time.per_set_s")
-        private val transition = params.double("time.transition_s")
-        private val ratio = params.double("time.rest_ratio")
+        /** Per group in canonical order: the seconds of a set with its rest, of the rest, and of an exercise's setup. */
+        private val rows: Array<DoubleArray?>
         private val generalWarmup = params.double("time.general_warmup_s")
         private val specific = specificWarmupSeconds(params)
 
-        fun estDose(direct: DoubleArray, warm: Boolean): Double {
-            var s = (if (warm) generalWarmup else 0.0) + specific
-            for (i in direct.indices) {
-                val x = direct[i]
-                if (x <= 0.0) continue
-                val (reps, restBase, setup) = requireNotNull(rows[i]) { "time.group_profile lacks ${Groups.CANONICAL[i]}" }
-                val rest = restBase * ratio
-                val n = kotlin.math.ceil(x / 3.0 - 1e-9)
-                s += x * (reps * tempo + perSet + rest) - n * rest + n * (setup + transition)
+        init {
+            val profile = params.tableArrays("time.group_profile")
+            val tempo = params.double("time.tempo_s")
+            val perSet = params.double("time.per_set_s")
+            val transition = params.double("time.transition_s")
+            val ratio = params.double("time.rest_ratio")
+            rows = Array(Groups.CANONICAL.size) { i ->
+                profile[Groups.CANONICAL[i]]?.let { (reps, restBase, setup) ->
+                    val rest = restBase * ratio
+                    doubleArrayOf(reps * tempo + perSet + rest, rest, setup + transition)
+                }
             }
-            return Grid.s(s)
+        }
+
+        fun estDose(direct: DoubleArray, warm: Boolean): Double = Grid.s(rawSum(direct, warm))
+
+        /** [estDose] before rounding. */
+        fun rawSum(direct: DoubleArray, warm: Boolean): Double {
+            var s = (if (warm) generalWarmup else 0.0) + specific
+            for (i in direct.indices) if (direct[i] > 0.0) s += term(i, direct[i])
+            return s
+        }
+
+        /** The seconds of [x] sets of the group at canonical index [i]. */
+        fun term(i: Int, x: Double): Double {
+            if (x <= 0.0) return 0.0
+            val row = requireNotNull(rows[i]) { "time.group_profile lacks ${Groups.CANONICAL[i]}" }
+            val n = kotlin.math.ceil(x / 3.0 - 1e-9)
+            return x * row[SET] - n * row[REST] + n * row[SETUP]
+        }
+
+        private companion object {
+            const val SET = 0
+            const val REST = 1
+            const val SETUP = 2
         }
     }
 
