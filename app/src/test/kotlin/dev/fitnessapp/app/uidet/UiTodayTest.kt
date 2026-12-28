@@ -107,6 +107,9 @@ class UiTodayTest {
         UiToday.hero(TodayCases.inputs(2, "18:00", w, t) { copy(challengeRead = false) }).kind shouldBe TodayKind.LOADING
         // A challenge that could not be read is never treated as no challenge.
         UiToday.hero(TodayCases.inputs(2, "18:00", w, t) { copy(challengeFailed = true) }).kind shouldBe TodayKind.ERROR
+        val open = case("open").inputs
+        UiToday.suggestions(open).isEmpty() shouldBe false
+        UiToday.suggestions(open.copy(challengeFailed = true)) shouldBe emptyList()
     }
 
     // ---- The user's own choice ----

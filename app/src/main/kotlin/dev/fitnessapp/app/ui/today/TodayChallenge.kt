@@ -283,7 +283,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val slot = sheet.slot ?: return
         _sheet.value = null
         viewModelScope.launch {
-            a.elbow?.let { score -> PreSession.elbow(c, score, a.symptoms)?.let { _notice.value = it } }
+            a.elbow?.let { score -> PreSession.elbow(c, score, a.symptoms).notice?.let(::tell) }
             val id = launchSession(slot, onOpen) ?: return@launch
             PreSession.record(c, id, sheet, sheet.plan, a, System.currentTimeMillis())
         }
@@ -291,6 +291,11 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
 
     fun cancelSheet() {
         _sheet.value = null
+    }
+
+    /** A message of the challenge (kind, text) on Today, until the user dismisses it; also while another screen is open. */
+    fun tell(notice: Pair<String, String>) {
+        _notice.value = notice
     }
 
     fun dismissNotice() {

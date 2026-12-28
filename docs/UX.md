@@ -1495,7 +1495,8 @@ family and chosen or skipped only on the session's add-on header ("ADD-ON · LEG
 
 Tapping a tile or a time changes the card behind the sheet at once; "Done" closes the sheet and the main button starts the
 session. The three choices of "Something else" start directly. After a choice on a rest day or a finished day, the sheet
-also offers the way back: "Rest after all" or "Never mind". The choice holds until the session starts or the day ends.
+also offers the way back: "Rest after all" or "Never mind". The choice holds until the session starts or the day ends,
+also when Android closes the app in between.
 The card then says "Your choice" (or keeps the time of the planned gym event), and next to an open challenge session
 "Session A stays open this week."
 
@@ -1574,7 +1575,10 @@ A swipe shows next ISO week's provisional plan (D70): challenge sessions placed 
    elbow check, soreness. It has its own "Start" button; every answer is optional.
 3. Answers are applied before the first exercise is shown: an elbow trace (score 1 or more) makes
    the challenge skip negatives today (rule `safety.elbow.trace`, enforced); a stop-signal kind starts
-   the pain protocol (rule `safety.elbow.stop`, enforced, red banner). "Worse" readiness produces a
+   the pain protocol (rule `safety.elbow.stop`, enforced, red banner). A challenge session is made after the
+   answers. A session the app built itself was made before them, so when an answer switches the challenge's
+   protocol on or off, nothing starts yet: the card shows the message and the session built again under the new
+   limits, and the user starts that one. "Worse" readiness produces a
    suggestion card ("Feeling worse: 1 set fewer per exercise today? Apply / Keep"), never an automatic
    change (D10).
 4. The session service starts (foreground service type `health`, fallback `specialUse`, C28), the
@@ -1586,7 +1590,8 @@ A swipe shows next ISO week's provisional plan (D70): challenge sessions placed 
 * A challenge but no goals: the card works, and the notices offer to set goals.
 * No calendar permission: the card works without planned events; the calendar's state stands on Plan and in Settings.
 * Engine error, or a challenge that could not be read: the `ENGINE_ERROR` card (7.5). The home exercises, the bodyweight,
-  the history and the Change sheet keep working.
+  the history and the Change sheet keep working. When the challenge could not be read, the sheet offers no suggestions,
+  because they may miss its rules.
 * Offline: no visible difference (everything is local).
 * Local-only (D152): no visible difference either, except that no sync line ever shows (9.2).
 
