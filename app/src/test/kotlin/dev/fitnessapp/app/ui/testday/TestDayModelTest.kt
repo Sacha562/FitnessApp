@@ -60,6 +60,15 @@ class TestDayModelTest {
         LoggedRow("id${++t}", key, side, kind, reps, kg?.let(::BigDecimal), pin?.let(::BigDecimal), s?.let(::BigDecimal), if (clean) emptyList() else listOf(LoggedRow.FAILED_FLAG), t)
 
     @Test
+    fun `only a number the server stores can be typed (D165)`() {
+        fun ok(kind: StepKind, x: Double) = x in TestDayModel.typedRange(kind)
+        listOf(19.9, 20.0, 300.0, 300.1).map { ok(StepKind.WEIGH, it) } shouldBe listOf(false, true, true, false)
+        listOf(-1.0, 0.0, 100.0, 101.0).map { ok(StepKind.REPS, it) } shouldBe listOf(false, true, true, false)
+        listOf(-1.0, 0.0, 3600.0, 3600.1).map { ok(StepKind.HOLD, it) } shouldBe listOf(false, true, true, false)
+        ok(StepKind.ATTEMPTS, 500.0) shouldBe true // snaps to the heaviest loadable
+    }
+
+    @Test
     fun `steps follow the plan with the warm-up as one step and excluded items left out`() {
         steps.map { it.key } shouldBe listOf("bw", "warmup", "str", "hang", "top", "assist", "neg", "max")
         steps.map { it.kind } shouldBe listOf(

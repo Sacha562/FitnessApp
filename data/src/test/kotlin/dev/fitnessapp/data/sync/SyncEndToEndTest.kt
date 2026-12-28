@@ -25,6 +25,7 @@ import dev.fitnessapp.data.ids.UuidV7Generator
 import dev.fitnessapp.data.outbox.OutboxWriter
 import dev.fitnessapp.data.remote.SupabaseFactory
 import dev.fitnessapp.data.repo.WriteContext
+import dev.fitnessapp.data.repo.withinServerLimits
 import dev.fitnessapp.data.telemetry.EventDraft
 import dev.fitnessapp.data.telemetry.EventRegistry
 import dev.fitnessapp.data.telemetry.TelemetryWriter
@@ -282,6 +283,23 @@ class SyncEndToEndTest {
         val b = phone("b")
         b.run() shouldBe RunOutcome.SUCCESS
         b.wireRows("set_logs") shouldBe a.wireRows("set_logs")
+    }
+
+    @Test
+    fun `a set at every limit of the app is accepted`() = blocking {
+        val a = phone("a")
+        val w = a.logWorkout()
+        // Far outside the limits, as a workout left open for days or a clock set back would give it (D165).
+        fun raw(index: Int) = a.setLog(w.exercises.first(), index).copy(rest_timer_planned_s = 180, rest_timer_overridden = true, rest_source = "estimated", rest_end_reason = "elapsed")
+        val high = raw(4).let { it.copy(reps = 5_000, duration_s = 9_999_999, ecc_s_actual = 99_999, rest_before_s = 99_999_999, rest_adjust_s = 5_000, started_at = it.completed_at + 60_000) }
+        val low = raw(5).copy(reps = -1, duration_s = -1, ecc_s_actual = -1, rest_before_s = -300, rest_adjust_s = -5_000)
+        for (row in listOf(high, low)) a.save("set_logs", row.withinServerLimits())
+        a.run() shouldBe RunOutcome.SUCCESS
+        a.errorsOfLastRun().shouldBeEmpty()
+        a.db.deadLetters().all().shouldBeEmpty()
+        a.shouldBeOnServer()
+        LocalSupabaseStack.sql("select reps, duration_s, ecc_s_actual, rest_before_s, rest_adjust_s from fitness.set_logs where id = '${high.id}';") shouldBe
+            listOf("100|3600.0|60.0|99999.9|900")
     }
 
     // ---------------------------------------------------------------------------------------------- phones

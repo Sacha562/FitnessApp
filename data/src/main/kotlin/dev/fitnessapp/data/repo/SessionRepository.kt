@@ -873,7 +873,7 @@ class SessionRepository(
                 rest_before_s = cmd.rest?.beforeS?.let { Scaled.fromDouble(it, 1) }, rest_source = cmd.rest?.source,
                 rest_end_reason = cmd.rest?.endReason,
                 started_at = cmd.startedAtMs, completed_at = cmd.completedAtMs,
-            ).withLoad(p, e.load_mode, bw).let { r -> if (cmd.assistOrdinal != null) r.copy(assist_ordinal = cmd.assistOrdinal) else r }
+            ).withLoad(p, e.load_mode, bw).let { r -> if (cmd.assistOrdinal != null) r.copy(assist_ordinal = cmd.assistOrdinal) else r }.withinServerLimits()
             val firstInBlock = db.setLogs().bySession(cmd.sessionId).none { prev ->
                 db.sessionExercises().get(prev.session_exercise_id)?.block_id == e.block_id
             }

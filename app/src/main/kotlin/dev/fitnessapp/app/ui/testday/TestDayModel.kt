@@ -7,6 +7,7 @@ import dev.fitnessapp.algo.challenge.fitexpr.SideV
 import dev.fitnessapp.algo.challenge.fitexpr.Value
 import dev.fitnessapp.algo.challenge.materialize.PlannedItem
 import dev.fitnessapp.algo.challenge.materialize.SessionPlan
+import dev.fitnessapp.data.repo.ServerLimits
 import java.math.BigDecimal
 import java.util.SortedMap
 import java.util.TreeMap
@@ -53,6 +54,14 @@ data class NextLoad(val value: BigDecimal?, val points: Int = 0)
  */
 object TestDayModel {
     private val RM = Regex("""(\d+)rm""")
+
+    /** What may be typed on a card of [kind]: the range the server stores (D165); a load snaps to a loadable point instead. */
+    fun typedRange(kind: StepKind): ClosedFloatingPointRange<Double> = when (kind) {
+        StepKind.WEIGH -> ServerLimits.BODYWEIGHT_KG
+        StepKind.REPS -> 0.0..ServerLimits.REPS_MAX.toDouble()
+        StepKind.HOLD -> 0.0..ServerLimits.DURATION_S_MAX
+        else -> 0.0..Double.MAX_VALUE
+    }
 
     /** The steps of [plan] in its order (C65): excluded items are left out, consecutive warm-up items form one step. */
     fun steps(plan: SessionPlan, metricType: (String) -> String?): List<TestStep> {

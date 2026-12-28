@@ -68,6 +68,7 @@ import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.you.WindowsSheet
 import dev.fitnessapp.data.db.Scaled
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
+import dev.fitnessapp.data.repo.ServerLimits
 import dev.fitnessapp.data.repo.Setting
 import dev.fitnessapp.data.sync.PendingStatus
 import dev.fitnessapp.data.sync.SyncState
@@ -598,7 +599,7 @@ fun pendingLine(p: PendingStatus): String? = when (p) {
 @Composable
 fun WeighInDialog(onDismiss: () -> Unit, onSave: (Double) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val kg = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..300.0 }
+    val kg = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in ServerLimits.BODYWEIGHT_KG }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log weight") },

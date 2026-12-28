@@ -55,6 +55,7 @@ import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
 import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.repo.LogSetCommand
 import dev.fitnessapp.data.repo.PlannedValues
+import dev.fitnessapp.data.repo.ServerLimits
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -844,7 +845,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     fun stepHold(up: Boolean) = edit("stepper") { it.copy(holdS = UiPrefill.stepHold(it.holdS ?: 0.0, up, it.holdTargetS, params)) }
 
     /** "Shortest lowering" (UX 11.7.5), on the hold step of the target. */
-    fun stepEcc(up: Boolean) = edit("stepper") { it.copy(eccS = UiPrefill.stepHold(it.eccS ?: 0.0, up, it.eccTargetS ?: it.eccS, params)) }
+    fun stepEcc(up: Boolean) = edit("stepper") { it.copy(eccS = UiPrefill.stepHold(it.eccS ?: 0.0, up, it.eccTargetS ?: it.eccS, params, ServerLimits.ECC_S_MAX)) }
 
     /** One attempt of a top-hold round (UX 11.7.4): 0.5 s steps for the short attempts. */
     fun stepAttempt(index: Int, up: Boolean) = edit("stepper") { card ->

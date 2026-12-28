@@ -128,6 +128,37 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `a set is stored within the server's limits, also after days in an open workout (D165)`() = blocking {
+        setUpGym()
+        bodyweight.logWeighIn(70.7)
+        val sid = sessions.start(params)
+        val ex = catalog.exercises.first { it.slug == "db_bench_press" }
+        val seId = sessions.addExercise(sid, ex, LoadMode.EXTERNAL)
+        val point = equipment.loadables(ex, LoadMode.EXTERNAL, 70.7, params).second.first()
+        suspend fun log(index: Int, reps: Int?, durationS: Double?, eccS: Double?, beforeS: Double, adjustS: Int, startedBeforeEndMs: Long): SetLogEntity {
+            now += 90_000
+            val id = sessions.logSet(
+                LogSetCommand(
+                    sid, seId, catalog.idOf(ex), index, "both", "working", point, reps = reps, durationS = durationS, rir = null,
+                    rirLowerBound = false, holdReserveS = null, holdReserveLowerBound = false, flags = emptyList(), deviationReason = null, planned = null,
+                    rest = RestColumns(180, adjustS, true, beforeS, "estimated", "elapsed"), startedAtMs = now - startedBeforeEndMs, completedAtMs = now,
+                    telemetry = emptyMap(), eccSActual = eccS,
+                ),
+            )
+            return sessions.sets(sid).single { it.id == id }.also { serverChecks(it) shouldBe emptyList() }
+        }
+
+        // The rest of the set the server refused on 22 December (7 h 13 min) is stored as it was.
+        log(1, 10, null, null, beforeS = 25_977.2, adjustS = 0, startedBeforeEndMs = 1_000).rest_before_s shouldBe 259_772L
+        val high = log(2, 150, 4_000.0, 90.0, beforeS = 8 * 86_400.0, adjustS = 1_020, startedBeforeEndMs = 1_000)
+        listOf(high.reps?.toLong(), high.duration_s, high.ecc_s_actual, high.rest_before_s, high.rest_adjust_s?.toLong()) shouldBe
+            listOf(100L, 36_000L, 600L, 999_999L, 900L)
+        // The phone's clock was set back during the rest.
+        val back = log(3, 10, null, null, beforeS = -30.0, adjustS = -915, startedBeforeEndMs = -5_000)
+        listOf(back.rest_before_s, back.rest_adjust_s?.toLong(), back.started_at) shouldBe listOf(0L, -900L, back.completed_at)
+    }
+
+    @Test
     fun `an entity type the server refuses is written as none`() = blocking {
         sessions.event(EventDraft(type = "settings_changed", entityType = "rep_preference", entityId = "x", screen = "you.preferences"))
         sessions.event(EventDraft(type = "settings_changed", entityType = "session", entityId = "y", screen = "you.preferences"))

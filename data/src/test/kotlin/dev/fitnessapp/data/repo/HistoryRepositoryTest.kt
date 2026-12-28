@@ -122,6 +122,16 @@ class HistoryRepositoryTest {
     }
 
     @Test
+    fun `an edited or added set stays within the server's limits (D165)`() = blocking {
+        val (_, seId, ids) = finishedSession()
+        history.editSet(ids[0], SetEdit(null, 150, null, 1.0, false, null, false, emptyList(), null), "history")
+        db.setLogs().get(ids[0])!!.let { it.reps shouldBe 100; SetChecks.of(it) shouldBe emptyList() }
+        val point = equipment.loadables(bwEx, LoadMode.BODYWEIGHT, null, params).second.single()
+        val added = history.addSetLater(seId, "both", false, SetEdit(point, null, 5_000.0, null, false, null, false, emptyList(), null))!!
+        db.setLogs().get(added)!!.let { it.duration_s shouldBe 36_000L; SetChecks.of(it) shouldBe emptyList() }
+    }
+
+    @Test
     fun `adding and deleting sets updates exercise status and completion`() = blocking {
         val (sid, seId, ids) = finishedSession()
         val otherEx = catalog.exercises.first { it.slug != bwEx.slug && it.loadMode == "bodyweight" && it.measure == "reps" && it.laterality == "bilateral" }

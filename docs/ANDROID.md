@@ -1620,7 +1620,8 @@ onNextSetLogged(nextCompletedAtWall, firstTouchAfterRestWall?, skipTapWall?, hol
   state = ended; cancel alarms
   setStart = setStartEstimate(prevCompletedAt = timer.start_wall, firstTouchAfterRestWall, skipTapWall,
                               nextCompletedAtWall, estNextSetDurationS, holdStartWall)       # UX 19.8 formula, adopted here
-  rest_before_s = round1((setStart − timer.start_wall) / 1000)    # rest_source = measured for holds, else estimated
+  rest_before_s = round1((setStart − timer.start_wall) / 1000)    # rest_source = measured for holds, else estimated;
+                                                                  # the set row stores it within 0-99999.9 (D165)
   set_logs(next) rest columns, named exactly as in DATA_MODEL §9.6.4 (canonical, C55):
       rest_timer_planned_s = prescribed_s,
       rest_adjust_s = Σ adjustments.delta_s,
@@ -2633,6 +2634,7 @@ with it.
 | Overlapping runs | Three runs at once send every row once and file one dead letter for a refused row. |
 | Edited row with a dead letter | The edit uploads once and clears the dead letter. |
 | Refused rows | A check violation (`23514`, HTTP 400) and a trigger's `P0002` (HTTP 500) hold back only their own rows, in the push and in the daily retry. |
+| Set limits | A set whose typed and measured values are far out of range is stored at the limits of `ServerLimits` (D165) and the server accepts it. |
 | Same row twice in one request | `21000` (HTTP 500) is a permanent row error (9.5), not an unreachable server. |
 | Lost connection | With PostgREST paused, before the run or in the middle of it, the run ends as a retry and loses nothing; the next run uploads the rest. |
 

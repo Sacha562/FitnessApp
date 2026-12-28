@@ -8,6 +8,7 @@ import dev.fitnessapp.algo.core.load.LoadScheme
 import dev.fitnessapp.algo.core.load.Loadables
 import dev.fitnessapp.algo.core.load.PlateCount
 import dev.fitnessapp.algo.core.params.ParamView
+import dev.fitnessapp.data.repo.ServerLimits
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
@@ -217,6 +218,16 @@ class UiPrefillTest {
         UiPrefill.holdStep(12.0, params) shouldBe 1.0
         UiPrefill.stepHold(6.0, true, 8.0, params) shouldBe 6.5
         UiPrefill.stepHold(0.0, false, 8.0, params) shouldBe 0.0
+    }
+
+    @Test
+    fun steppersStopAtTheServersLimits() {
+        UiPrefill.stepReps(99, true) shouldBe 100
+        UiPrefill.stepReps(100, true) shouldBe 100
+        UiPrefill.stepReps(0, false) shouldBe 0
+        UiPrefill.stepHold(3599.5, true, 12.0, params) shouldBe 3600.0
+        UiPrefill.stepHold(3600.0, true, 12.0, params) shouldBe 3600.0
+        UiPrefill.stepHold(60.0, true, 5.0, params, ServerLimits.ECC_S_MAX) shouldBe 60.0
     }
 
     @Test

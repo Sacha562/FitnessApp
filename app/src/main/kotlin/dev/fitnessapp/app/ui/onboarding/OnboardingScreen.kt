@@ -51,6 +51,7 @@ import dev.fitnessapp.app.ui.equipment.BeltSwitch
 import dev.fitnessapp.app.ui.equipment.EquipmentContent
 import dev.fitnessapp.app.ui.equipment.EquipmentViewModel
 import dev.fitnessapp.app.ui.reliability.ReliabilityContent
+import dev.fitnessapp.data.repo.ServerLimits
 import kotlinx.coroutines.launch
 
 /** The M1a onboarding steps (UX 8.1); set/rep, goals, calendars and the challenge offer follow later milestones. */
@@ -232,7 +233,7 @@ private fun ProfileStep(c: AppContainer, onContinue: () -> Unit) {
     val experience = listOf("novice" to "Under 1 year", "intermediate" to "1-3 years", "advanced" to "More than 3 years")
     Scrolling(primary = "Continue", onPrimary = {
         scope.launch {
-            val kg = bw.replace(',', '.').toDoubleOrNull()?.takeIf { it in 20.0..300.0 }
+            val kg = bw.replace(',', '.').toDoubleOrNull()?.takeIf { it in ServerLimits.BODYWEIGHT_KG }
             if (kg != null) c.bodyweight.logWeighIn(kg)
             c.profiles.saveBasics(name.ifBlank { null }, age, birthYear.toIntOrNull()?.takeIf { it in 1900..2100 }, null)
             onContinue()
