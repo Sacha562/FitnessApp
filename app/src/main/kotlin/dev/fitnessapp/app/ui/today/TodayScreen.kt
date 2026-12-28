@@ -198,6 +198,18 @@ fun TodayRoute(
             }
         }
     }
+
+    /**
+     * [begin] from the New session sheet. "Log a session anyway" on a hard rest day (UX 9.3) is recorded first, also for an
+     * empty or repeated session, so the live session does not show the rule again (D103, D164).
+     */
+    fun beginFromSheet(repeatOf: String?, built: BuiltStart? = null) {
+        scope.launch {
+            override?.let { runCatching { TodayPlans.action(c, "log_anyway", 0) } }
+            begin(repeatOf, built)
+        }
+    }
+
     /** Builds the picked option for the time chip and starts it through the readiness sheet (UX 9.8, D62). */
     fun startOption(p: TodayPlan) {
         val id = picked ?: p.options.primaryOptionId ?: return
@@ -380,19 +392,14 @@ fun TodayRoute(
     if (newSession) NewSessionSheet(
         c, onDismiss = { newSession = false },
         today = plan?.options, banner = override, weekPlan = plan?.week?.plan?.takeIf { planFresh },
-        onStart = { b ->
-            newSession = false
-            // "Log a session anyway" on a hard rest day (UX 9.3): the session is logged; the challenge decides what it means.
-            override?.let { scope.launch { runCatching { TodayPlans.action(c, "log_anyway", 0) } } }
-            begin(null, b)
-        },
-        onEmpty = { newSession = false; begin(null) },
+        onStart = { b -> newSession = false; beginFromSheet(null, b) },
+        onEmpty = { newSession = false; beginFromSheet(null) },
         onRepeat = { newSession = false; repeat = true },
     )
 
     if (repeat) RepeatSheet(c, onDismiss = { repeat = false }) { sourceId ->
         repeat = false
-        begin(sourceId)
+        beginFromSheet(sourceId)
     }
 
     sheet?.let { s ->

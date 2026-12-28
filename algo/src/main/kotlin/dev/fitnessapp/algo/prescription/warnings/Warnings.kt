@@ -68,7 +68,7 @@ data class SchemeFacts(
 
 /**
  * The challenge hard constraints of one added exercise (WE-S4, C11, C12, C50): [restDayBefore] the session's day is
- * blocked for every gym session (the day before B or TEST); [hardWindows] the ids of the hard protected windows the
+ * blocked for every gym session (OAP: the day before TEST, D164); [hardWindows] the ids of the hard protected windows the
  * session is in with what they forbid; [gapDay] a challenge gap day with its forbidden session tags; [sessionTags]
  * the tags the session carries with the exercise; [pullFamily] the exercise credits a pull-family group;
  * [lightPull] it passes the C50 light-pull filter.

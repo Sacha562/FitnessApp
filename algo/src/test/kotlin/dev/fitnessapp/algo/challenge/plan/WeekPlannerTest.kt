@@ -70,13 +70,12 @@ class WeekPlannerTest {
         plan.isoWeek shouldBe "2026-W42"
         plan.slots() shouldBe listOf("C 2026-10-14 19:45", "A 2026-10-16 19:45", "B 2026-10-18 11:00")
         plan.blockedDays.map { "${it.date} ${it.scope}" } shouldBe listOf(
-            "2026-10-12 tags", "2026-10-13 tags", "2026-10-15 tags", "2026-10-17 all_gym",
+            "2026-10-12 tags", "2026-10-13 tags", "2026-10-15 tags", "2026-10-17 tags",
         )
         val contract = ContractBuilder.build(def, params, inp.state, plan, 5)
         val w = contract.protectedWindows.filter { it.mode == "hard" }.map { "${it.id} [${it.from}, ${it.to})" }
         w shouldBe listOf(
             "pw.beforeA [2026-10-15T17:45:00Z, 2026-10-16T17:45:00Z)",
-            "pw.beforeBT [2026-10-17T09:00:00Z, 2026-10-18T09:00:00Z)",
             "pw.afterB [2026-10-18T10:30:00Z, 2026-10-19T10:30:00Z)",
         )
         contract.gapRule shouldBe dev.fitnessapp.algo.challenge.contract.GapRule(1, listOf("pull_heavy", "grip_heavy", "elbow_flexor_heavy"))
@@ -87,11 +86,11 @@ class WeekPlannerTest {
 
     @Test
     fun `GF-CE-30 a 24-hour window across the DST change is 24 real hours`() {
-        val s = normalBlock2()
+        val s = normalBlock2().copy(mode = "deload", plannedTest = PlannedTest(LocalDate.parse("2026-10-25"), "blockRelative"))
         val inp = input(s, "2026-10-19", prev = null)
         val plan = WeekPlanner.plan(def, params, inp)
-        val b = plan.sessions.first { it.slot == "B" }
-        b.interval.start shouldBe Instant.parse("2026-10-25T10:00:00Z")
+        val test = plan.sessions.first { it.slot == "TEST" }
+        test.interval.start shouldBe Instant.parse("2026-10-25T10:00:00Z")
         val win = ContractBuilder.build(def, params, s, plan, 5).protectedWindows.first { it.id == "pw.beforeBT" }
         win.from shouldBe Instant.parse("2026-10-24T10:00:00Z")
         win.to shouldBe Instant.parse("2026-10-25T10:00:00Z")
@@ -102,7 +101,11 @@ class WeekPlannerTest {
         val s = normalBlock2().copy(mode = "deload", plannedTest = PlannedTest(LocalDate.parse("2026-10-18"), "blockRelative"))
         val plan = WeekPlanner.plan(def, params, input(s, "2026-10-12"))
         plan.slots() shouldBe listOf("C 2026-10-14 19:45", "A 2026-10-16 19:45", "TEST 2026-10-18 11:00")
-        ContractBuilder.build(def, params, s, plan, 5).deloadWeek shouldBe true
+        // D164: only the day before a test is a rest day, with the 24 h without gym training.
+        plan.blockedDays.last().let { "${it.date} ${it.scope} ${it.ruleId}" } shouldBe "2026-10-17 all_gym restBefore"
+        val contract = ContractBuilder.build(def, params, s, plan, 5)
+        contract.protectedWindows.single { it.scope == "all_gym" }.let { "${it.id} ${it.from}" } shouldBe "pw.beforeBT 2026-10-17T09:00:00Z"
+        contract.deloadWeek shouldBe true
     }
 
     @Test
@@ -151,7 +154,13 @@ class WeekPlannerTest {
             it.slot shouldBe "C"
         }
         val sat = inp.copy(now = Instant.parse("2026-10-17T08:00:00Z"))
-        TodayAdvisor.advise(def, params, sat, WeekPlanner.plan(def, params, sat)).kind shouldBe "rest"
+        // D164: the Saturday before session B is an ordinary gap day; before a test it is a rest day.
+        TodayAdvisor.advise(def, params, sat, WeekPlanner.plan(def, params, sat)).let {
+            it.kind shouldBe "general_allowed"
+            it.forbiddenSessionTags shouldBe listOf("pull_heavy", "grip_heavy", "elbow_flexor_heavy")
+        }
+        val test = sat.copy(state = s.copy(mode = "deload", plannedTest = PlannedTest(LocalDate.parse("2026-10-18"), "blockRelative")))
+        TodayAdvisor.advise(def, params, test, WeekPlanner.plan(def, params, test)).kind shouldBe "rest"
         // Train now on Tuesday: C fits today and the rest of the week still holds A and B.
         val tue = inp.copy(now = Instant.parse("2026-10-13T08:00:00Z"))
         TodayAdvisor.advise(def, params, tue, WeekPlanner.plan(def, params, tue), trainNow = true).let {
@@ -200,13 +209,15 @@ class WeekPlannerTest {
     }
 
     @Test
-    fun `a run the day before B is a warning, not a violation`() {
-        val s = normalBlock2()
+    fun `a run the day before the test is a warning, not a violation`() {
+        val s = normalBlock2().copy(mode = "deload", plannedTest = PlannedTest(LocalDate.parse("2026-10-18"), "blockRelative"))
         val run = Interval(OapFixture.at("2026-10-17", "09:00"), OapFixture.at("2026-10-17", "09:45"))
         val plan = WeekPlanner.plan(def, params, input(s, "2026-10-12").copy(runs = listOf(run)))
-        plan.slots().last() shouldBe "B 2026-10-18 11:00"
-        plan.warnings shouldBe listOf("restBefore:run_before_B")
+        plan.slots().last() shouldBe "TEST 2026-10-18 11:00"
+        plan.warnings shouldBe listOf("restBefore:run_before_TEST")
         plan.sessions.all { it.constraintWarnings.isEmpty() } shouldBe true
+        // D164: before session B a run is an ordinary run.
+        WeekPlanner.plan(def, params, input(normalBlock2(), "2026-10-12").copy(runs = listOf(run))).warnings shouldBe emptyList()
     }
 
     @Test

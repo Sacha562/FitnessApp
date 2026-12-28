@@ -28,9 +28,9 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * WE-S4 for the exercises the user added to a session (B15.2, C11, C12, C50, D5): the active challenge's week plan says
- * whether the day is the rest day before B or TEST and which session tags a gap day keeps out; its contract gives the
- * hard protected windows and the add-on limits of a challenge session. Session tags follow the definition's
+ * WE-S4 for a session and the exercises the user added to it (B15.2, C11, C12, C50, D5): the active challenge's week plan
+ * says whether the day is a rest day before a slot (OAP: the test, D164) and which session tags a gap day keeps out; its
+ * contract gives the hard protected windows and the add-on limits of a challenge session. Session tags follow the definition's
  * `sessionTagRules` over the session's general exercises and their planned sets (CHALLENGE_ENGINE 8.3).
  */
 object ChallengeConstraints {
@@ -49,6 +49,8 @@ object ChallengeConstraints {
         val windowSpecs: Map<String, ProtectedWindowSpec> = emptyMap(),
         /** The habits due on the session's day with their exercise and dose (D59). */
         val habits: List<HabitExercise> = emptyList(),
+        /** The slots of the rule that makes the day a rest day ([restDay]), for the notice's text. */
+        val restDaySlots: List<String> = emptyList(),
     )
 
     suspend fun day(c: AppContainer, session: WorkoutSessionEntity): Day? = day(
@@ -68,9 +70,10 @@ object ChallengeConstraints {
         } else {
             emptyList()
         }
+        val rest = plan.blockedDays.firstOrNull { it.date == date && it.scope == "all_gym" }
         return Day(
             contract,
-            restDay = plan.blockedDays.any { it.date == date && it.scope == "all_gym" },
+            restDay = rest != null,
             challengeDay = slot != null || plan.sessions.any { it.date == date },
             gapTags = plan.blockedDays.filter { it.date == date && it.scope == "tags" }.flatMap { it.tags }.distinct(),
             windows = contract.protectedWindows.filter { it.mode == "hard" && !at.isBefore(it.from) && at.isBefore(it.to) }
@@ -79,6 +82,7 @@ object ChallengeConstraints {
             slot = slot,
             windowSpecs = f.def.doc.integration.protectedWindows.associateBy { it.id },
             habits = habits,
+            restDaySlots = f.def.doc.schedule.hard.firstOrNull { it.id == rest?.ruleId }?.slots.orEmpty(),
         )
     }
 
@@ -110,7 +114,8 @@ object ChallengeConstraints {
     }
 
     /**
-     * WE-S4 for the general exercises of [session]. A due habit's exercise within the habit's dose is that habit (D59):
+     * WE-S4 for [session]: the rest-day notice once, from the start of a general gym session, also while it is still
+     * empty (D103, D164); then the checks of its general exercises. A due habit's exercise within the habit's dose is that habit (D59):
      * it is checked like the habit, which the challenge plans itself, so neither its own window check nor its sets
      * toward a session tag apply. A session tag is charged only to the exercises that contribute to it: three
      * pressing exercises do not become grip-heavy because a hang made the session so.
@@ -118,26 +123,36 @@ object ChallengeConstraints {
     suspend fun warnings(c: AppContainer, session: WorkoutSessionEntity, items: List<ExerciseItem>): Checked {
         val none = Checked(emptyList(), emptyMap())
         val general = items.filter { it.se.challenge_item_key == null && it.se.status != "removed" }
-        if (general.isEmpty()) return none
+        // The challenge plans its own sessions and habits: no rest-day notice for those.
+        val generalGym = session.kind == "gym" && session.challenge_slot == null && session.habit_id == null
+        if (general.isEmpty() && !generalGym) return none
         val d = day(c, session) ?: return none
+        val out = ArrayList<Warning>()
+        val texts = HashMap<String, String>()
+        // None when the user already chose "Log a session anyway" on the Today screen that day before starting it (UX 9.3):
+        // that choice is the acknowledgement (D103).
+        if (generalGym) {
+            restNotice(session.id, d.restDay, d.restDaySlots, d.windows, d.windowSpecs)?.takeUnless { loggedAnyway(c, session) }?.let { (w, text) ->
+                out += w
+                texts[textKey(w)] = text
+            }
+        }
         val added = general.filterNot { habitDose(it, general, d.habits) }
-        if (added.isEmpty()) return none
+        if (added.isEmpty()) return Checked(out, texts)
         val p = c.params.fork()
         val contract = d.contract
         // The add-on block of a challenge session (D5, C34): its forbidden groups and tags bind like a hard window.
         val addOn = d.addOnSlot?.let { a -> WindowHit("addon.${d.slot}", a.forbidGroups, emptyList(), a.forbidSessionTags, allGym = false) }
-        val windows = d.windows + listOfNotNull(addOn)
+        val windows = exerciseWindows(d.windows) + listOfNotNull(addOn)
         val tags = sessionTags(c, added, contract.sessionTagRules)
         val maxGrip = p.int("challenge.contract.gap_day_pull_max_grip_demand")
         val bicepsBelow = p.double("challenge.contract.gap_day_pull_biceps_coef_below")
-        val out = ArrayList<Warning>()
-        val texts = HashMap<String, String>()
         for (item in added) {
             val groups = groups(c, item.ex)
             val regions = item.ex.jointStress.filterValues { it >= 2 }.keys.toList()
             val own = tags.filter { contributes(c, item, contract.sessionTagRules[it]) }.toSet()
             val facts = ConstraintFacts(
-                // D103: the rest day is about the session, not each exercise; it is raised once below.
+                // D103: the rest day is about the session, not each exercise; it is raised once above.
                 restDayBefore = false, hardWindows = windows,
                 gapDay = !d.challengeDay, gapForbiddenTags = d.gapTags, sessionTags = own, groups = groups, regions = regions,
                 pullFamily = PULL_FAMILY.any { (groups[it] ?: 0.0) >= CREDIT_COEFF },
@@ -150,11 +165,30 @@ object ChallengeConstraints {
                 windowText(c, item.ex.nameEn, hit, d.windowSpecs[id], groups, regions, own)?.let { texts[textKey(w)] = it }
             }
         }
-        // D103: one rest-day notice per session (entity `session:<id>`), none when the user already chose "Log a session
-        // anyway" on the Today screen that day before starting it (UX 9.3): that choice is the acknowledgement.
-        if (d.restDay && !loggedAnyway(c, session)) out += Warnings.constraint("session:${session.id}", ConstraintFacts(restDayBefore = true))
         return Checked(out, texts)
     }
+
+    /**
+     * The one notice about training at all (entity `session:<id>`) with its text: the session's day is a rest day, or it
+     * starts inside an `all_gym` protected window (D164). Null when neither holds.
+     */
+    internal fun restNotice(
+        sessionId: String, restDay: Boolean, restDaySlots: List<String>, windows: List<WindowHit>, specs: Map<String, ProtectedWindowSpec>,
+    ): Pair<Warning, String>? {
+        val entity = "session:$sessionId"
+        if (restDay) {
+            val before = restDaySlots.takeIf { it.isNotEmpty() }?.let(::slotNames) ?: "a challenge session"
+            return Warnings.constraint(entity, ConstraintFacts(restDayBefore = true)).single() to "No gym session the day before $before."
+        }
+        val hit = windows.filter { it.allGym }.minByOrNull { it.id } ?: return null
+        val text = specs[hit.id]?.let { "No gym training within ${it.hours} h ${it.relation} ${slotNames(it.slots)}." } ?: "No gym training at this time."
+        return Warnings.constraint(entity, ConstraintFacts(hardWindows = listOf(hit))).single() to text
+    }
+
+    /** The windows checked per exercise: an `all_gym` window concerns the session, whatever the exercise ([restNotice]). */
+    internal fun exerciseWindows(windows: List<WindowHit>): List<WindowHit> = windows.filterNot { it.allGym }
+
+    private fun slotNames(slots: List<String>): String = slots.joinToString(" or ") { if (it == "TEST") "a test day" else "session $it" }
 
     /** "Log a session anyway" (`today_action` `log_anyway`) on [session]'s local date, at most a few minutes after it started. */
     private suspend fun loggedAnyway(c: AppContainer, session: WorkoutSessionEntity): Boolean {
@@ -180,9 +214,7 @@ object ChallengeConstraints {
         c: AppContainer, name: String, hit: WindowHit, spec: ProtectedWindowSpec?, groups: Map<String, Double>, regions: List<String>, tags: Set<String>,
     ): String? {
         spec ?: return null
-        val slots = spec.slots.joinToString(" or ") { if (it == "TEST") "a test day" else "session $it" }
-        val window = "within ${spec.hours} h ${spec.relation} $slots"
-        if (hit.allGym) return "$name: no gym training $window."
+        val window = "within ${spec.hours} h ${spec.relation} ${slotNames(spec.slots)}"
         val labels = c.catalogModel.taxonomy
         val what = hit.groups.filter { (groups[it] ?: 0.0) >= CREDIT_COEFF }.map { g -> labels.activeGroups.firstOrNull { it.id == g }?.labelEn ?: g } +
             hit.regions.filter { it in regions }.map { r -> labels.regions.firstOrNull { it.id == r }?.labelEn ?: r.replace('_', ' ') } +

@@ -1,13 +1,13 @@
 {
     "persona": "dst_and_late_ticks",
     "proposals": "declined",
-    "definition": "oap@1.18.0",
-    "definition_jcs_sha256": "3a93e27a3127f782702dd784a6b119d3b5d0c9b8a9bc3d1e073635aaa7d6134d",
+    "definition": "oap@1.19.0",
+    "definition_jcs_sha256": "665d1e294728d4393b1209d116b64fa9709a72d6d6264fc09d479414c8fff5e8",
     "engine_version": "1.39.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 468,
     "audit_rows": 399,
-    "final_state_hash": "f3d15ed61b5013a5ee67ef6238561767c0593032ea26cdbe8c86d6ddf98d15ff",
+    "final_state_hash": "33bb8b705e1115cb5a4bda32aec47a9399d709157c01582e483e8445a2df147f",
     "violations": [],
     "weeks": [
         {

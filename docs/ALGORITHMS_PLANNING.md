@@ -200,13 +200,13 @@ ChallengeContract {
                    forbidGroups[], forbidSessionTags[], maxGripDemand, maxSets, minRir, generalWarmup: false }
   }
   hardRules[]: minGapDays {days, appliesToTags[]}            // C11; OAP: 1, [pull_heavy, grip_heavy, elbow_flexor_heavy]
-               restDayBefore {slots[], scope ∈ {all_gym, all_training}, runs ∈ {warn, forbid}}  // OAP: [B, TEST], all_gym, warn
+               restDayBefore {slots[], scope ∈ {all_gym, all_training}, runs ∈ {warn, forbid}}  // OAP: [TEST] (D164), all_gym, warn
                maxPerWeek {sessionTag, n}                    // OAP: heavy_unilateral ≤ 3
   protectedWindows[]: { id, relation ∈ {before, after}, slots[], hours, mode ∈ {hard, penalty},
                         groups[], regions[], sessionTags[], scope? = all_gym, rMin?, tissueRMin?{tissue: r} }   // C12
                         // no systemic (whole-body) term in v1 (D15, C50)
   generalSessions    // C50 gap-day policy: lightPullOnGapDays {maxGripDemand 1, groupCoefficientBelow {biceps 0.5},
-                     //   outsideProtectedWindows, onlyIfGoalsAsk}; neverOn restDayBefore(B|TEST); §12.3
+                     //   outsideProtectedWindows, onlyIfGoalsAsk}; neverOn restDayBefore(TEST); §12.3
   sessionTagRules    // see §0.3
   ownsMuscles[]      // groups (or regions mapped to groups) → "covered" (D6)
   coverageCommitted  // per group Vhyp of materialized, not yet done challenge sets this ISO week (SetCredit, C10)
@@ -216,11 +216,11 @@ ChallengeContract {
 
 C12 defaults for OAP (the contract supplies them; repeated here only for the worked example): hard 24 h before A for
 lats, biceps, forearms and the brachialis region plus the `grip_heavy` and `elbow_flexor_heavy` session tags; hard
-24 h all-gym before B and TEST; hard 24 h after B for elbow flexors (P-tagged proposal P23); penalty windows of 30 h
+24 h all-gym before TEST (D164); hard 24 h after B for elbow flexors (P-tagged proposal P23); penalty windows of 30 h
 before A and 48 h before B/TEST with `rMin 0.85` and elbow `tissueRMin 0.90`. P-tagged items apply only after the user
 approves the proposal that carries them in the challenge setup (D8, C48); until then the contract omits them. There is
 no whole-body (systemic) protection of A, B or TEST in v1: a general legs/push session may be planned on any gap day,
-including the day before A (D15, C50); the hard 24 h window before A still applies.
+including the day before A (D15, C50) or B (D164); the hard 24 h window before A still applies.
 
 The field names above are this document's planning view. CHALLENGE_ENGINE §8.1 owns the contract and names several
 fields differently: `definitionSha` for `definitionSha256`, `deloadWeek` for `isDeloadWeek`, `sessionTags` for
@@ -1178,7 +1178,7 @@ penalty(session [s, e], legFs):
   return p
 ```
 
-Upper-body sessions get no run penalty. A run on the rest day before B or TEST is allowed with a warning only (C11,
+Upper-body sessions get no run penalty. A run on the rest day before TEST is allowed with a warning only (C11,
 critique: "a run that day is a warning only").
 
 ### 6.5 Constants
@@ -3924,7 +3924,7 @@ all-day Todoist item, a run ("Hardlopen" 45 min; "Intervaltraining hardlopen" 50
 overlapping gym events (dedupe).
 
 **F-DST-W43**: ISO week 2026-W43 (Mon 19 to Sun 25 October 2026), OAP block 2 week 2 with A on Fri 2026-10-23 19:45 CEST
-and B on Sun 2026-10-25 11:00 CET; a general session on Sat is blocked (rest day before B). DST ends Sun 03:00 CEST →
+and TEST on Sun 2026-10-25 11:00 CET; a general session on Sat is blocked (rest day before the test, D164). DST ends Sun 03:00 CEST →
 02:00 CET.
 
 **F-SEL**: the prototype selection cases of §22 (to be regenerated on the seed rows).
@@ -3954,7 +3954,7 @@ and B on Sun 2026-10-25 11:00 CET; a general session on Sat is blocked (rest day
 | `W41_testPostponed` | F-W41 with challenge state needsCleanSession | Sunday slot becomes B (C36); Saturday still blocked; calendar attention `slot_mismatch` on the unmarked test event |
 | `W41_capacity19Variant` | F-W41 with the A add-on capacity at 19 min | Wed FULL + A push add-on chosen inside the band over J* Fri FULL + A push add-on (C52, earlier session first), §21.11 |
 | `W41_noviceVariant` | F-W41 with `profile-novice.json` | Wed FULL + A push add-on (J* 5.2453) chosen over Wed PUSH+LEGS + A push add-on (5.2084) inside the band by the higher-`J` key (C52 amended), §21.11 |
-| `DST_W43_windows` | F-DST-W43 | the hard window "24 h before B" starts Sat 2026-10-24 12:00 CEST (= 2026-10-25T10:00Z − 24 h), not 11:00; Saturday blocked by the rest-day rule anyway |
+| `DST_W43_windows` | F-DST-W43 | the hard window "24 h before TEST" starts Sat 2026-10-24 12:00 CEST (= 2026-10-25T10:00Z − 24 h), not 11:00; Saturday blocked by the rest-day rule anyway |
 | `DST_W43_readiness` | F-DST-W43 | a quads dose at Sat 20:00 CEST read at Sun 20:00 CET → 25 h elapsed (R 0.565 for dose 8) |
 | `DST_W43_week` | F-DST-W43 | 7 local dates, ISO week 2026-W43 for all of them; the Sunday has 25 hours |
 | `determinism` | all | outputs byte-identical under input permutations and across JVM / ART (StrictMath) |

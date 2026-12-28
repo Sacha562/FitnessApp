@@ -2,14 +2,14 @@
 
 Version of this document: 1.1 (2026-10-07; aligned with DECISIONS D13-D16, the corrected D8 wording,
 the revised F11, F21-F27 and the cross-document resolutions C37-C65). Definition:
-`docs/challenges/oap.challenge.v1.json` (`oap@1.18.0`, schema `fitapp.challenge/1`; 1.0.1 is a text-only patch of
+`docs/challenges/oap.challenge.v1.json` (`oap@1.19.0`, schema `fitapp.challenge/1`; 1.0.1 is a text-only patch of
 1.0.0 with shorter user-facing texts (D35), 1.1.0 adds P21's protocols as structured `stepsIfApproved` with five params
 (D36), 1.2.0 lets the first valid test fill empty loads, negatives and pins (engineering rules `data.test.first*`, param
 `firstAnchorRir`) and initialises the gate e1RM from the entered 3RM (D37), 1.3.0 lets the test fall on any day and puts it
 first in its week while there are no loads (D38), 1.4.0 is the cutover version with the Pallof press, P28 and P29 (D40),
 1.5.0 drops the rowing machine from the warm-up (D44), 1.6.0 widens the elbow trace to the back of the elbow and the
-forearm and makes the Pallof press per side (D45), 1.7.0 keeps the prehab sets in deload weeks (D47), 1.8.0 skips the daily hang on every gym day (D51), 1.9.0 gives the torso-rotation notice one message per exercise (D52), 1.10.0 keeps the re-entry pin offset out of pinA and pinC (D63), 1.11.0 hands the prehab loads to RX-1 with rep ranges and a target RIR (D90), 1.12.0 shortens the sessions (D117), 1.13.0 gives back the rests of the main pulls, dips and Pallof press (D117 revised), 1.14.0 drops the C pin after one session at RIR >= 2 (D119), 1.15.0 lets the B row be any catalog row (D122, engine 1.28.0), 1.16.0 counts reps past the target as reps left in the step rules (D134), 1.17.0 makes a heavier Pallof load lifted on every set the next base (D146), 1.18.0 moves session A's top hold to the assisted machine with its own pin and a rest between the arms (D158, engine 1.39.0, catalog 1.0.9); the frozen
-1.0.0 to 1.17.0 are `oap.challenge.v1.0.0.json` to `oap.challenge.v1.17.0.json`). The proposal
+forearm and makes the Pallof press per side (D45), 1.7.0 keeps the prehab sets in deload weeks (D47), 1.8.0 skips the daily hang on every gym day (D51), 1.9.0 gives the torso-rotation notice one message per exercise (D52), 1.10.0 keeps the re-entry pin offset out of pinA and pinC (D63), 1.11.0 hands the prehab loads to RX-1 with rep ranges and a target RIR (D90), 1.12.0 shortens the sessions (D117), 1.13.0 gives back the rests of the main pulls, dips and Pallof press (D117 revised), 1.14.0 drops the C pin after one session at RIR >= 2 (D119), 1.15.0 lets the B row be any catalog row (D122, engine 1.28.0), 1.16.0 counts reps past the target as reps left in the step rules (D134), 1.17.0 makes a heavier Pallof load lifted on every set the next base (D146), 1.18.0 moves session A's top hold to the assisted machine with its own pin and a rest between the arms (D158, engine 1.39.0, catalog 1.0.9), 1.19.0 keeps the rest day only before the test, no longer before session B (D164); the frozen
+1.0.0 to 1.18.0 are `oap.challenge.v1.0.0.json` to `oap.challenge.v1.18.0.json`). The proposal
 rationales quoted in section 6 are the 1.0.0 wording; the app shows the shorter 1.0.1 texts.
 Engine: `docs/CHALLENGE_ENGINE.md`. Decisions: `docs/DECISIONS.md` (cited by id, for example "D7").
 
@@ -56,8 +56,8 @@ stop all one-arm work for two weeks.
 | 2 | Removing assistance | 11-25 | weighted 1RM >= 65 % of BW (+45.96 kg); top hold >= 15 s; controlled 5 s negative; one rep with only one finger of help |
 | 3 | Attempts | 26+ | one valid rep (either arm if you approve P16, otherwise both) |
 
-**The week.** Three gym sessions with at least one day between them, a rest day before the heaviest
-session, two short home plank sessions, a daily two-arm hang (skipped on gym days; the artifact skips it on session-A days only, D51). Sessions:
+**The week.** Three gym sessions with at least one day between them, a rest day before the test
+(until 1.18.0 also before session B, D164), two short home plank sessions, a daily two-arm hang (skipped on gym days; the artifact skips it on session-A days only, D51). Sessions:
 
 | Session | Content today (block 1) |
 |---|---|
@@ -431,7 +431,7 @@ them):
 | Machine lever ratio | 1.0 | E (F7) | assumption | Same check at two pins. |
 | Belt plate inventory | asked at setup (fixtures assume 20, 15, 10, 5, 2.5 kg x2) | F7 | engineering-fact once confirmed | Edited in the equipment checklist. |
 | Session tags of general sessions (`pull_heavy` >= 4 hard lats/upper-back sets, `elbow_flexor_heavy` >= 3 hard biceps sets or elbow stress >= 2, `grip_heavy` >= 2 hard sets with grip demand >= 2) | as listed | E | expert-opinion | Yes: A/B performance and elbow-check scores after general sessions near challenge sessions. |
-| Protected windows: hard 24 h before A, 24 h before B/TEST (all gym), 24 h after B (P23); penalty 30 h before A and 48 h before B/TEST at readiness 0.85 (elbow tissue 0.90); no whole-body (systemic) penalty term in v1 (D15, C50) | as listed | D (C12), P23 | expert-opinion | Yes: challenge performance after general sessions at different distances. |
+| Protected windows: hard 24 h before A, 24 h before TEST (all gym, D164), 24 h after B (P23); penalty 30 h before A and 48 h before B/TEST at readiness 0.85 (elbow tissue 0.90); no whole-body (systemic) penalty term in v1 (D15, C50) | as listed | D (C12), P23 | expert-opinion | Yes: challenge performance after general sessions at different distances. |
 | Add-on blocks: after C max 6 sets, after A max 4 sets, every set RIR >= 2, 5 min buffer (room = booked minutes - TIME-1 estimate - 5 min, C49), no grip demand above 1, no lats/biceps/forearms, no grip- or elbow-flexor-heavy work | as listed | D (D5, C34, C49) | expert-opinion | Yes: session overruns and the next challenge session's performance; the room itself follows TIME-1's calibration from your logged sessions. |
 | Light pull work on gap days (general sessions): only exercises with grip demand <= 1 and a biceps-group coefficient below 0.5, outside the protected windows, and only when your goals ask for it (for example reverse pec deck) | as listed | D (D15, C50) | expert-opinion | Yes: A/B performance and elbow-check scores after such sessions. |
 | Item `creditRir` values (planned RIR used for coverage only) | per item | E | expert-opinion | Yes: logged RIR on those items. |
@@ -922,8 +922,8 @@ warning, never an automatic move):
 
 | Rule | Tag | Scope |
 |---|---|---|
-| At least one full day between sessions that load pull, grip or elbow flexors | A + D (C11, D5) | Only sessions tagged pull-, grip- or elbow-flexor-heavy. A legs/push session on a gap day is allowed, also the day before A (D15). |
-| A rest day before B and before the test | A + D (C11) | All gym sessions; a run that day is only a warning. |
+| At least one full day between sessions that load pull, grip or elbow flexors | A + D (C11, D5) | Only sessions tagged pull-, grip- or elbow-flexor-heavy. A legs/push session on a gap day is allowed, also the day before A (D15) or B (D164). |
+| A rest day before the test | A + D (C11, D164) | All gym sessions; a run that day is only a warning. Until 1.18.0 also before B. |
 | At most 3 heavy unilateral sessions per week | A | Sessions tagged heavy-unilateral (A and the test). |
 | The test is on Sunday | A | |
 
@@ -932,7 +932,7 @@ example "leave 19:35" for a 19:45 start), so a session's budget is the event len
 without an event the default is 75 minutes.
 
 **Extra training (D5, D15, C50).** Legs or push sessions are allowed on any gap day, including the day
-before A (D15); never the day before B or a test, never heavy grip or elbow-flexor work in the
+before A (D15) or B (D164); never the day before a test, never heavy grip or elbow-flexor work in the
 protected windows (the hard 24 h before A still excludes lats, biceps and forearms), at most 4 gym
 visits per week (setting) and one gym visit per day, so on a challenge day extra work is only possible
 as an add-on. There is no whole-body (systemic) fatigue penalty in v1. Light pull work on a gap day is
@@ -1108,7 +1108,7 @@ negatives 47.5 kg; pins A 40 / C 50 / 90-degree hold 35 lb; k = 30, sd_lnk 0.30;
 | GF-OAP-10 | A Fri 10-16, all 5 x 3 per arm at 40 lb, both calibration negatives 5 s clean | No P01: pin 30 lb (-10; +9.8 % one-arm load, above the generic cap, so WE-S2 WARN is shown and logged, D13, C45). With P01: 30 lb (same warning). With P01 and reps missed: 40 lb, fail streak 1; missed again the next week: 45 lb, streak 0. |
 | GF-OAP-11 | C Wed 10-14 all 3 x 5 at RIR 3 (P03), C Wed 10-21 the same | Streak 1, then pin C 45 lb and streak 0 (+5.5 %: applied, WE-S2 WARN logged, D13). A C with one set of 3 reps instead: pin 55 lb. |
 | GF-OAP-12 | W43 with only C done (P02 approved) | Week repeats (block week 2 again in W44), same loads, clean session required before the next test. Without P02: the week counts (one session was done). |
-| GF-OAP-13 | DST: B on Sun 2026-10-25 11:00 CET | Hard all-gym window [2026-10-24T10:00Z, 2026-10-25T10:00Z) = Sat 12:00 CEST to Sun 11:00 CET; Saturday is blocked for gym (rest day before B); one `day.tick` for 25 October. |
+| GF-OAP-13 | DST: TEST on Sun 2026-10-25 11:00 CET (until D164: B) | Hard all-gym window [2026-10-24T10:00Z, 2026-10-25T10:00Z) = Sat 12:00 CEST to Sun 11:00 CET; Saturday is blocked for gym (rest day before the test); one `day.tick` for 25 October. |
 | GF-OAP-14 | Next test date after a valid 11 October test | P07 approved: deload in W46, test Sun 2026-11-15, calendar "Gym — testdag 2 (meten)". Declined: deload in W45, test Sun 2026-11-08 (block 2 is 4 weeks). |
 | GF-OAP-15 | Medial elbow ache reported at the readiness check on Wed 2026-10-21 (block 2) | Injury mode from 10-21; daily hang off; sessions without unilateral and eccentric items, prevention doubled, (P27) pull-ups at bodyweight and half sets at RIR >= 3. With P14 and no pain since 11-01: exit on Wed 11-04, loads restored to snapshot 1 (the imported values), block 3 from Mon 11-09. With pain on 11-03: extended, exit check again on 11-11. Without P14: exit on 11-04 regardless. |
 | GF-OAP-16 | Two consecutive tests without progress, then a third | Stage 1 at the second (sleep and protein check habit, message); stage 2 at the third (B ladders 3 x 1-2-3; the next block starts with an extra deload week that does not count as a block week). With P24, the next test with progress returns B to 6 x 2. |

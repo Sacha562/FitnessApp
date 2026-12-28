@@ -1592,6 +1592,8 @@ Home habits are tiny sessions (`workout_sessions.kind = home`, C34) defined by t
 * The habit's own exercise added to a free gym session on a day the habit is due (the daily hang
   done at the gym) completes the habit when that session is finished: the row shows done, with the
   gym session's sets (D59). Within the habit's dose it raises no protected-window or gap-day notice.
+* A rule against training at all (the day before a test) gives one notice, when the general session opens,
+  and none per exercise; none after "Log a session anyway" (D103, D164).
 * A challenge notice in the live session names its window and what it keeps out ("Two-arm dead
   hang: forearms, grip-heavy work within 24 h before session A; the challenge keeps this out."),
   and a session tag (grip-heavy, pull-heavy) is charged only to the exercises that make it.
@@ -1713,7 +1715,7 @@ week the planner prefers Friday (a Wednesday session would take the legs out of 
 Wednesday is a soft rest day with the reason "better Friday"; in a week where Wednesday scores best, the
 row shows `o Legs + push` with Plan it, as in the synthetic GF-UX-01. Light pull work with low grip
 demand (for example the reverse pec deck for the rear delts) may appear on a gap day only when the
-user's goals ask for it (C50). The rows that are blocked are the day before B or a test (Saturday here)
+user's goals ask for it (C50). The rows that are blocked are the day before a test (Saturday here; not the day before B, D164)
 and any day a safety state forbids. Tuesday's C event is in the past, so it is not offered for adoption
 (ANDROID section 24.2, G2).
 
