@@ -134,7 +134,9 @@ object TodayRecommender : DeclaresParams {
     fun recommend(input: TodayInput, params: ParamView): TodayOptions {
         val p = input.plan
         val today = Week.localDate(p.now, p.zone)
-        val x = p.fixed.filter { (it.kind == FixedItem.KIND_CHALLENGE || it.kind == FixedItem.KIND_TEST) && it.date == today && it.end.isAfter(p.now) }
+        // D162: a challenge session or test not done yet is today's plan all day, also after its booked time (it can start at
+        // any time of day, D42); a logged one has another kind.
+        val x = p.fixed.filter { (it.kind == FixedItem.KIND_CHALLENGE || it.kind == FixedItem.KIND_TEST) && it.date == today }
             .minWithOrNull(compareBy({ it.start }, { it.key }))
         return if (x != null) challengeDay(input, x, today, params) else generalDay(input, today, params)
     }

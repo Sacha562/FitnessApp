@@ -3677,6 +3677,7 @@ sets_done}`.
 * Challenge items (D118): only an item with an `anyOf` exercise choice offers Swap, and its sheet
   lists only the item's other options available at the gym (no similarity floor, no "Search
   catalog"); fixed challenge items have no Swap.
+* The sheet has no half-height stop: one back closes it (D163). "Search catalog" opens the search sheet of 16.6.
 * Emits `swap_sheet_shown {from_exercise_id, candidates, trigger_reason}`, `exercise_swapped
   {from_exercise_id, to_exercise_id, rank?, similarity?, via: list|search, reason_code?}`.
 
@@ -3689,6 +3690,11 @@ list is the Swap sheet's "Search catalog". Each result shows availability and, i
 rule forbids it today, a red "Not today" label with the reason (adding needs "Add anyway", logged as
 `rule_override`). Added exercises join the end of the general block, or "after the current exercise"
 by a toggle, with 3 sets or the user's sets preference (D125). Emits `exercise_added {exercise_id, source, position, block_kind, rule_override}`.
+
+The sheet opens at full height and has no half-height stop (D163): the results fill the space between
+the search field and the keyboard and scroll while the keyboard is open, the search field keeps its
+place whatever the number of results, and one back closes the sheet (with the keyboard open, the
+first back closes the keyboard).
 
 ### 16.7 Keypad sheet (`sheet.keypad`)
 

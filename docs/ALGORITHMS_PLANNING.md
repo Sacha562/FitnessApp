@@ -1679,7 +1679,8 @@ Snapshot `today.options` (scope `day:<date>`, DATA_MODEL 10.2 keys `options[]: {
 ```
 today(now, ctx):
   hard = hardRestReason(today)          // contract restDayBefore (C11), safety mode forbidding gym (C33), no slot left today
-  X = challenge session or test reserved for today (calendar-matched or suggested)
+  X = challenge session or test reserved for today (calendar-matched or suggested) and not done yet,
+      also after its booked time (D162: it can start at any time of day, D42)
   if X exists:
      opts = [X + F for F ∈ [none] ∪ allowedFamilies(X.addOnSlot)]       // TEST and B: no add-on
      J_F = best weekly J with today = X + F      // infeasible (for example H6) → excluded with its reason
@@ -1772,6 +1773,7 @@ reason codes that preceded them; REST overrides ("train anyway") followed by poo
 | `fri20261009` | Thu logged as planned, no "Plan it" event: verdict `TRAIN`; primary FULL "Legs + push + rear delts" (1.840), then UPPER "Push + rear delts" (1.599), PUSH (1.469), PULL "Rear delts" (0.812); LEGS, PUSH+LEGS and PULL+LEGS excluded `HEAVY_LOWER_GAP` (the Thursday legs add-on 23 h earlier, H6) |
 | `sat20261010` | verdict `REST_HARD`, `REST_BEFORE` (TEST Sun 13:00); every option excluded |
 | `sun20261011` | planned TEST, verdict `TRAIN`, no add-on options |
+| `passedChallengeSession` | Thu and Sun at 23:30, after the booked time of A and of TEST, nothing logged: still planned A / TEST, verdict `TRAIN`, no rest reasons (D162) |
 | `capacity19Variant` | F-W41 with the A add-on capacity at 19 min (the pre-C49 value): the chosen plan trains Wednesday (Wed FULL + A push add-on, J 4.6214, inside the band of J* 4.6659, earlier session first, C52) → verdict `TRAIN`; FULL 0.478, PUSH+LEGS 0.471 |
 | `budgetChip45` | "Train anyway" on Wed with the 45-min chip → the same type, fewer sets (time fit), `TIME_SHORT` in the trace |
 | `userPlannedEventWins` | calendar event "Gym - legs" today → primary LEGS even if FULL scores higher |
