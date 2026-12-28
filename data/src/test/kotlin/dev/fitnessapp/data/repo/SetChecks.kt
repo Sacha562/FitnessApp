@@ -30,6 +30,13 @@ object SetChecks {
         if (r.rir_reported != null && r.hold_reserve_s != null) out += "one_effort"
         if ((r.rir_reported == null && r.hold_reserve_s == null) != (r.rir_source == "missing")) out += "effort_source"
         r.rir_reported?.let { if (it % 5 != 0L) out += "rir_half_steps" }
+        // The literal ranges of migrations 013 and 099, not ServerLimits: a wrong constant there must fail here.
+        if (r.reps != null && r.reps !in 0..100) out += "reps"
+        if (r.duration_s != null && r.duration_s !in 0L..36_000L) out += "duration_s"
+        if (r.ecc_s_actual != null && r.ecc_s_actual !in 0L..600L) out += "ecc_s_actual"
+        if (r.rest_before_s != null && r.rest_before_s !in 0L..999_999L) out += "rest_before_s"
+        if (r.rest_adjust_s != null && r.rest_adjust_s !in -900..900) out += "rest_adjust_s"
+        if (r.started_at != null && r.started_at > r.completed_at) out += "times"
         return out
     }
 }

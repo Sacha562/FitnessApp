@@ -27,6 +27,7 @@ import dev.fitnessapp.data.db.entity.SessionExerciseEntity
 import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.repo.LogSetCommand
+import dev.fitnessapp.data.repo.ServerLimits
 import dev.fitnessapp.data.telemetry.EventDraft
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -315,7 +316,8 @@ class TestDayViewModel(private val c: AppContainer, private val enrollmentId: St
     // ------------------------------------------------------------------------------------------------ inputs
 
     fun stepKg(up: Boolean) = _ui.update { u ->
-        val kg = (u.draft.kg ?: FALLBACK_BW).add(if (up) KG_STEP else KG_STEP.negate()).max(BigDecimal.ZERO)
+        val kg = (u.draft.kg ?: FALLBACK_BW).add(if (up) KG_STEP else KG_STEP.negate())
+            .coerceIn(BigDecimal(ServerLimits.BODYWEIGHT_KG.start), BigDecimal(ServerLimits.BODYWEIGHT_KG.endInclusive))
         u.copy(draft = u.draft.copy(kg = kg))
     }
 
@@ -325,13 +327,13 @@ class TestDayViewModel(private val c: AppContainer, private val enrollmentId: St
 
     fun stepHold(up: Boolean) = _ui.update { u -> u.copy(draft = u.draft.copy(holdS = UiPrefill.stepHold(u.draft.holdS ?: 0.0, up, u.draft.holdS, params))) }
 
-    fun setHold(s: Double) = _ui.update { u -> u.copy(draft = u.draft.copy(holdS = BigDecimal(s).setScale(1, RoundingMode.HALF_EVEN).toDouble())) }
+    fun setHold(s: Double) = _ui.update { u -> u.copy(draft = u.draft.copy(holdS = BigDecimal(s).setScale(1, RoundingMode.HALF_EVEN).toDouble().coerceAtMost(ServerLimits.DURATION_S_MAX))) }
 
-    /** A typed value (tap on the stepper value, UX 16.7): loads snap to the nearest loadable point. */
+    /** A typed value (tap on the stepper value, UX 16.7), already within [TestDayModel.typedRange]: loads snap to the nearest loadable point. */
     fun typeValue(x: Double) = _ui.update { u ->
         when (u.current?.kind) {
             StepKind.WEIGH -> u.copy(draft = u.draft.copy(kg = BigDecimal(x).setScale(1, RoundingMode.HALF_EVEN)))
-            StepKind.REPS -> u.copy(draft = u.draft.copy(reps = x.toInt().coerceAtLeast(0)))
+            StepKind.REPS -> u.copy(draft = u.draft.copy(reps = x.toInt()))
             StepKind.HOLD -> u.copy(draft = u.draft.copy(holdS = BigDecimal(x).setScale(1, RoundingMode.HALF_EVEN).toDouble()))
             StepKind.ATTEMPTS, StepKind.LADDER -> {
                 val ladder = u.current.kind == StepKind.LADDER

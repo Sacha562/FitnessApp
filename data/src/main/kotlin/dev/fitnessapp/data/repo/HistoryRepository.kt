@@ -309,7 +309,7 @@ class HistoryRepository(
             rir_source = if (effortMissing) "missing" else old.rir_source.takeIf { it != "missing" } ?: "edited",
             flags = flags,
             deviation_reason_code = edit.reason,
-        )
+        ).withinServerLimits()
     }
 
     /** Changed fields of UX 20.3 `set_edited` with their from / to values (numbers, codes or code lists). */

@@ -331,11 +331,11 @@ private fun HoldStep(step: TestStep, u: TestDayUi, vm: TestDayViewModel, type: (
     )
 }
 
-/** Tap on the stepper value (UX 16.7): type the number; loads snap to the nearest loadable point. */
+/** Tap on the stepper value (UX 16.7): type the number, within the range the server stores (D165); loads snap to the nearest loadable point. */
 @Composable
 private fun TypeDialog(kind: StepKind, onDismiss: () -> Unit, onSet: (Double) -> Unit) {
     var text by remember { mutableStateOf("") }
-    val typed = text.replace(',', '.').toDoubleOrNull()
+    val typed = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in TestDayModel.typedRange(kind) }
     val label = when (kind) {
         StepKind.WEIGH -> "Bodyweight (kg)"
         StepKind.REPS -> "Reps"

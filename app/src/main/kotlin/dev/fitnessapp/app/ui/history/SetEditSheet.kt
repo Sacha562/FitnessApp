@@ -48,6 +48,7 @@ import dev.fitnessapp.data.db.Scaled
 import dev.fitnessapp.data.db.entity.SessionExerciseEntity
 import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
+import dev.fitnessapp.data.repo.ServerLimits
 import dev.fitnessapp.data.repo.SetEdit
 import kotlinx.coroutines.launch
 
@@ -149,7 +150,7 @@ fun SetEditSheet(
                 }
             }
             if (isHold) {
-                StepperRow(value = Numbers.oneDecimal(holdS ?: 0.0) + " s", secondary = null, onMinus = { holdS = maxOf(0.0, (holdS ?: 0.0) - 1.0) }, onPlus = { holdS = (holdS ?: 0.0) + 1.0 })
+                StepperRow(value = Numbers.oneDecimal(holdS ?: 0.0) + " s", secondary = null, onMinus = { holdS = maxOf(0.0, (holdS ?: 0.0) - 1.0) }, onPlus = { holdS = minOf(ServerLimits.DURATION_S_MAX, (holdS ?: 0.0) + 1.0) })
                 SectionLabel("How did it feel?")
                 ChoiceChips(FELT.map { it.second }, felt, { v -> FELT.first { it.second == v }.first }) { felt = if (felt == it) null else it }
             } else {

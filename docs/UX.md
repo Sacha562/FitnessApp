@@ -3716,6 +3716,8 @@ first back closes the keyboard).
   (nearest you can load)".
 * Out-of-range values show an inline error and a `REJECT` haptic.
 * Emits `keypad_used {field, typed, snapped_to, changed}` (counted in `set_logged.input_method` too).
+* Limits (D165): the reps stepper stops at 100, the seconds stepper at 3600 (60 for a lowering). In the test-day
+  wizard "Set" is enabled only for 0-100 reps, 0-3600 seconds or a bodyweight of 20-300 kg.
 
 ### 16.8 Weigh-in sheet (`sheet.weigh_in`)
 
@@ -4481,7 +4483,7 @@ fun setStartEstimate(prevCompletedAt, restEndedAt, firstTouchAfterRest, skipTapA
 # estSetDurationS from `time` (TIME-1: 3 s per rep + 5 s per set, C19). firstTouchAfterRest counts only
 # touches on the set card after the rest ended or was skipped; touches during the rest (adjusting the
 # weight) do not count.
-rest_before_s = round1((setStartEstimate - prevCompletedAt) / 1000)
+rest_before_s = round1((setStartEstimate - prevCompletedAt) / 1000)      # stored within 0-99999.9 (D165)
 ```
 
 The raw instants (`prev_completed_at`, `rest_end_at`, `first_touch_at`, `skip_at`, `completed_at`) are in

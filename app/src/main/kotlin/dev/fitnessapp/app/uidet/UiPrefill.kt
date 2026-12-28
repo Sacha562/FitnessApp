@@ -8,6 +8,7 @@ import dev.fitnessapp.algo.core.load.LoadPoint
 import dev.fitnessapp.algo.core.load.LoadScheme
 import dev.fitnessapp.algo.core.load.Rounding
 import dev.fitnessapp.algo.core.params.ParamView
+import dev.fitnessapp.data.repo.ServerLimits
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonArray
@@ -225,17 +226,19 @@ object UiPrefill {
             ?: current
     }
 
-    fun stepReps(reps: Int, up: Boolean): Int = if (up) reps + 1 else maxOf(0, reps - 1)
+    /** One stepper tap on the reps, within what the server stores (D165). */
+    fun stepReps(reps: Int, up: Boolean): Int = (if (up) reps + 1 else reps - 1).coerceIn(0, ServerLimits.REPS_MAX)
 
     /** Hold step: 0.5 s below a 10 s target, otherwise 1 s (C69); the attempt fields use the same step. */
     fun holdStep(targetS: Double?, params: ParamView): Double =
         if (targetS != null && targetS < params.double("ui.prefill.hold_fine_below_s")) params.double("ui.prefill.hold_step_fine_s")
         else params.double("ui.prefill.hold_step_s")
 
-    fun stepHold(holdS: Double, up: Boolean, targetS: Double?, params: ParamView): Double {
+    /** One stepper tap on the seconds, from 0 to [maxS] (D165). */
+    fun stepHold(holdS: Double, up: Boolean, targetS: Double?, params: ParamView, maxS: Double = ServerLimits.DURATION_S_MAX): Double {
         val step = BigDecimal(holdStep(targetS, params))
         val v = BigDecimal(holdS).setScale(1, RoundingMode.HALF_EVEN)
-        val next = if (up) v.add(step) else v.subtract(step).max(BigDecimal.ZERO)
+        val next = if (up) v.add(step).min(BigDecimal(maxS)) else v.subtract(step).max(BigDecimal.ZERO)
         return next.setScale(1, RoundingMode.HALF_EVEN).toDouble()
     }
 
