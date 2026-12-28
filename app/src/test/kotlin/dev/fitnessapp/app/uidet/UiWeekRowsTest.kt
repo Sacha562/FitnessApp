@@ -120,6 +120,23 @@ class UiWeekRowsTest {
     }
 
     @Test
+    fun `a planned session without sets names the rule that stopped it (D167)`() {
+        fun detail(reason: ReasonCode?): String? {
+            val planned = plan(week.days.map { d ->
+                if (d.date != LocalDate.parse("2026-10-09")) d
+                else d.copy(items = listOf(item(FixedItem.KIND_PLANNED_GYM, "2026-10-09", "Planned gym", type = "LEGS", key = "evG").copy(reason = reason)))
+            })
+            return rows(planned, anchors + anchor("evG", "2026-10-09", AnchorKind.PLANNED_GYM))[4].detail
+        }
+        detail(null) shouldBe "The plan has nothing left for it that day"
+        detail(ReasonCode("NOTHING_TO_TRAIN")) shouldBe "The plan has nothing left for it that day"
+        detail(ReasonCode("TIME_SHORT")) shouldBe "Too little time for a useful session"
+        detail(ReasonCode("HEAVY_LOWER_GAP")) shouldBe "Too close to another heavy leg session"
+        detail(ReasonCode("GAP_DAY")) shouldBe "Too close to another heavy pull session"
+        detail(ReasonCode("REST_BEFORE", sortedMapOf("slot" to "TEST", "when" to "2026-10-11T11:00:00Z"))) shouldBe "Rest before test Sunday"
+    }
+
+    @Test
     fun `a planned session with sets shows its label and a moved app event says so`() {
         val marker = Marker(rec, "gen/2026-W41/5")
         val planned = plan(week.days.map { d ->

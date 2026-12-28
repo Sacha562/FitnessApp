@@ -11,7 +11,8 @@ import java.io.File
 /**
  * The week planner, Today and the allocator still give the answers they gave before they were made fast: the file was
  * written by the planner as it was then, which simulated every plan on its own. `gradlew :algo:test -PupdateGoldens`
- * rewrites it when behaviour changes on purpose; the diff is reviewed in git.
+ * rewrites it when behaviour changes on purpose; the diff is reviewed in git. Weeks 4, 14, 41 and 67 hold a planned gym
+ * event that cannot be trained and had no plan before D167.
  */
 class PlannerGoldenTest {
     private val file = File(requireNotNull(System.getProperty("fitness.repoRoot")) { "fitness.repoRoot not set" }, "fixtures/golden/planner/generated-weeks.json")

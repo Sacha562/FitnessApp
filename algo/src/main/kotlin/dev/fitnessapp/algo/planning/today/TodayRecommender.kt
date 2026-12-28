@@ -144,7 +144,7 @@ object TodayRecommender : DeclaresParams {
     // ---- A challenge session or test today (9.4, first branch) ----
 
     private fun challengeDay(input: TodayInput, x: FixedItem, today: LocalDate, params: ParamView): TodayOptions {
-        val ctx = WeeklyPlanner.Context(input.plan, params)
+        val ctx = WeeklyPlanner.context(input.plan, params)
         val ap = ctx.points.firstOrNull { it.kind == Point.ADDON && it.fixed === x }
         val best = TreeMap<Int, Eval>()
         val all = Collector(ctx, params)
@@ -203,7 +203,15 @@ object TodayRecommender : DeclaresParams {
     private fun generalDay(input: TodayInput, today: LocalDate, params: ParamView): TodayOptions {
         val p = input.plan
         val e = p.fixed.filter { it.kind == FixedItem.KIND_PLANNED_GYM && it.date == today && it.end.isAfter(p.now) }.minWithOrNull(compareBy({ it.start }, { it.key }))
-        val base = WeeklyPlanner.Context(p, params)
+        // D167: the week plan's own choice of planned events without a session, so that Today and the week plan agree.
+        val base = WeeklyPlanner.context(p, params)
+        fun asked(o: TodayOverride): WeeklyPlanner.Context {
+            val i = p.copy(todayOverride = o)
+            val ctx = WeeklyPlanner.Context(i, params, base.leftOut)
+            // Another budget than the week plan's can rule out an event after today.
+            val sure = ctx.points.none { it.kind == Point.PLANNED && null !in it.options }
+            return if (sure || ctx.firstFeasible() != null) ctx else WeeklyPlanner.context(i, params)
+        }
         val dm = base.days.first { it.date == today }
         val start = e?.let { maxOf(it.start, p.now) } ?: dm.start ?: p.now
         val eventBudget = e?.let { it.budgetMin ?: (Duration.between(it.start, it.end).toMinutes() - p.changeoverMin) }
@@ -218,8 +226,8 @@ object TodayRecommender : DeclaresParams {
         // D76: no free slot (busy or outside the usual times) is a soft rest; "Train anyway" scores the types from now.
         val noSlot = dm.reason?.takeIf { it.code == "NO_SLOT" && e == null && hard == null }
         val ctx = when {
-            dm.status == "free" || e != null -> WeeklyPlanner.Context(p.copy(todayOverride = TodayOverride(today, start, budget)), params)
-            noSlot != null -> WeeklyPlanner.Context(p.copy(todayOverride = TodayOverride(today, start, budget, anyTime = true)), params)
+            dm.status == "free" || e != null -> asked(TodayOverride(today, start, budget))
+            noSlot != null -> asked(TodayOverride(today, start, budget, anyTime = true))
             else -> base
         }
         val tp = ctx.points.firstOrNull { it.date == today && it.standalone }
@@ -288,7 +296,9 @@ object TodayRecommender : DeclaresParams {
             primary = e.plannedType?.code ?: chosenToday?.type?.code ?: argmax?.sessionType
             verdict = if (options.isEmpty()) REST_SOFT else TRAIN
             if (verdict == REST_SOFT) {
-                val r = week.days.first { it.date == today }.restReason?.takeIf { it.code == "RECOVERING" } ?: ReasonCode("NOT_NEEDED")
+                // D167: a rule or the time that stopped the event is the reason; without one the week does not need it.
+                val r = base.leftOut[e.key]?.takeIf { it.code != "NOTHING_TO_TRAIN" }
+                    ?: week.days.first { it.date == today }.restReason?.takeIf { it.code == "RECOVERING" } ?: ReasonCode("NOT_NEEDED")
                 restReasons += Reason(r.code, precedence(r.code), r.params, constraintW)
             }
         } else if (chosenToday != null) {

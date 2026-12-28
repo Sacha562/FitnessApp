@@ -135,7 +135,43 @@ object WeeklyPlanner : DeclaresParams {
         else -> 4 + t.ordinal
     }
 
-    fun plan(input: WeekPlanInput, params: ParamView): WeekPlan = plan(Context(input, params))
+    fun plan(input: WeekPlanInput, params: ParamView): WeekPlan = plan(context(input, params))
+
+    /**
+     * The planning run of [input] with as many planned gym events trained as possible (D167): all of them when any plan
+     * allows it. Otherwise the fewest are left without a session, and among equally many the earliest ones keep theirs.
+     * It always finds one: the plan without any session is feasible.
+     */
+    internal fun context(input: WeekPlanInput, params: ParamView): Context {
+        val all = Context(input, params)
+        val events = all.points.filter { it.kind == Point.PLANNED && null !in it.options }.map { it.fixed!!.key }
+        if (events.isEmpty() || all.firstFeasible() != null) return all
+        // The earliest event is the highest bit, so within one size the sets come in the order that keeps the earliest events.
+        val sets = (1 until (1 shl events.size)).sortedWith(compareBy({ Integer.bitCount(it) }, { it }))
+        for (set in sets) {
+            val out = events.filterIndexed { i, _ -> set and (1 shl (events.size - 1 - i)) != 0 }
+            val ctx = Context(input, params, out.associateWith { ReasonCode("NOTHING_TO_TRAIN") })
+            val plan = ctx.firstFeasible() ?: continue
+            return Context(input, params, out.associateWith { key -> whyNot(input, params, out - key, key, plan) })
+        }
+        error("weekplan: no feasible plan (the empty plan is always feasible)")
+    }
+
+    /**
+     * Why the event [key] has no session when only [others] are left out beside it: the code its type fails with in [plan],
+     * for an event without a type the code most types fail with (ties by TYPE_ORDER).
+     */
+    private fun whyNot(input: WeekPlanInput, params: ParamView, others: List<String>, key: String, plan: IntArray): ReasonCode {
+        val ctx = Context(input, params, others.associateWith { ReasonCode("NOTHING_TO_TRAIN") })
+        val p = ctx.points.first { it.kind == Point.PLANNED && it.fixed!!.key == key }
+        val codes = p.options.indices.mapNotNull { c ->
+            ctx.simulate(plan.copyOf().also { it[p.index] = c })
+            ctx.failure?.first
+        }
+        val code = codes.groupingBy { it }.eachCount().entries.maxByOrNull { it.value }?.key ?: "NOTHING_TO_TRAIN"
+        val window = ctx.hardWindows(p.start, p.budgetMin).filter { it.scope == "all_gym" }.minWithOrNull(compareBy({ it.to }, { it.id }))
+        return if (code != "REST_BEFORE" || window == null) ReasonCode(code) else ReasonCode(code, sortedMapOf("slot" to window.slot, "when" to window.to.toString()))
+    }
 
     internal fun plan(ctx: Context): WeekPlan {
         val tieBand = ctx.params.double("weekplan.tie_band")
@@ -214,8 +250,11 @@ object WeeklyPlanner : DeclaresParams {
     const val KIND_ADDON = "addon"
     private const val TOP_KEEP = 20
 
-    /** One planning run: the day model, the decision points and the memoised simulation. */
-    internal class Context(val input: WeekPlanInput, val params: ParamView) {
+    /**
+     * One planning run: the day model, the decision points and the memoised simulation. [leftOut] are the planned gym
+     * events that get no session, by key, with the reason (D167).
+     */
+    internal class Context(val input: WeekPlanInput, val params: ParamView, val leftOut: Map<String, ReasonCode> = emptyMap()) {
         val zone = input.zone
         val today: LocalDate = Week.localDate(input.now, zone)
         val dates: List<LocalDate> = (0L..6L).map { input.monday.plusDays(it) }
@@ -244,7 +283,12 @@ object WeeklyPlanner : DeclaresParams {
                 else f.budgetMin ?: (Duration.between(f.start, f.end).toMinutes() - changeover)
                 // `today` asks for the best week without a session today too (9.4), so its planned event may be left out.
                 val types: List<SessionType?> = f.plannedType?.let { listOf(it) } ?: SessionType.entries
-                pts += Point(0, Point.PLANNED, f.date, start, budget, if (input.todayOverride?.date == f.date) listOf<SessionType?>(null) + types else types, fixed = f)
+                val options = when {
+                    input.todayOverride?.date == f.date -> listOf<SessionType?>(null) + types
+                    f.key in leftOut -> listOf<SessionType?>(null)
+                    else -> types
+                }
+                pts += Point(0, Point.PLANNED, f.date, start, budget, options, fixed = f)
             }
             for (f in input.fixed.filter { it.addOn != null && it.addOn.start.isAfter(input.now) }) {
                 val a = f.addOn!!
@@ -337,6 +381,9 @@ object WeeklyPlanner : DeclaresParams {
 
         /** Visits every feasible plan, in lexicographic order of the choices per point. */
         fun enumerate(visit: (Eval) -> Unit) = search.enumerate(visit)
+
+        /** The choices of the first feasible plan, or null when there is none; it leaves the memos of [search] alone. */
+        fun firstFeasible(): IntArray? = PlanSearch(this).first()
 
         /** Simulates one plan in time order on its own; null when a hard constraint fails or an allocation is infeasible ([failure]). */
         fun simulate(choice: IntArray): Eval? {
@@ -431,7 +478,7 @@ object WeeklyPlanner : DeclaresParams {
                         sim?.alloc?.estMinutes ?: Duration.between(f.start, f.end).toMinutes().toDouble(), sim?.alloc?.direct.orEmpty(),
                         sim?.alloc?.credit.orEmpty(), sim?.alloc?.rirOffset.orEmpty(),
                         writePolicy = when (f.kind) { FixedItem.KIND_CHALLENGE, FixedItem.KIND_TEST -> "auto"; else -> "never" }, source = "fixed",
-                        vhyp = sim?.alloc?.vhyp.orEmpty(),
+                        vhyp = sim?.alloc?.vhyp.orEmpty(), reason = if (sim == null) leftOut[f.key] else null,
                     )
                     byDate[dm.date]?.firstOrNull { it.point.fixed === f && it.point.kind == Point.ADDON }?.let { s ->
                         items += item(s, KIND_ADDON, "in_parent_description", "${f.key}:addon")

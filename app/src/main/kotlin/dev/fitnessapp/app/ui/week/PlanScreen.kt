@@ -516,6 +516,7 @@ private suspend fun sessionsOf(c: AppContainer, p: WeekPage, r: WeekRow, snap: d
                 groups.minOfOrNull { pv.readiness[it] ?: 1.0 }?.let { v -> f.lowercase().replaceFirstChar { it.uppercase() } + " ${Math.round(v * 100)} %" }
             }.takeIf { it.isNotEmpty() }?.joinToString(" · ", postfix = " recovered")
         }
+        val noSets = UiWeekRows.noSession(item.reason, c.clock.now(), zone)?.let { "$it." } ?: "This week's plan gives it no sets: its groups are covered, recovering or not wanted."
         val rows = content?.result?.exercises?.map { x -> (c.catalog.bySlug(x.slug)?.nameEn ?: x.slug) to (if (x.sets == 1) "1 set" else "${x.sets} sets") }.orEmpty()
         out += SheetSession(
             PlanIt.typeName(item.type) ?: item.label,
@@ -524,7 +525,7 @@ private suspend fun sessionsOf(c: AppContainer, p: WeekPage, r: WeekRow, snap: d
                 planned -> "Planned"
                 else -> "Suggested"
             },
-            time, if (r.notRecommended) "This week's plan gives it no sets: its groups are covered, recovering or not wanted." else ready, rows, ev, true,
+            time, if (r.notRecommended) noSets else ready, rows, ev, true,
             type = item.type, budgetMin = plannedBudget,
         )
     }

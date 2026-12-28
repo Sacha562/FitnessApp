@@ -59,7 +59,14 @@
         },
         {
             "week": 4,
-            "error": "weekplan: no feasible plan (the empty plan is always feasible)"
+            "j": "3.4458",
+            "evaluated": 1,
+            "in_band": 1,
+            "best": "2026-10-10/addon=- 2026-10-11/planned=-",
+            "today": {
+                "opt:C:none": "0.5"
+            },
+            "digest": "2e6f40539ffd366c7f313df3"
         },
         {
             "week": 5,
@@ -205,7 +212,14 @@
         },
         {
             "week": 14,
-            "error": "weekplan: no feasible plan (the empty plan is always feasible)"
+            "j": "0.5058",
+            "evaluated": 1,
+            "in_band": 1,
+            "best": "2026-12-29/planned=UPPER 2026-12-30/free=- 2026-12-31/planned=- 2027-01-02/free=- 2027-01-03/free=-",
+            "today": {
+                "opt:LEGS": "1.6924"
+            },
+            "digest": "df0c51dbc09f198006e818fb"
         },
         {
             "week": 15,
@@ -526,7 +540,12 @@
         },
         {
             "week": 41,
-            "error": "weekplan: no feasible plan (the empty plan is always feasible)"
+            "j": "5.8087",
+            "evaluated": 1,
+            "in_band": 1,
+            "best": "2026-10-21/planned=CORE 2026-10-22/free=- 2026-10-23/free=- 2026-10-24/free=- 2026-10-25/planned=-",
+            "today": {},
+            "digest": "5bea074228815130826d146d"
         },
         {
             "week": 42,
@@ -858,7 +877,12 @@
         },
         {
             "week": 67,
-            "error": "weekplan: no feasible plan (the empty plan is always feasible)"
+            "j": "10.609",
+            "evaluated": 243,
+            "in_band": 1,
+            "best": "2027-03-22/planned=- 2027-03-23/free=- 2027-03-24/free=- 2027-03-25/planned=FULL 2027-03-26/free=- 2027-03-27/free=- 2027-03-28/free=FULL",
+            "today": {},
+            "digest": "ab89944cdaccd8c1fbf910e7"
         },
         {
             "week": 68,

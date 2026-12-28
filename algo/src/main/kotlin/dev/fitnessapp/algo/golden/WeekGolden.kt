@@ -168,6 +168,7 @@ internal object WeekGolden {
                                 put("kind", i.kind); i.slot?.let { put("slot", it) }; i.type?.let { put("type", it) }; put("label", i.label)
                                 put("start", i.start.toString()); put("est_min", JsonNumbers.grid(i.estMinutes, GridKind.S)); put("write_policy", i.writePolicy)
                                 if (full && i.direct.isNotEmpty()) put("direct", groups(i.direct))
+                                i.reason?.let { put("reason", it.code) }
                             })
                         }
                     })

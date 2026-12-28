@@ -56,6 +56,15 @@ class UiTodayTest {
     }
 
     @Test
+    fun `a planned session that a rule or the time stops says so (D167)`() {
+        fun reason(code: String) = case("planned-soft").inputs.let { i -> UiToday.hero(i.copy(today = i.today!!.copy(restReasons = listOf(Reason(code, 3, emptyMap(), 0.4))))).reason }
+        reason("TIME_SHORT") shouldBe "There is too little time for a useful session."
+        reason("HEAVY_LOWER_GAP") shouldBe "It is too close to another heavy leg session."
+        reason("GAP_DAY") shouldBe "It is too close to another heavy pull session."
+        reason("NOT_NEEDED") shouldBe "You are on track for this week."
+    }
+
+    @Test
     fun `the facts line of each kind`() {
         hero("challenge").facts shouldBe "One arm heavy · ~80 min"
         hero("open").facts shouldBe "~55 min"

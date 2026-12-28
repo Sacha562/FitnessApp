@@ -1688,7 +1688,7 @@ Each row has three parts: the day, RECOMMENDED (from `weekplan`, including chall
 | Challenge, not in calendar | `*` slot name | "Adding..." until written | The app writes it automatically for the current and the next ISO week (D11) |
 | Recommended general, not planned | `o` type + est. minutes | "-" + `[Plan it]` | Plan it (10.4) |
 | Recommended general, planned | `o` type | event title + time | Tap: day sheet |
-| Planned by the user, not recommended | "-" | event + "planned (not recommended)" | Tap: Why (which constraint, or why it scores low) |
+| Planned by the user, not recommended | "-" "Planned, not recommended" + the reason (D167): "The plan has nothing left for it that day", "Too little time for a useful session", "Too close to another heavy leg session", "Too close to another heavy pull session" or "Rest before test Sunday" | event + "planned (not recommended)" | Tap: Why (the same reason) |
 | Rest (soft) | `-` "Rest" + reason (recovery, no slot, maximum visits reached) | | Tap: Why |
 | Blocked (hard) | `x` "Rest" + rule ("day before test", "protected window before A") | | Tap: Why (rule id, challenge) |
 | Free with limits | `-` "Free (no pull)" or "Free (legs/push only)" | | Tap: day sheet with the allowed families |
