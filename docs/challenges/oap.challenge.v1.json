@@ -1,7 +1,7 @@
 {
   "schema": "fitapp.challenge/1",
   "id": "oap",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "engine": ">=1.39.0 <2.0.0",
   "title": { "en": "One-arm pull-up", "nl": "Van twaalf naar één" },
   "summary": {
@@ -443,7 +443,7 @@
       "first": [ { "slot": "TEST", "if": "!defined(s.wpuC)", "tag": "D", "source": "D38: without loads the test comes first in its week" } ] },
     "hard": [
       { "id": "gap", "type": "minGapDays", "days": 1, "appliesToTags": ["pull_heavy", "grip_heavy", "elbow_flexor_heavy"], "tag": "D", "source": "artifact section 04 + D5 + C11" },
-      { "id": "restBefore", "type": "restDayBefore", "slots": ["B", "TEST"], "scope": "all_gym", "runs": "warn", "tag": "D", "source": "artifact section 04 + D5 + C11" },
+      { "id": "restBefore", "type": "restDayBefore", "slots": ["TEST"], "scope": "all_gym", "runs": "warn", "tag": "D", "source": "artifact section 04 + D5 + C11; D164 (user 2026-12-28: only before a test day)" },
       { "id": "heavyUni", "type": "maxPerWeek", "tag": "A", "sessionTag": "heavy_unilateral", "n": "p.maxHeavyUnilateralPerWeek", "source": "artifact section 08" }
     ],
     "preferred": [
@@ -489,7 +489,7 @@
     "coverage": { "method": "setcredit", "plannedRir": "item.creditRir", "warmups": "excluded", "tag": "D", "source": "C6, C7, C8, C10" },
     "protectedWindows": [
       { "id": "pw.beforeA", "relation": "before", "slots": ["A"], "hours": 24, "mode": "hard", "groups": ["lats", "biceps", "forearms"], "regions": ["brachialis"], "sessionTags": ["grip_heavy", "elbow_flexor_heavy"], "tag": "D", "source": "C12" },
-      { "id": "pw.beforeBT", "relation": "before", "slots": ["B", "TEST"], "hours": 24, "mode": "hard", "scope": "all_gym", "tag": "D", "source": "C12, D5" },
+      { "id": "pw.beforeBT", "relation": "before", "slots": ["TEST"], "hours": 24, "mode": "hard", "scope": "all_gym", "tag": "D", "source": "C12, D5; D164 (user 2026-12-28: only before a test day)" },
       { "id": "pw.afterB", "relation": "after", "slots": ["B"], "hours": 24, "mode": "hard", "groups": ["biceps"], "regions": ["brachialis", "brachioradialis"], "sessionTags": ["elbow_flexor_heavy", "grip_heavy"], "tag": "P", "proposal": "P23", "source": "C12" },
       { "id": "pw.softA", "relation": "before", "slots": ["A"], "hours": 30, "mode": "penalty", "groups": ["lats", "biceps", "forearms"], "rMin": 0.85, "tissueRMin": { "elbow": 0.90 }, "tag": "D", "source": "C12 (soft out to 30 h)" },
       { "id": "pw.softBT", "relation": "before", "slots": ["B", "TEST"], "hours": 48, "mode": "penalty", "groups": ["lats", "biceps", "forearms", "upper_back"], "rMin": 0.85, "tissueRMin": { "elbow": 0.90 }, "tag": "D", "source": "C12 (48 h before B/TEST)" }
@@ -507,7 +507,7 @@
       { "slot": "B", "position": "none", "tag": "A", "source": "artifact section 06 (B already contains rows and dips)" },
       { "slot": "TEST", "position": "none", "tag": "E" }
     ],
-    "generalSessions": { "allowedOnGapDaysIfNoTags": ["pull_heavy", "grip_heavy", "elbow_flexor_heavy"], "neverOn": ["restDayBefore(B|TEST)"], "forbidGroupsInHardWindows": true,
+    "generalSessions": { "allowedOnGapDaysIfNoTags": ["pull_heavy", "grip_heavy", "elbow_flexor_heavy"], "neverOn": ["restDayBefore(TEST)"], "forbidGroupsInHardWindows": true,
       "tag": "D", "source": "D5, D15, C11, C12, C50",
       "note": "D15/C50: a general legs/push session may be planned on any gap day, including the day before A; there is no systemic (whole-body) penalty term in v1, while the hard 24 h window before A (pw.beforeA) still applies. One gym visit per day, and light pull on gap days only for exercises with grip demand <= 1 and a biceps-group coefficient < 0.5, outside protected windows and only when the user's goals ask for it. These C50 parts are engine behaviour (CHALLENGE_ENGINE.md 8.4), not definition data." },
     "modeEffects": {
@@ -968,6 +968,7 @@
     "1.14.0": {"varMap": {}, "defaults": {}, "notes": "D122: the B row's exercise choice adds every catalog row (where pattern horiz_pull, any grip) after its three pronated options; the item note no longer asks for pronated only. Needs engine 1.28.0. No state var changes."},
     "1.15.0": {"varMap": {}, "defaults": {}, "notes": "D134: the rules that need every set with N reps left (prog.pallof, prog.wpu.A, prog.wpu.C, prog.B.wpu and the derived cEasy) count reps done beyond the target as reps left and need an RIR on every working set; thresholds, steps and texts otherwise unchanged. No state var changes."},
     "1.16.0": {"varMap": {}, "defaults": {}, "notes": "D146: prog.pallof (now tag A, uses P28) takes the load lifted on every Pallof set with its target reps (the lightest set, rounded down to the cable stack) as the base, adds the P28 step when every set had 4 or more reps left, and writes it when it is heavier than the stored load; a lighter load never lowers it. No state var changes."},
-    "1.17.0": {"varMap": {}, "defaults": {}, "notes": "D158: session A's top hold goes on the assisted machine (oa_top_hold_machine) at s.pinTop, 2 rounds of 2 holds per arm aiming at 5-8 s, 60 s between the arms; prog.A.top drops the pin 5 lb when every hold reaches 8 s (past pin 0: the bar, s.topBar) and raises it 5 lb when the weaker arm's best is under 3 s. The test day's top hold stays without help, with 60 s between the arms. New vars pinTop (20 lb) and topBar (false) start from their init. Needs engine 1.39.0 (rest_s_between_sides)."}
+    "1.17.0": {"varMap": {}, "defaults": {}, "notes": "D158: session A's top hold goes on the assisted machine (oa_top_hold_machine) at s.pinTop, 2 rounds of 2 holds per arm aiming at 5-8 s, 60 s between the arms; prog.A.top drops the pin 5 lb when every hold reaches 8 s (past pin 0: the bar, s.topBar) and raises it 5 lb when the weaker arm's best is under 3 s. The test day's top hold stays without help, with 60 s between the arms. New vars pinTop (20 lb) and topBar (false) start from their init. Needs engine 1.39.0 (rest_s_between_sides)."},
+    "1.18.0": {"varMap": {}, "defaults": {}, "notes": "D164: the rest day and the 24 h without gym training apply only before a test day, no longer before session B. The day before B is an ordinary gap day: pull-, grip- and elbow-flexor-heavy sessions stay off it. No state var changes."}
   }
 }

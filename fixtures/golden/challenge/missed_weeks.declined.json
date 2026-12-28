@@ -1,13 +1,13 @@
 {
     "persona": "missed_weeks",
     "proposals": "declined",
-    "definition": "oap@1.18.0",
-    "definition_jcs_sha256": "3a93e27a3127f782702dd784a6b119d3b5d0c9b8a9bc3d1e073635aaa7d6134d",
+    "definition": "oap@1.19.0",
+    "definition_jcs_sha256": "665d1e294728d4393b1209d116b64fa9709a72d6d6264fc09d479414c8fff5e8",
     "engine_version": "1.40.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 422,
     "audit_rows": 302,
-    "final_state_hash": "7646772228a776eb242db22be1eb8fc387bb2b120cbf7060a916d54465587d35",
+    "final_state_hash": "7acea603fa5debf69678720098fea2e9df385464a66ff568c42ddf5ff798529d",
     "violations": [],
     "weeks": [
         {

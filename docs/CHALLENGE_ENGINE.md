@@ -1835,11 +1835,11 @@ Derived from the hard constraints and the week plan:
 
 | Source | Blocked day | Scope |
 |---|---|---|
-| `restDayBefore` | The day before each B or TEST | `all_gym` (a run is a warning only, C11) |
-| `minGapDays` | The days adjacent to each challenge session that carries one of `appliesToTags` | `{tags: [pull_heavy, grip_heavy, elbow_flexor_heavy]}`: general sessions without these tags are allowed (D5), including on the day before A (D15) |
+| `restDayBefore` | The day before each listed slot (OAP: TEST; until D164 also B) | `all_gym` (a run is a warning only, C11) |
+| `minGapDays` | The days adjacent to each challenge session that carries one of `appliesToTags` | `{tags: [pull_heavy, grip_heavy, elbow_flexor_heavy]}`: general sessions without these tags are allowed (D5), including on the day before A (D15) and before B (D164) |
 | Mode effects | Injury: none extra (the forbidden tags apply every day) | |
 
-D5 also fixes: never a gym session the day before session B or a test day; never heavy grip or
+D5 also fixes: never a gym session the day before a test day (D164; until then also before session B); never heavy grip or
 elbow-flexor work in protected windows; default maximum gym visits per week 4 (a `weekplan` setting
 that counts challenge sessions too).
 
@@ -1870,7 +1870,7 @@ hours).
 | `penalty` | The planner adds a penalty when predicted readiness (MuscleReadiness, C5) of a listed group at the slot start is below `rMin`, or of a listed tissue below `tissueRMin` (planning lens: -5 x deficit). There is no systemic (whole-body) readiness term in v1 (D15, C50); windows have no `systemicRMin` field. |
 
 OAP defaults (C12): hard 24 h before A for lats, biceps (incl. brachialis) and forearms, plus grip-
-and elbow-flexor-heavy sessions; hard 24 h all-gym before B and TEST; hard 24 h after B for elbow
+and elbow-flexor-heavy sessions; hard 24 h all-gym before TEST (D164; until then also before B); hard 24 h after B for elbow
 flexors (proposal P23); penalty windows 30 h before A and 48 h before B/TEST with `rMin` 0.85 and
 elbow tissue 0.90. The windows' hours and `rMin` values are assumptions (critique UNSUPPORTED):
 tunable, tuned by challenge performance (reps and RIR versus target in A/B/TEST) after general
@@ -2302,8 +2302,8 @@ All fixtures below use this input unless stated otherwise.
 | GF-CE-26 | calendar | Write plan W42 (projected: test on 10-11 valid, block 2 week 1, slots C, A, B at preferred times) | 3 inserts: C Wed 2026-10-14 19:45-21:15 CEST (17:45Z), A Fri 2026-10-16 19:45-21:15, B Sun 2026-10-18 11:00-12:30; titles "Gym — sessie C (volume en techniek)", "Gym — sessie A (één arm zwaar)", "Gym — sessie B (maximale kracht)"; markers with the enrollment id and slot keys `oap/C/2026-W42`, `oap/A/2026-W42`, `oap/B/2026-W42` (C37) |
 | GF-CE-27 | calendar | Marker render and parse with enrollment id `0199c3a0-5d2e-7b41-8f3a-1c2d3e4f5a6b` and `oap/C/2026-W42` | `[fitapp:v1 0199c3a0-5d2e-7b41-8f3a-1c2d3e4f5a6b oap/C/2026-W42]`; round trip; upper-case slot letters parse; the general marker `[fitapp:v1 <recommendation id> gen/2026-W42/5]` parses with the same regex (C37) |
 | GF-CE-28 | calendar | `test.due` 2026-10-11 with `needsCleanSession` true (A on Thu not clean) | mode `test_pending`; TEST slot on Sun becomes B; the unmarked "testdag" event gets a rename/adopt prompt, never an automatic edit; the next TEST is placed on the first Sunday after a clean session |
-| GF-CE-29 | plan + contract | W42 plan (C Wed, A Fri, B Sun) | blocked days: Mon 10-12 and Tue 10-13 and Thu 10-15 for tags `pull_heavy, grip_heavy, elbow_flexor_heavy` (gap rule, general legs/push allowed, D5; Thu is the day before A and allowed too, D15); Sat 10-17 `all_gym` (rest before B). Hard windows: before A [2026-10-15T17:45Z, 2026-10-16T17:45Z) for lats/biceps/forearms and grip/elbow-flexor-heavy tags; before B [2026-10-17T09:00Z, 2026-10-18T09:00Z) all gym; after B (P23) [2026-10-18T10:30Z, 2026-10-19T10:30Z) for elbow flexors |
-| GF-CE-30 | contract | A protected window before a B on Sun 2026-10-25 11:00 CET (10:00Z) | hard window [2026-10-24T10:00Z, 2026-10-25T10:00Z): starts Sat 12:00 CEST, exactly 24 real hours (wall-clock arithmetic would wrongly start at 11:00 CEST) |
+| GF-CE-29 | plan + contract | W42 plan (C Wed, A Fri, B Sun) | blocked days: Mon 10-12 and Tue 10-13 and Thu 10-15 for tags `pull_heavy, grip_heavy, elbow_flexor_heavy` (gap rule, general legs/push allowed, D5; Thu is the day before A and allowed too, D15); Sat 10-17 the same tags (the day before B, open since D164). Hard windows: before A [2026-10-15T17:45Z, 2026-10-16T17:45Z) for lats/biceps/forearms and grip/elbow-flexor-heavy tags; after B (P23) [2026-10-18T10:30Z, 2026-10-19T10:30Z) for elbow flexors |
+| GF-CE-30 | contract | A protected window before a TEST on Sun 2026-10-25 11:00 CET (10:00Z) | hard window [2026-10-24T10:00Z, 2026-10-25T10:00Z): starts Sat 12:00 CEST, exactly 24 real hours (wall-clock arithmetic would wrongly start at 11:00 CEST) |
 | GF-CE-31 | cds | Validator negative cases: local exercise with coefficient 0.8; unknown region `core`; P rule without `p.approved_` guard; A rule with `supersededBy` whose proposal does not list it; `List<Bool>` in an `if` | V08, V08, V09, V09, V01 errors respectively |
 | GF-CE-32 | cds | `oap.challenge.v1.json` | passes stages 1 and 2 once the catalog seed contains the referenced catalog slugs (C38) (the T1 `neg` position values are fixed, CE-OI-15); the definition already uses the DATA_MODEL codes (V18) |
 | GF-CE-33 | sim | Personas of section 2.6 on OAP, 26 weeks, proposals all approved and all declined | snapshot files unchanged; global invariants hold |
