@@ -186,6 +186,35 @@ class WeeklyPlannerTest {
     }
 
     @Test
+    fun `passedChallengeSession - a challenge session not done yet stays today's plan after its booked time (D162)`() {
+        val params = TestParams.defaults()
+        // 23:30 local on Thursday (session A) and on Sunday (the test): the booked times are over, nothing was logged. The
+        // clock moves after the payload is read, because the golden adapter takes every past challenge session as done.
+        for ((day, kind, slot) in listOf(Triple("2026-10-08", "challenge", "A"), Triple("2026-10-11", "test", "TEST"))) {
+            val input = WeekGolden.input(payload("now" to JsonPrimitive("${day}T08:00:00Z")), params).copy(now = java.time.Instant.parse("${day}T21:30:00Z"))
+            val item = input.fixed.single { it.slot == slot }
+            item.kind shouldNotBe FixedItem.KIND_DONE
+            item.end.isBefore(input.now) shouldBe true
+            val r = TodayRecommender.recommend(TodayInput(input), params)
+            r.verdict shouldBe TodayRecommender.TRAIN
+            r.planned?.kind shouldBe kind
+            r.planned?.slot shouldBe slot
+            r.primaryOptionId shouldBe "opt:$slot:none"
+            r.restReasons.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `doneChallengeSession - a logged challenge session is no longer today's plan`() {
+        val params = TestParams.defaults()
+        val done = WeekGolden.input(payload("now" to JsonPrimitive("2026-10-08T21:30:00Z")), params)
+        done.fixed.single { it.slot == "A" }.kind shouldBe FixedItem.KIND_DONE
+        val r = TodayRecommender.recommend(TodayInput(done), params)
+        r.planned shouldBe null
+        r.verdict shouldNotBe TodayRecommender.TRAIN
+    }
+
+    @Test
     fun `laterStart - heavy legs move to a start 40 h after Sunday's instead of failing (D77)`() {
         // Only Tuesday 07:00-21:00 local is free; a heavy-lower session was logged on Sunday at 22:00 local.
         val prior = buildJsonObject {
