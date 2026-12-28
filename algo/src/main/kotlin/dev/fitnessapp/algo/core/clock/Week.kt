@@ -17,7 +17,7 @@ import java.time.temporal.IsoFields
  * the params resolver (ALGORITHMS.md build order, M2/M3).
  */
 object Week {
-    private const val MS_PER_HOUR: Double = 3_600_000.0
+    internal const val MS_PER_HOUR: Double = 3_600_000.0
 
     fun localDate(i: Instant, zone: ZoneId): LocalDate = i.atZone(zone).toLocalDate()
 

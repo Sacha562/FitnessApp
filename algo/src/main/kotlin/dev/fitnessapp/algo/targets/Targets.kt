@@ -276,6 +276,39 @@ object Targets : DeclaresParams {
         }
     }
 
+    /**
+     * [Utility] times the group's weight for every group of [targets], over arrays in canonical group order: the week
+     * planner evaluates it millions of times. Both statuses are one curve, `sqrt(min(v, cap) / base) + over * max(0,
+     * v - cap) / base`; a group without a target, or skipped or covered, is not [scored] and counts 0.
+     */
+    internal class Curves(targets: WeeklyTargets, params: ParamView) {
+        private val n = Groups.CANONICAL.size
+        private val base = targets.base
+        private val cap = DoubleArray(n)
+        private val over = DoubleArray(n)
+        private val w = DoubleArray(n)
+        val scored = BooleanArray(n)
+
+        init {
+            val overMrv = params.double("targets.over_mrv_slope")
+            val maintainOver = params.double("targets.maintain_over_slope")
+            for (i in 0 until n) {
+                val gt = targets.groups[Groups.CANONICAL[i]] ?: continue
+                w[i] = gt.w
+                when (gt.status) {
+                    "improve" -> { scored[i] = true; cap[i] = gt.mrv; over[i] = -overMrv }
+                    "maintain" -> { scored[i] = true; cap[i] = gt.t; over[i] = maintainOver }
+                }
+            }
+        }
+
+        /** `U_g(V)`, unweighted. */
+        fun of(i: Int, v: Double): Double =
+            if (scored[i]) Det.sqrt(minOf(v, cap[i]) / base) + over[i] * maxOf(0.0, v - cap[i]) / base else 0.0
+
+        fun weight(i: Int): Double = w[i]
+    }
+
     /** The perf score of one e1RM change (5.4.1): 1 up to 4 by `targets.perf_thresholds`. */
     fun perfScore(delta: Double, params: ParamView): Int {
         val th = params.table("targets.perf_thresholds")
