@@ -7,8 +7,7 @@ import dev.fitnessapp.algo.planning.allocator.Allocation
 data class TimeChip(val minutes: Int, val label: String, val source: String)
 
 /**
- * The time chips and the build preview's texts (UX 9.4, D62), pure so the spec examples are unit tests: the calendar
- * chip, the trim line "To fit 60 min: 1 set fewer on lateral raise; calf raise left out." and the empty-build texts.
+ * The time chips and the empty-build texts (UX 9.4, D62), pure so the spec examples are unit tests.
  */
 object UiTrim {
     /**
@@ -35,18 +34,5 @@ object UiTrim {
         "NOTHING_NEEDED" -> "This week's targets for these muscles are already met."
         "NO_ELIGIBLE" -> "No exercise fits today's limits and your equipment."
         else -> "Not today: these muscles are covered or need rest."
-    }
-
-    /**
-     * "To fit 60 min: 1 set fewer on lateral raise; calf raise left out." (UX 9.4) when UI-02 cut anything at a chip
-     * shorter than "90+" ([max]); null otherwise. [name] gives an exercise's display name.
-     */
-    fun trimLine(b: BuildResult, chipMin: Int, max: Int, name: (String) -> String): String? {
-        if (chipMin >= max || b.trimmed.isEmpty()) return null
-        val parts = b.trimmed.map { t ->
-            if (t.removed) "${name(t.slug).lowercase()} left out"
-            else "${t.setsRemoved} set${if (t.setsRemoved == 1) "" else "s"} fewer on ${name(t.slug).lowercase()}"
-        }
-        return "To fit $chipMin min: " + parts.joinToString("; ") + "."
     }
 }

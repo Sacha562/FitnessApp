@@ -21,6 +21,7 @@ import dev.fitnessapp.algo.selection.pref.PrefValue
 import dev.fitnessapp.algo.selection.time.WarmupKind
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.ui.live.ChallengeConstraints
+import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.data.repo.BuiltItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,22 +35,13 @@ import java.time.Instant
  * sessions it recommends later this week whose type trains the group (7.2 `opp_g`), and it picks the add-on family.
  */
 object SessionBuild {
-    /** The New session sheet's types (ALGORITHMS_PLANNING 0.3), in the fixed tie order. */
+    /** The session types (ALGORITHMS_PLANNING 0.3), in the fixed tie order. */
     val TYPES: List<SessionType> = SessionType.entries.toList()
 
     /** The families an add-on may train (D62): one family or legs and push together. */
     val ADD_ON_TYPES: List<SessionType> = listOf(SessionType.LEGS, SessionType.PUSH, SessionType.PUSH_LEGS, SessionType.CORE)
 
-    fun label(t: SessionType): String = when (t) {
-        SessionType.LEGS -> "Legs"
-        SessionType.PUSH -> "Push"
-        SessionType.PULL -> "Pull"
-        SessionType.PUSH_LEGS -> "Legs + push"
-        SessionType.PULL_LEGS -> "Pull + legs"
-        SessionType.UPPER -> "Upper"
-        SessionType.FULL -> "Full body"
-        SessionType.CORE -> "Core"
-    }
+    fun label(t: SessionType): String = SessionNames.type(t)
 
     /**
      * The allocation's direct groups that a kept exercise trains (coefficient at least 0.5). The label of 7.5 reads the
@@ -64,9 +56,13 @@ object SessionBuild {
         return r.allocation.direct.filter { (g, v) -> v > 0.0 && g in trained }
     }
 
-    /** The families the block trains (7.5): Legs, Push, Pull in that order; CORE only for a core-only block. */
-    fun families(r: BuildResult, c: AppContainer): List<String> {
+    /**
+     * The families the block trains (7.5): Legs, Push, Pull in that order; CORE only for a core-only block. For the user's
+     * own mix [pick] (7.10, D166) the picked families that kept an exercise, core included.
+     */
+    fun families(r: BuildResult, c: AppContainer, pick: Set<String> = emptySet()): List<String> {
         val groups = keptDirect(r, c).keys
+        if (pick.isNotEmpty()) return SessionNames.PARTS.filter { f -> f in pick && Groups.FAMILIES.getValue(f).any { it in groups } }
         val fs = listOf("LEGS", "PUSH", "PULL").filter { f -> Groups.FAMILIES.getValue(f).any { it in groups } }
         return if (fs.isEmpty() && groups.isNotEmpty()) listOf("CORE") else fs
     }
@@ -125,13 +121,17 @@ object SessionBuild {
         )
     }
 
-    /** The request for a standalone session of [type] with [budgetMin] (the "90+" chip as `today.max_budget_min`). */
     /**
-     * The request for a general session of [type]; [later] are the session types after today in the week this build
-     * belongs to (a Today option's own week, D78), else the week plan's ([Facts.laterTypes]).
+     * The request for a general session of [type] with [budgetMin] (the "90+" chip as `today.max_budget_min`); [later] are
+     * the session types after today in the week this build belongs to (a Today option's own week, D78), else the week
+     * plan's ([Facts.laterTypes]).
      */
     fun request(f: Facts, type: SessionType, budgetMin: Double, later: List<SessionType>? = null): BuildRequest =
         base(f, type, budgetMin, WarmupKind.GENERAL, f.elig, null, later)
+
+    /** The request for the user's own mix of [families] ("LEGS", "PUSH", "PULL", "CORE"; 7.10, D166). */
+    fun pickRequest(c: AppContainer, f: Facts, families: Set<String>, budgetMin: Double): BuildRequest =
+        Building.pick(request(f, SessionType.ofFamilies(families), budgetMin), families, f.day?.contract?.forbiddenSessionTags.orEmpty().toSet(), c.params.fork())
 
     /** A Today option's later session types for [type] (D78), null when today has no option of that type. */
     fun laterOf(today: dev.fitnessapp.algo.planning.today.TodayOptions?, type: SessionType): List<SessionType>? =

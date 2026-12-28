@@ -1,5 +1,6 @@
 package dev.fitnessapp.algo.selection.elig
 
+import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.params.DeclaresParams
 import dev.fitnessapp.algo.core.params.ParamSpec
 import dev.fitnessapp.algo.core.params.ParamView
@@ -88,6 +89,7 @@ object Elig : DeclaresParams {
 
     private val SESSION_TAG_FILTER = setOf("grip_heavy", "elbow_flexor_heavy")
     private val GENERAL_FORBIDDEN_TAGS = setOf("challenge", "heavy_unilateral")
+    private const val ONE_ARM_PULL = "unilateral_pull"
 
     fun pool(catalog: Catalog, ctx: EligContext, params: ParamView): EligResult {
         val pool = ArrayList<CatalogExercise>()
@@ -113,7 +115,7 @@ object Elig : DeclaresParams {
             pref?.tier == PrefTier.NEVER -> EligReason.NEVER
             ctx.availableStations != null && !ctx.availableStations.containsAll(e.requiresStation) -> EligReason.STATION
             Injury.excludes(e, ctx.jointFlags, params) != null -> EligReason.INJURY
-            tags.any { it in ctx.forbidExerciseTags } -> EligReason.SAFETY_TAG
+            tags.any { it in ctx.forbidExerciseTags } || oneArmPullForbidden(e, catalog, ctx) -> EligReason.SAFETY_TAG
             tags.any { it in GENERAL_FORBIDDEN_TAGS } -> EligReason.CHALLENGE_ONLY
             tags.any { it in ctx.forbiddenSessionTags && it in SESSION_TAG_FILTER } -> EligReason.GAP_DAY_TAG
             ctx.hardWindows.any { w -> w.groups.any { g(it) >= forbid } || w.regions.any { (e.stimulus[it] ?: 0.0) >= forbid } } ->
@@ -135,6 +137,13 @@ object Elig : DeclaresParams {
         val trains = catalog.taxonomy.activeGroups.map { it.id }.filter { catalog.groupCoeff(e, it) >= min }
         return trains.isNotEmpty() && trains.all { it in skipGroups }
     }
+
+    /**
+     * D166: a safety state that forbids `unilateral_pull` (the elbow protocol) also removes the general catalog's one-arm
+     * pulls. They do not carry the tag, which is stored on challenge exercises only (a one-arm dumbbell row).
+     */
+    private fun oneArmPullForbidden(e: CatalogExercise, catalog: Catalog, ctx: EligContext): Boolean =
+        ONE_ARM_PULL in ctx.forbidExerciseTags && e.laterality != "bilateral" && primaryGroup(e, catalog)?.let { Groups.familyOf(it) } == "PULL"
 
     private fun pullFamily(e: CatalogExercise, catalog: Catalog, forbid: Double): Boolean =
         catalog.taxonomy.activeGroups.any { it.family == "pull" && catalog.groupCoeff(e, it.id) >= forbid }

@@ -56,6 +56,13 @@ object ChallengeLines {
             listOfNotNull(ReviewExercise("Prehab", "").takeIf { planned.any { it.role == "prehab" } })
     }
 
+    /** The session's exercise names for Today (UX 9.3, D166): the training itself, or the prehab when a protocol leaves nothing else. */
+    fun names(sp: SessionPlan): List<String> {
+        val planned = sp.items.filter { it.status == "planned" }
+        val main = exercises(sp).map { it.name }.filter { it != "Warm-up" && it != "Prehab" }
+        return main.ifEmpty { planned.filter { it.role == "prehab" }.map { it.name["en"] ?: it.key } }.distinct()
+    }
+
     /** One line per planned item, warm-up first and prehab last (one line each), for an event description. */
     fun descriptionLines(sp: SessionPlan): List<String> {
         val planned = sp.items.filter { it.status == "planned" }

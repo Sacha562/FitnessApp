@@ -1390,6 +1390,49 @@ actual minutes (TIME-1 calibration), and groups dropped for time or recovery.
 | `wedFixture` | §21 (the "train anyway" option): Wed 19:45 FULL → dropped upper_back and upper_traps `NO_ELIGIBLE_EXERCISE` (C50), abs `TARGETS_MET`; normal {chest 8, side_delts 3.5, rear_delts 3, lower_back 1, abductors 1, quads 3.5, hamstrings 4, calves 1} (74.6 min) → direct {chest 4, side_delts 2, rear_delts 1.5, lower_back 1, abductors 1, quads 2, hamstrings 2, calves 1}, 48.6 min |
 | `friFixture` | §21.8: Fri 19:45 FULL after the Thursday legs add-on → normal {chest 8.5, side_delts 3.5, rear_delts 5, lower_back 1, abductors 1, quads 2.5, hamstrings 3, calves 1} (74.8 min) → direct {chest 4.5, side_delts 2, rear_delts 2.5, lower_back 1, abductors 1, quads 1.5, hamstrings 1.5, calves 1}, 49.6 min; readiness at the start includes the add-on dose (quads 0.86, hamstrings 0.85) |
 
+### 7.10 A session the user puts together (D166)
+
+The user may build a session from any combination of the four families (UX 9.5). The request then carries
+`pick ⊆ {LEGS, PUSH, PULL, CORE}`, not empty, and its type is the type of the picked families without CORE (`CORE` when
+only core is picked). Without a pick nothing in this section applies and every result is unchanged. The planner, `today`,
+"Add to calendar" and the add-on never set a pick, so the challenge's rules keep holding for everything the app proposes.
+
+**Every picked family is trained.** `pickTargets` reads the week's targets for the pick:
+
+* a group the challenge covers counts by its own goal again (`improve` or `maintain`), with `T = 0`;
+* a group without such a goal stays out as `skip`, unless its whole family has none: then the family's groups count as
+  `maintain`, because the user asked for them;
+* the deload and re-entry transforms stay.
+
+In the allocation a picked group is not dropped for `PROTECT_REST`, `TARGETS_MET` or `RECOVERING`, and gets at least
+`targets.min_touch.improve` (2) normal sets. The 3-set minimum of a session does not apply. The time fit never removes the
+main group of a picked family (the first of `PRIMARY_ORDER` it contains). SEL-1 may still find a small group cheap to skip;
+a picked family without an exercise then gets its best single exercise pinned and the plan is made again around it. The
+trimmer cuts the only exercise of a picked family last, with the compounds.
+
+**What the pick lifts from the challenge,** for the picked families and this session only: the coverage of its groups, the
+hard windows that name one of its groups (C12), the gap day's session tags when a rule counts one of its groups (C11), and
+the light-pull rule when PULL is picked (C50). The live session reads the same exception from the `start_custom` event, so
+it does not repeat the warning the user already saw.
+
+**What stays,** whatever is picked: the safety state's joint flags, forbidden exercise tags and forbidden session tags
+(C33), the per-session caps, the load rules, and a window or rule against all training (the day before a test, D164), which
+the app shows as a red banner. During the elbow protocol a pull pick therefore gives light two-arm work only.
+
+**Label.** As 7.5, with "core" added when CORE is picked.
+
+| Test (`PickTest`) | Expected |
+|---|---|
+| every mix on a protected day | each of the 15 combinations has an exercise for every picked family and fits its time |
+| every mix with the week's targets met | the same |
+| every mix during an injury protocol | none of the protocol's forbidden tags, joint loads or one-arm pulls |
+| a mix without pull | the day's limits on pull work stay |
+| a recommended session | identical to a request that knows no pick |
+| skipped groups | a skip group stays out; a family with only skip groups is trained |
+| core next to other parts | the label names core |
+| the same pick twice | the same session |
+| a ban on one-arm pulls | the general one-arm rows are gone too (§12.3) |
+
 ---
 
 ## 8. `weekplan` — WeeklyPlanner.v1 (D5, D11, D15, C11, C12, C31, C49, C50, C52, F8, F11)
@@ -2244,6 +2287,8 @@ remove e if
   some station of e.requires_station is not available at the gym          // F7
   injury.excludes(e)                                                      // §18 (joint flags)
   e.tags ∩ safety.forbidExerciseTags ≠ ∅                                  // C33 (e.g. OAP injury mode: unilateral_pull, eccentric)
+  unilateral_pull ∈ safety.forbidExerciseTags and e is not bilateral
+     and primaryGroup(e) ∈ PULL                                           // D166: general exercises carry no tag (one-arm dumbbell row)
   e has tag `challenge` or `heavy_unilateral` (general and add-on blocks) // V12, H4
   effectiveTags(e) ∩ forbiddenSessionTags ∩ {grip_heavy, elbow_flexor_heavy} ≠ ∅
                                                                           // C11 gap days, C12 hard windows, C33; pull_heavy is a set count enforced by SEL-1
@@ -2782,7 +2827,9 @@ context (`profiles.default_session_min` 75, `profiles.changeover_min` 5, the sel
 **Output.** `TodayCard {state, variant, primary?, alternatives[≤ MAX_ALTS], alternativesInline, chips[≤ MAX_CHIPS],
 notToday[], budgetChips, whyPayload}` with the states of UX 9.3: `SETUP_NEEDED, IN_PROGRESS, DONE, PLANNED (challenge |
 test | general), PLANNED_BUT_REST (soft | hard), OPTIONAL (clear | close), REST (soft | hard), ENGINE_ERROR`. Titles,
-start labels, preview lines, the week strip and the secondary actions are display details of UX §19.1.
+start labels, preview lines, the week strip and the secondary actions are display details of UX §19.1. Since D166 the
+screen turns the output into one card with one reason (UX §9.3); the chips, the inline alternatives and `notToday` are
+used by its Change sheet (UX §9.5) and the log, and the module itself is unchanged.
 
 ```
 if activeSession:                                          return IN_PROGRESS (elapsed, sets done/total, rest state)

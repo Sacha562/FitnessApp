@@ -13,7 +13,9 @@ import dev.fitnessapp.algo.core.registry.ModuleRegistry
 import dev.fitnessapp.algo.planning.SessionTagRule
 import dev.fitnessapp.algo.selection.time.TimeModel
 import dev.fitnessapp.algo.targets.GroupTargets
+import dev.fitnessapp.algo.targets.Reentry
 import dev.fitnessapp.algo.targets.Targets
+import dev.fitnessapp.algo.targets.Transform
 import dev.fitnessapp.algo.targets.WeeklyTargets
 import java.time.Instant
 import java.util.TreeMap
@@ -31,6 +33,12 @@ enum class SessionType(val code: String, val families: List<String>) {
 
     companion object {
         fun of(code: String): SessionType = requireNotNull(entries.firstOrNull { it.code == code }) { "unknown session type $code" }
+
+        /** The type of a user's own mix of [families] (D166): core counts only alone, since every other type carries it. */
+        fun ofFamilies(families: Set<String>): SessionType {
+            val main = (families - "CORE").ifEmpty { setOf("CORE") }
+            return requireNotNull(entries.firstOrNull { it.families.toSet() == main }) { "unknown families $families" }
+        }
     }
 }
 
@@ -55,7 +63,8 @@ data class AddOnSlot(
  * coverage and earlier sessions of the plan); [opp] the standalone general sessions of the plan from this one on whose
  * type includes the group; [readiness] `R_g` at [start]; [available] ELIG-1's group availability under the day's
  * constraints; [forbiddenGroups] the hard-window groups and the covered groups; [forbiddenSessionTags] the gap rule,
- * hard-window session tags and the safety state's forbidden session tags.
+ * hard-window session tags and the safety state's forbidden session tags. [pick] holds the families the user chose
+ * themself for a custom session (D166; [type] is then `SessionType.ofFamilies(pick)`), empty for every other session.
  */
 data class AllocInput(
     val type: SessionType,
@@ -73,6 +82,7 @@ data class AllocInput(
     val qBase: Double = 2.0,
     /** The id of the projected readiness dose (7.6). */
     val doseId: String = "alloc",
+    val pick: Set<String> = emptySet(),
 )
 
 /** A group the allocator left out, with its reason code (0.6). */
@@ -103,10 +113,14 @@ data class Allocation(
 )
 
 /**
- * `allocator@1.0.0` SessionDoseAllocator.v1 (ALGORITHMS_PLANNING 7): how many fractional sets each group of one
+ * `allocator@1.2.0` SessionDoseAllocator.v1 (ALGORITHMS_PLANNING 7): how many fractional sets each group of one
  * candidate session gets, from the remaining weekly targets, readiness, the per-session caps, the day's windows and
  * gap-rule tag limits, the time budget (TIME-1's dose estimator) and this week's transforms. Cheap by design: no
  * exercise is chosen here (SEL-1 does that with [Allocation.credit] as its targets).
+ *
+ * A user's own mix ([AllocInput.pick], 7.10, D166) trains every picked family: each group of it that [pickTargets] keeps
+ * gets at least the minimum touch of an improve group, whatever its weekly target, its recovery or the challenge's
+ * coverage say, and the time fit keeps the main group of every picked family. Without a pick nothing changes.
  */
 object Allocator : DeclaresParams {
     val ref: ModuleRef = ModuleRegistry.ref("allocator")
@@ -154,7 +168,53 @@ object Allocator : DeclaresParams {
         return out
     }
 
-    fun allocate(input: AllocInput, params: ParamView): Allocation {
+    /** The groups of the picked families, in canonical order. */
+    fun pickedGroups(pick: Set<String>): List<String> =
+        if (pick.isEmpty()) emptyList() else Groups.CANONICAL.filter { Groups.familyOf(it) in pick }
+
+    /**
+     * This week's targets as a user's own mix reads them (7.10, D166): a group the challenge covers counts by its goal,
+     * and a family without any goal is trained as maintain (the user asked for it); a skip group next to groups with a
+     * goal stays out. Lifted groups have no weekly target of their own (`t` 0), so they get the minimum touch.
+     */
+    fun pickTargets(targets: WeeklyTargets, pick: Set<String>, params: ParamView): WeeklyTargets {
+        if (pick.isEmpty()) return targets
+        fun wanted(goal: String?) = goal == "improve" || goal == "maintain"
+        val out = LinkedHashMap(targets.groups)
+        for (g in pickedGroups(pick)) {
+            val gt = targets.groups[g]
+            val familyWanted = Groups.FAMILIES.getValue(Groups.familyOf(g)).any { wanted(targets.groups[it]?.goal) }
+            val goal = if (wanted(gt?.goal)) gt!!.goal else if (familyWanted) "skip" else "maintain"
+            if (gt != null && gt.status == goal) continue
+            if (goal == "skip") {
+                if (gt != null) out[g] = gt.copy(status = "skip")
+                continue
+            }
+            val focus = gt?.focus ?: false
+            val reentry = gt?.reentry ?: Reentry(false, 0)
+            val deload = targets.deload
+            val again = targets.reentryTransform
+            out[g] = GroupTargets(
+                goal = goal, focus = focus, status = goal, t = 0.0, targetEffective = 0.0, mrv = params.table("targets.mrv").getValue(g),
+                capS = params.table("targets.cap_s").getValue(goal), minTouch = params.table("targets.min_touch").getValue(goal), freqTarget = 0,
+                w = params.table("targets.w").getValue(if (focus && goal == "improve") "focus" else goal), coveredByChallenge = false, metByChallenge = false,
+                conflictNote = null, reentry = reentry,
+                transform = when {
+                    deload.active && reentry.active -> Transform(minOf(deload.setFactor, again.setFactor), maxOf(deload.rirOffset, again.rirOffset))
+                    deload.active -> Transform(deload.setFactor, deload.rirOffset)
+                    reentry.active -> again
+                    else -> null
+                },
+                intensityCheck = null, intensitySetId = null,
+            )
+        }
+        return targets.copy(groups = out)
+    }
+
+    fun allocate(request: AllocInput, params: ParamView): Allocation {
+        val input = if (request.pick.isEmpty()) request else request.copy(targets = pickTargets(request.targets, request.pick, params))
+        val picked = pickedGroups(input.pick).toSet()
+        val pickFloor = if (picked.isEmpty()) 0.0 else params.table("targets.min_touch").getValue("improve")
         val addon = input.addOn != null
         val gts = input.targets.groups
         val table = indirectTable(params)
@@ -168,6 +228,7 @@ object Allocator : DeclaresParams {
         val members = LinkedHashSet<String>()
         families.forEach { members += Groups.FAMILIES.getValue(it) }
         if (!addon && input.type != SessionType.CORE) members += Groups.FAMILIES.getValue("CORE")
+        members += picked
         if (addon) members.retainAll { it in input.addOn!!.allowedGroups && it !in input.addOn.forbidGroups }
 
         val a = TreeMap<String, Double>()
@@ -176,17 +237,18 @@ object Allocator : DeclaresParams {
             val gt = gts[g] ?: continue
             if (gt.status == "skip") continue
             if (gt.status == "covered") { dropped += Dropped(g, "COVERED_BY_CHALLENGE"); continue }
-            if (g in input.forbiddenGroups) { dropped += Dropped(g, "PROTECT_REST"); continue }
+            if (g in input.forbiddenGroups && g !in picked) { dropped += Dropped(g, "PROTECT_REST"); continue }
             if (input.available[g] != true) { dropped += Dropped(g, "NO_ELIGIBLE_EXERCISE"); continue }
             val remFS = maxOf(0.0, gt.t - (input.vBefore[g] ?: 0.0)) / stimBase
-            if (remFS <= 1e-9) { dropped += Dropped(g, "TARGETS_MET"); continue }
+            if (remFS <= 1e-9 && g !in picked) { dropped += Dropped(g, "TARGETS_MET"); continue }
             val r = input.readiness[g] ?: 1.0
-            if (r < rExclude) { dropped += Dropped(g, "RECOVERING"); continue }
+            if (r < rExclude && g !in picked) { dropped += Dropped(g, "RECOVERING"); continue }
             var x = Groups.ceilHalf(remFS / maxOf(1, input.opp[g] ?: 1)).coerceIn(gt.minTouch, gt.capS)
             if (r < rFull) x = Groups.roundHalf(x * r)
+            if (g in picked) x = maxOf(x, pickFloor)
             if (x > 0.0) a[g] = x
         }
-        if (a.values.sum() < minTotal) return infeasible(input, "NOTHING_TO_TRAIN", a, dropped)
+        if (a.values.sum() < (if (picked.isEmpty()) minTotal else 1e-9)) return infeasible(input, "NOTHING_TO_TRAIN", a, dropped)
 
         // 1. Expected indirect credit: primaries first, then the rest in canonical order.
         val normal = TreeMap<String, Double>()
@@ -222,6 +284,8 @@ object Allocator : DeclaresParams {
         fun doneOf(i: Int, x: Double): Double = if (x > 0.0 && factor[i] < 1.0) maxOf(1.0, Groups.roundHalf(x * factor[i])) else x
         fun done(x: DoubleArray): DoubleArray = DoubleArray(x.size) { i -> doneOf(i, x[i]) }
         var cur = DoubleArray(Groups.CANONICAL.size) { normal[Groups.CANONICAL[it]] ?: 0.0 }
+        // A picked family keeps its main group (7.10), the first of the primary order: a cut that would drop it is no candidate.
+        val keep = input.pick.mapNotNull { f -> order.firstOrNull { it in Groups.FAMILIES.getValue(f) && it in normal } }.map { Groups.CANONICAL.indexOf(it) }
         while (fit.dose.estDose(done(cur), !addon) > budgetS + 1e-9) {
             val base = fit.dose.estDose(done(cur), !addon)
             val uBase = fit.utility(done(cur))
@@ -237,11 +301,13 @@ object Allocator : DeclaresParams {
                 cand[i] = if (v <= 1e-9) 0.0 else v
                 val c = fit.credit(cand)[i]
                 if ((if (c < 0.0) 0.0 else c) < gts.getValue(Groups.CANONICAL[i]).minTouch - 1e-9) cand[i] = 0.0
+                if (cand[i] <= 0.0 && i in keep) continue
                 val dm = (base - fit.dose.estDose(done(cand), !addon)) / 60.0
                 if (dm <= 1e-9) continue
                 val ratio = round6((uBase - fit.utility(done(cand))) / dm)
                 if (ratio < bestRatio) { bestRatio = ratio; best = i; bestCand = cand }
             }
+            if (best < 0 && picked.isNotEmpty()) break
             if (best < 0) return infeasible(input, "TIME_SHORT", a, dropped)
             cur = bestCand!!
         }
@@ -275,12 +341,12 @@ object Allocator : DeclaresParams {
             rirTarget[g] = maxOf(q, input.addOn?.minRir?.toDouble() ?: q)
         }
         val credit = credit(direct, table)
-        if (credit.values.sum() < minTotal) return infeasible(input, "NOTHING_TO_TRAIN", a, dropped)
+        if (credit.values.sum() < (if (picked.isEmpty()) minTotal else 1e-9)) return infeasible(input, "NOTHING_TO_TRAIN", a, dropped)
         val tags = input.tagRules.filter { it.reached(credit) }.map { it.tag }
         val estS = TimeModel.estDose(direct, !addon, params)
         val (vhyp, dose) = projectedDose(input, direct, credit, rirTarget, estS, params)
         return Allocation(
-            input.type, addon, label(direct, addon), true, null, grid(a), grid(normal), grid(direct), credit, setFactor, rirOffset,
+            input.type, addon, label(direct, addon, core = "CORE" in input.pick), true, null, grid(a), grid(normal), grid(direct), credit, setFactor, rirOffset,
             rirTarget, TimeModel.minutes(estS), TimeModel.minutes(TimeModel.estDose(normal, !addon, params)), tags, dropped, vhyp, dose,
         )
     }
@@ -371,8 +437,8 @@ object Allocator : DeclaresParams {
         return vhyp to Dose(input.doseId, t, fat, tissue, sys)
     }
 
-    /** The session label of 7.5 from the groups that receive direct FS. */
-    fun label(direct: Map<String, Double>, addon: Boolean): String {
+    /** The session label of 7.5 from the groups that receive direct FS; [core] also names core the user picked (D166). */
+    fun label(direct: Map<String, Double>, addon: Boolean, core: Boolean = false): String {
         val groups = direct.filterValues { it > 0.0 }.keys
         val words = ArrayList<String>()
         if (groups.any { it in Groups.FAMILIES.getValue("LEGS") }) words += "legs"
@@ -383,7 +449,7 @@ object Allocator : DeclaresParams {
             pull.all { it == "rear_delts" || it == "upper_back" } -> "upper back"
             else -> "pull"
         }
-        if (words.isEmpty() && groups.isNotEmpty()) words += "core"
+        if (if (core) groups.any { it in Groups.FAMILIES.getValue("CORE") } else words.isEmpty() && groups.isNotEmpty()) words += "core"
         val text = words.joinToString(" + ").replaceFirstChar { it.uppercaseChar() }
         return if (addon) "$text add-on" else text
     }

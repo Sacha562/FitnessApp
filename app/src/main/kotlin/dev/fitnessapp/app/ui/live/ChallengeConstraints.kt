@@ -4,6 +4,8 @@ import dev.fitnessapp.app.platform.AppClock
 import dev.fitnessapp.algo.challenge.cds.ProtectedWindowSpec
 import dev.fitnessapp.algo.challenge.contract.ContractBuilder
 import dev.fitnessapp.algo.challenge.enrollment.EnrollmentState
+import dev.fitnessapp.algo.common.Groups
+import dev.fitnessapp.algo.planning.SessionTagRule
 import dev.fitnessapp.algo.prescription.warnings.ConstraintFacts
 import dev.fitnessapp.algo.prescription.warnings.Warning
 import dev.fitnessapp.algo.prescription.warnings.Warnings
@@ -18,6 +20,7 @@ import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.challenges.HabitDays
 import dev.fitnessapp.data.challenge.HabitExercise
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -51,12 +54,38 @@ object ChallengeConstraints {
         val habits: List<HabitExercise> = emptyList(),
         /** The slots of the rule that makes the day a rest day ([restDay]), for the notice's text. */
         val restDaySlots: List<String> = emptyList(),
+        /** The gap day's light-pull rule applies (C50): not on a challenge day, nor when the user picked pull themself (D166). */
+        val gapDay: Boolean = !challengeDay,
     )
 
-    suspend fun day(c: AppContainer, session: WorkoutSessionEntity): Day? = day(
-        c, Instant.ofEpochMilli(session.started_at ?: AppClock.nowMs()), LocalDate.parse(session.local_date),
-        session.challenge_slot, session.habit_id,
-    )
+    suspend fun day(c: AppContainer, session: WorkoutSessionEntity): Day? {
+        val d = day(
+            c, Instant.ofEpochMilli(session.started_at ?: AppClock.nowMs()), LocalDate.parse(session.local_date),
+            session.challenge_slot, session.habit_id,
+        ) ?: return null
+        return if (pickedByUser(c, session)) lifted(d, session.families.map { it.uppercase() }.toSet()) else d
+    }
+
+    /** Whether [session] is the user's own mix: Today recorded `start_custom` on it when it started (UX 9.5, D166). */
+    private suspend fun pickedByUser(c: AppContainer, session: WorkoutSessionEntity): Boolean =
+        session.families.isNotEmpty() && c.sessionRepository.eventsOfTypes(listOf("today_action")).any { it.session_id == session.id && action(it.payload) == "start_custom" }
+
+    /**
+     * [d] without what the user's own choice of [families] overrides (ALGORITHMS_PLANNING 7.10, D166), as `Building.pick`
+     * does for the build: the hard windows on those groups, the gap day's tags and its light-pull rule. The warning came
+     * with the choice, so the session does not repeat it per exercise. A window on all training and the safety state stay.
+     */
+    internal fun lifted(d: Day, families: Set<String>): Day {
+        val groups = families.flatMap { Groups.FAMILIES[it].orEmpty() }.toSet()
+        val tags = SessionTagRule.parse(d.contract.sessionTagRules).any { r -> r.tag in d.gapTags && r.groups.any { it in groups } }
+        return Day(
+            d.contract, d.restDay, d.challengeDay, if (tags) d.contract.forbiddenSessionTags else d.gapTags,
+            d.windows.filter { w -> w.allGym || w.groups.none { it in groups } }, d.addOnSlot, d.slot, d.windowSpecs, d.habits, d.restDaySlots,
+            gapDay = d.gapDay && "PULL" !in families,
+        )
+    }
+
+    private fun action(payload: String): String? = runCatching { Json.parseToJsonElement(payload).jsonObject["action"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
     /** [day] for a session that does not exist yet (the New session sheet, D62): its start [at], [date] and [slot]. */
     suspend fun day(c: AppContainer, at: Instant, date: LocalDate, slot: String?, habitId: String? = null): Day? {
@@ -106,7 +135,7 @@ object ChallengeConstraints {
         return EligContext(
             availableStations = stations, prefs = prefs, jointFlags = d.contract.jointFlags,
             forbidExerciseTags = d.contract.forbiddenExerciseTags,
-            gapDay = !d.challengeDay, forbiddenSessionTags = d.gapTags,
+            gapDay = d.gapDay, forbiddenSessionTags = d.gapTags,
             hardWindows = d.windows.filter { !it.allGym }.map { HardWindow(it.id, it.groups, it.regions) },
             lightPull = LightPullRule(p.int("challenge.contract.gap_day_pull_max_grip_demand"), p.double("challenge.contract.gap_day_pull_biceps_coef_below")),
             addOn = d.addOnSlot?.let { AddOnFilter(it.allowPatterns, it.maxGripDemand, it.forbidGroups, emptyList()) },
@@ -154,7 +183,7 @@ object ChallengeConstraints {
             val facts = ConstraintFacts(
                 // D103: the rest day is about the session, not each exercise; it is raised once above.
                 restDayBefore = false, hardWindows = windows,
-                gapDay = !d.challengeDay, gapForbiddenTags = d.gapTags, sessionTags = own, groups = groups, regions = regions,
+                gapDay = d.gapDay, gapForbiddenTags = d.gapTags, sessionTags = own, groups = groups, regions = regions,
                 pullFamily = PULL_FAMILY.any { (groups[it] ?: 0.0) >= CREDIT_COEFF },
                 lightPull = item.ex.gripDemand <= maxGrip && (groups["biceps"] ?: 0.0) < bicepsBelow,
             )
@@ -194,8 +223,7 @@ object ChallengeConstraints {
     private suspend fun loggedAnyway(c: AppContainer, session: WorkoutSessionEntity): Boolean {
         val start = session.started_at ?: return false
         return c.sessionRepository.eventsOfTypes(listOf("today_action")).any { ev ->
-            val action = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(ev.payload).jsonObject["action"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-            action == "log_anyway" && ev.occurred_at <= start + LOG_ANYWAY_SLACK_MS &&
+            action(ev.payload) == "log_anyway" && ev.occurred_at <= start + LOG_ANYWAY_SLACK_MS &&
                 java.time.Instant.ofEpochMilli(ev.occurred_at).atZone(dev.fitnessapp.app.planning.PlanningFacts.ZONE).toLocalDate().toString() == session.local_date
         }
     }

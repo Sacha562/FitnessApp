@@ -51,7 +51,7 @@ fun RepeatSheet(c: AppContainer, onDismiss: () -> Unit, onPick: (String) -> Unit
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Repeat a session", style = MaterialTheme.typography.titleLarge)
+            Text("Repeat past session", style = MaterialTheme.typography.titleLarge)
             val list = options
             when {
                 list == null -> Text("Loading…", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)

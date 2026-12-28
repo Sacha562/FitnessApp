@@ -44,9 +44,6 @@ import kotlinx.coroutines.delay
 /** The lines the Today card's loader cycles through while the planner runs. */
 val PLANNER_LINES = listOf("Warming up the planner…", "Counting this week's sets…", "Weighing today's options…")
 
-/** The lines the New session sheet's loader cycles through while it builds the options. */
-val SHEET_LINES = listOf("Warming up the planner…", "Building your options…")
-
 /**
  * A loading indicator (D73): a dumbbell that lifts and settles over its shadow, with [lines] fading one into the next
  * every two seconds. [height] is the drawing's height; the whole block is announced once as "Loading".

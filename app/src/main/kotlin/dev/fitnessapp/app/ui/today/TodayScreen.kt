@@ -1,175 +1,235 @@
 package dev.fitnessapp.app.ui.today
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.planning.weekplan.PlanItem
+import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
 import dev.fitnessapp.app.AppContainer
-import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.format.Numbers
+import dev.fitnessapp.app.planning.PlanItContent
+import dev.fitnessapp.app.planning.PlanningFacts
+import dev.fitnessapp.app.planning.PromptPlans
+import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.session.SessionService
-import dev.fitnessapp.app.ui.common.Banner
-import dev.fitnessapp.app.ui.common.BannerKind
-import dev.fitnessapp.app.ui.you.SIGNED_OUT_LINE
 import dev.fitnessapp.app.ui.common.FitTextField
-import dev.fitnessapp.app.ui.common.LinkButton
-import dev.fitnessapp.app.ui.common.LoadingDumbbell
-import dev.fitnessapp.app.ui.common.PLANNER_LINES
 import dev.fitnessapp.app.ui.common.showUndo
-import dev.fitnessapp.app.ui.common.TonalButton
-import dev.fitnessapp.app.ui.common.Pill
-import dev.fitnessapp.app.ui.common.PrimaryButton
-import dev.fitnessapp.app.ui.common.Tile
-import dev.fitnessapp.app.ui.common.TileDivider
-import dev.fitnessapp.app.ui.common.TileLabel
-import dev.fitnessapp.app.ui.theme.Fit
+import dev.fitnessapp.app.ui.you.ProgressData
+import dev.fitnessapp.app.ui.you.SIGNED_OUT_LINE
 import dev.fitnessapp.app.ui.you.WindowsSheet
+import dev.fitnessapp.app.uidet.HeroLine
+import dev.fitnessapp.app.uidet.OwnFacts
+import dev.fitnessapp.app.uidet.SessionFacts
+import dev.fitnessapp.app.uidet.SessionNames
+import dev.fitnessapp.app.uidet.StartAction
+import dev.fitnessapp.app.uidet.TimeChip
+import dev.fitnessapp.app.uidet.TodayInputs
+import dev.fitnessapp.app.uidet.TodayKind
+import dev.fitnessapp.app.uidet.UiProgress
+import dev.fitnessapp.app.uidet.UiToday
+import dev.fitnessapp.app.uidet.UiTrim
 import dev.fitnessapp.data.db.Scaled
+import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
 import dev.fitnessapp.data.repo.ServerLimits
 import dev.fitnessapp.data.repo.Setting
 import dev.fitnessapp.data.sync.PendingStatus
 import dev.fitnessapp.data.sync.SyncState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import dev.fitnessapp.app.planning.PlanItContent
-import dev.fitnessapp.app.planning.PromptPlans
-import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.time.temporal.IsoFields
-import java.time.temporal.TemporalAdjusters
-import java.util.Locale
+
+/** The bottom sheet open on Today. */
+private enum class TodaySheet { NONE, CHANGE, CUSTOM, REPEAT, TIMES }
 
 /**
- * Today (D22, D49): start an empty session, repeat a past one, or resume the open one, this week's strip, the bodyweight tile with a
- * weigh-in prompt when stale, the status banner and recent sessions, laid out as Bento tiles (D31). The
- * recommendation card arrives with M4.
+ * Today (UX 9, D22, D166): gathers the planner's card, the challenge's day, the running or finished session and the
+ * user's own choice, and lets [UiToday] turn them into the one card and its button ([TodayContent]).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayRoute(
     c: AppContainer, modifier: Modifier, onOpenSession: (id: String, resumed: Boolean) -> Unit, onOpenSync: () -> Unit, onOpenPast: (String) -> Unit = {},
     onHistory: () -> Unit = {}, onOpenTest: (enrollmentId: String) -> Unit = {},
     onOpenReliability: () -> Unit = {}, onOpenEquipment: () -> Unit = {}, onSetGoals: () -> Unit = {},
-    onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {},
+    onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {}, onOpenChallenges: () -> Unit = {},
     syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {}, signedOut: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-    val active by c.sessionRepository.observeActive().collectAsState(initial = null)
-    val recent by c.sessionRepository.observeRecent(8).collectAsState(initial = emptyList())
-    val latestBw by c.bodyweight.observeLatest().collectAsState(initial = null)
-    val outbox by c.sync.observeOutbox().collectAsState(initial = 0 to null)
-    val dead by c.sync.observeDeadLetters().collectAsState(initial = 0)
-    val sync by c.sync.state.collectAsState()
-    var weighIn by remember { mutableStateOf(false) }
-    var starting by remember { mutableStateOf(false) }
-    var repeat by remember { mutableStateOf(false) }
-    // The readiness sheet of a general session (UX 16.3) and the source session of a Repeat.
-    var sheet by remember { mutableStateOf<PreSheet?>(null) }
-    var sheetRepeat by remember { mutableStateOf<String?>(null) }
-    // The New session sheet (D62) and the built session waiting for the readiness sheet.
-    var newSession by remember { mutableStateOf(false) }
-    var sheetBuilt by remember { mutableStateOf<BuiltStart?>(null) }
-    var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val zone = PlanningFacts.ZONE
+    var now by remember { mutableStateOf(c.clock.now()) }
+    val today = Week.localDate(now, zone)
+
+    val active by remember { c.sessionRepository.observeActive() }.collectAsState(initial = null)
+    val recentRows by remember { c.sessionRepository.observeRecent(RECENT) }.collectAsState(initial = null)
+    val recent = recentRows.orEmpty()
+    // A home exercise is a session of its own kind: it neither trains a day of the strip nor makes the gym day done.
+    val gym = recent.filter { it.status == "finished" && it.habit_id == null }
+    val finished = gym.firstOrNull { it.local_date == today.toString() }
+    val latestBw by remember { c.bodyweight.observeLatest() }.collectAsState(initial = null)
     val goals by remember { c.goals.observe() }.collectAsState(initial = null)
     val profile by remember { c.profiles.observe() }.collectAsState(initial = null)
-    var editTimes by remember { mutableStateOf(false) }
-    // The planner and the Today card (M4.5, D70): rerun when sessions, the calendar, the goals or the time chip change.
     val calendar by c.calendar.snapshot.collectAsState()
+
+    val vm: TodayChallengeViewModel = viewModel(key = "today_challenge", factory = viewModelFactory { initializer { TodayChallengeViewModel(c) } })
+    val challenge by vm.ui.collectAsState()
+    val challengeRead by vm.loaded.collectAsState()
+    val challengeFailed by vm.failed.collectAsState()
+    val challengeBusy by vm.busy.collectAsState()
+    val challengeNotice by vm.notice.collectAsState()
+    val pendingHabit by vm.pendingQuick.collectAsState()
+    val slotSheet by vm.sheet.collectAsState()
+
+    // The user's own choice and its minutes hold for the day they were made on.
+    var ownCode by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
+    var chipMin by rememberSaveable(today.toString()) { mutableStateOf<Int?>(null) }
+    val own = OwnPick.decode(ownCode)
+    var sheet by rememberSaveable { mutableStateOf(TodaySheet.NONE) }
+    var mix by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var starting by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var weighIn by remember { mutableStateOf(false) }
+    // The readiness sheet of a general session (UX 16.3) with the start waiting behind it.
+    var ready by remember { mutableStateOf<Pair<PreSheet, GeneralStart>?>(null) }
+
+    // The planner and its card (M4.5, D70): rerun when sessions, the calendar, the goals, the day or the time chip change.
     var plan by remember { mutableStateOf<TodayPlan?>(null) }
     var planFailed by remember { mutableStateOf(false) }
-    // Whether [plan] was computed for the current inputs: only then do Start and the sheet reuse its week plan (D73).
-    var planFresh by remember { mutableStateOf(false) }
-    var chipMin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
-    var picked by remember { mutableStateOf<String?>(null) }
-    var override by remember { mutableStateOf<String?>(null) }
-    var planTick by remember { mutableStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, goals, profile?.availability, chipMin, planTick) {
-        val zoneNow = ZoneId.of("Europe/Amsterdam")
-        val todayNow = LocalDate.now(zoneNow).toString()
-        planFresh = false
+    var planTick by remember { mutableIntStateOf(0) }
+    var readAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, goals, profile?.availability, chipMin, planTick, today) {
+        // Planning a week can take long, so it waits for the first read of the inputs instead of running twice.
+        if (recentRows == null || goals == null) return@LaunchedEffect
         val r = runCatching {
             withContext(Dispatchers.Default) {
                 TodayPlans.load(
-                    c, chipMin, activeSession = active != null,
-                    finishedToday = recent.any { it.status == "finished" && it.local_date == todayNow && it.habit_id == null },
+                    c, chipMin, activeSession = active != null, finishedToday = finished != null,
                     setupNeeded = goals?.isEmpty() == true && c.challenges.open().isEmpty(),
                 )
             }
         }
         // A run cancelled because its inputs changed is not a planner failure: the next run replaces it.
-        r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it else android.util.Log.w("TodayPlan", "planner failed", it) }
         plan = r.getOrNull()
         planFailed = r.isFailure
-        planFresh = r.isSuccess
-        r.exceptionOrNull()?.let { android.util.Log.w("TodayPlan", "planner failed", it) }
-        if (plan?.options?.primaryOptionId != picked) picked = null
+        readAt = c.clock.now().toEpochMilli()
         plan?.let { p ->
             runCatching { TodayPlans.shown(c, p) }
             val next = withContext(Dispatchers.Default) { TodayPlans.next(c, p) }
             if (plan === p) plan = p.withNext(next)
         }
     }
+    LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, planTick, today) { vm.refresh() }
+    // The clock on the card (minutes of a running session, "still open") and a new day; back in the app after a while
+    // everything is read again, so a build never starts from old readiness.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(MINUTE_MS - c.clock.now().toEpochMilli() % MINUTE_MS)
+            now = c.clock.now()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        now = c.clock.now()
+        if (readAt > 0 && now.toEpochMilli() - readAt > REREAD_MS) planTick++
+    }
+    LaunchedEffect(active?.id) { if (active != null) ownCode = null }
 
+    // The sessions the card and the sheets show, built once per plan and choice.
+    val builds = remember(plan?.options, planFailed) { TodayBuilds(c, plan?.options, plan?.week?.plan) }
+    val chip = plan?.chip
+    val fallbackMin = profile?.default_session_min ?: DEFAULT_MIN
+    val minutes = chip?.minutes ?: chipMin ?: plan?.options?.budgetMin?.toInt() ?: fallbackMin
+    val source = chip?.source ?: plan?.options?.budgetSource ?: "default"
+    val primary = plan?.card?.primary?.sessionType?.let { OwnPick.Type(it) }
+    val primaryBuilt = rememberBuild(builds, primary, minutes, source)
+    val ownBuilt = rememberBuild(builds, own, minutes, source)
+    val mixPick = mix.toSet().takeIf { it.isNotEmpty() && sheet == TodaySheet.CUSTOM }?.let { OwnPick.Mix(it) }
+    val mixBuilt = rememberBuild(builds, mixPick, minutes, source)
 
-    /** Starts a general session (fresh, a Repeat of [repeatOf] or [built] for a type, D62) and records the sheet. */
-    fun startGeneral(repeatOf: String?, s: PreSheet?, a: PreAnswers, built: BuiltStart? = null) {
+    val weeks = listOfNotNull(plan?.week?.plan, plan?.next)
+    val trained = gym.filter { it.challenge_slot != null }.groupBy({ LocalDate.parse(it.local_date) }, { it.challenge_slot!! })
+    val risk = UiToday.risk(challenge?.risk, weeks, trained, today, challenge?.testSlot)
+    val names = remember { TodayPlans.groupLabels(c) }
+    val inputs = TodayInputs(
+        now = now, zone = zone, today = plan?.options, card = plan?.card, failed = planFailed, challengeRead = challengeRead && recentRows != null,
+        challengeFailed = challengeFailed, setup = goals?.isEmpty() == true && challenge == null, live = liveFacts(c, active, now.toEpochMilli()), finished = finishedFacts(c, finished),
+        slot = challenge?.slot, mode = challenge?.mode, built = primaryBuilt?.let(builds::facts),
+        own = own?.let { p ->
+            val families = when (p) {
+                is OwnPick.Mix -> p.families
+                is OwnPick.Type -> emptySet()
+            }
+            OwnFacts(ownTitle(p, plan), ownBuilt?.let(builds::facts), UiToday.pickWarning(risk, families))
+        },
+        trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names,
+    )
+    val hero = UiToday.hero(inputs)
+    val hard = if (hero.hard) UiToday.hardBanner(plan?.options) else null
+    val chips = plan?.chips ?: UiTrim.chips(null, CHIPS, c.params.fork().int("today.max_budget_min"))
+
+    fun log(action: String, rank: Int = 0) = scope.launch { runCatching { TodayPlans.action(c, action, rank) } }
+
+    /** Starts a general session (an empty one, a Repeat or a built one, D62) and records the readiness sheet. */
+    fun launchGeneral(g: GeneralStart, s: PreSheet?, a: PreAnswers) {
         starting = true
         scope.launch {
             a.elbow?.let { score -> notice = PreSession.elbow(c, score, a.symptoms) }
-            val id = if (built != null) {
-                c.sessionRepository.startBuilt(
-                    c.params, SessionBuild.items(c, built.result), SessionBuild.families(built.result, c), built.budgetMin, built.budgetSource,
-                ).also { (sid, blockId) -> c.sessionPlans.record(sid, blockId, built.result, built.budgetMin) }.first
+            val id = if (g.built != null) {
+                val b = g.built
+                c.sessionRepository.startBuilt(c.params, SessionBuild.items(c, b.result), SessionBuild.families(b.result, c, b.pick), b.budgetMin, b.budgetSource)
+                    .also { (sid, blockId) ->
+                        c.sessionPlans.record(sid, blockId, b.result, b.budgetMin)
+                        // The live session reads this: the warning came with the choice, so it is not repeated per exercise (D166).
+                        if (b.pick.isNotEmpty()) runCatching { TodayPlans.action(c, "start_custom", 0, sid) }
+                    }.first
             } else {
-                c.sessionRepository.start(c.params, repeatOf = repeatOf)
+                c.sessionRepository.start(c.params, repeatOf = g.repeatOf)
             }
             SessionService.start(context) // user action while the activity is resumed (ANDROID.md 11.3)
             starting = false
@@ -178,421 +238,302 @@ fun TodayRoute(
         }
     }
 
-    /** Start, Repeat or a built session (UX 9.8): the prompt plan first; with nothing to ask the session starts at once. */
-    fun begin(repeatOf: String?, built: BuiltStart? = null) {
+    /**
+     * Start (UX 9.8): the prompt plan first; with nothing to ask the session starts at once. On a hard rest day the
+     * choice is recorded before it, so the live session does not show the rule again (D103, D164).
+     */
+    fun begin(g: GeneralStart) {
         if (starting) return
         starting = true
+        val anyway = hard != null
         scope.launch {
+            if (anyway) runCatching { TodayPlans.action(c, "log_anyway", 0) }
             val s = runCatching {
                 withContext(Dispatchers.Default) {
-                    val fs = built?.let { PreSession.plannedFsOfBuilt(c, it.result) } ?: repeatOf?.let { PreSession.plannedFsOfSession(c, it) }.orEmpty()
+                    val fs = g.built?.let { PreSession.plannedFsOfBuilt(c, it.result) } ?: g.repeatOf?.let { PreSession.plannedFsOfSession(c, it) }.orEmpty()
                     PreSheet(PromptPlans.plan(c, home = false, plannedFs = fs, elbowRequired = false), false, System.currentTimeMillis())
                 }
             }.getOrNull()
             starting = false
-            if (s != null && s.plan.pre.isNotEmpty()) {
-                sheet = s
-                sheetRepeat = repeatOf
-                sheetBuilt = built
-            } else {
-                startGeneral(repeatOf, s, PreAnswers(), built)
-            }
+            if (s != null && s.plan.pre.isNotEmpty()) ready = s to g else launchGeneral(g, s, PreAnswers())
         }
     }
 
-    /**
-     * [begin] from the New session sheet. "Log a session anyway" on a hard rest day (UX 9.3) is recorded first, also for an
-     * empty or repeated session, so the live session does not show the rule again (D103, D164).
-     */
-    fun beginFromSheet(repeatOf: String?, built: BuiltStart? = null) {
+    /** The card's general session, from the newest plan's facts; the builder's cache returns the build the card shows. */
+    fun startShown() {
+        val pick = own ?: primary ?: return
+        if (starting) return
+        starting = true
         scope.launch {
-            override?.let { runCatching { TodayPlans.action(c, "log_anyway", 0) } }
-            begin(repeatOf, built)
-        }
-    }
-
-    /** Builds the picked option for the time chip and starts it through the readiness sheet (UX 9.8, D62). */
-    fun startOption(p: TodayPlan) {
-        val id = picked ?: p.options.primaryOptionId ?: return
-        val opt = p.options.options.firstOrNull { it.optionId == id } ?: return
-        val type = opt.sessionType?.let { dev.fitnessapp.algo.planning.allocator.SessionType.of(it) } ?: return
-        val budget = p.chip?.minutes ?: p.options.budgetMin.toInt()
-        scope.launch {
-            starting = true
-            val built = runCatching {
-                withContext(Dispatchers.Default) {
-                    val f = SessionBuild.facts(c, weekPlan = p.week.plan.takeIf { planFresh })
-                    SessionBuild.build(c, SessionBuild.request(f, type, budget.toDouble(), SessionBuild.laterOf(p.options, type)))
-                }
-            }.getOrNull()
+            // Built again when the card still shows the build of the plan before this one; the same facts give the same build.
+            val b = runCatching { builds.build(pick, minutes, source) }.getOrNull()
             starting = false
-            if (built == null || built.exercises.isEmpty()) { newSession = true; return@launch }
-            runCatching { TodayPlans.action(c, "start", p.options.options.indexOfFirst { it.optionId == id }) }
-            begin(null, BuiltStart(type, built, budget, p.chip?.source ?: p.options.budgetSource))
+            if (b == null || b.result.exercises.isEmpty()) {
+                sheet = TodaySheet.CHANGE
+                snackbar.showSnackbar(UiTrim.emptyText(b?.result))
+                return@launch
+            }
+            plan?.options?.let { o -> log("start", o.options.indexOfFirst { it.sessionType == (pick as? OwnPick.Type)?.code }.coerceAtLeast(0)) }
+            begin(GeneralStart(built = b))
         }
     }
-    val zone = ZoneId.of("Europe/Amsterdam")
-    val today = LocalDate.now(zone)
 
-    Column(modifier.fillMaxSize()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column {
-                Text(
-                    today.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)) + " · Week " + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
-                    style = MaterialTheme.typography.titleSmall, color = Fit.Muted,
-                )
-                Text(
-                    today.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.semantics { heading() },
-                )
+    fun startSlot(slot: String) = vm.start(slot) { onOpenSession(it, false) }
+
+    /** "Add to calendar" (UX 9.3, D82 (3)): today's recommended session into the calendar, with Undo. */
+    fun planIt(p: TodayPlan, item: PlanItem) {
+        sheet = TodaySheet.NONE
+        scope.launch {
+            val t0 = System.currentTimeMillis()
+            val (marker, err) = PlanItContent.planIt(c, p.week.plan, item)
+            runCatching { TodayPlans.action(c, "plan_it", 0) }
+            planTick++
+            if (marker == null) {
+                snackbar.showSnackbar(if (err == "nothing_to_train") "Nothing to plan for today any more." else "Couldn't add to calendar.")
+            } else if (snackbar.showUndo("Added to calendar", context) == SnackbarResult.ActionPerformed) {
+                PlanItContent.undo(c, marker, t0)
+                planTick++
             }
+        }
+    }
 
-            PlanStrip(today, recent, plan, onOpenWeek)
-
-            notice?.let { (kind, text) -> Banner(text, if (kind == "stop" || kind == "warn") BannerKind.SAFETY else BannerKind.ADVISORY, action = "OK", onAction = { notice = null }) }
-
-            // D55: until the goals are saved, a card opens You > Preferences at Muscle goals and Sessions.
-            if (goals?.isEmpty() == true) {
-                Tile(spacing = 6.dp, onClick = onSetGoals) {
-                    Text("Set your goals", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Pick what to improve, maintain or skip, and your training experience. The week's targets and session building use them.",
-                        style = MaterialTheme.typography.bodyMedium, color = Fit.Muted,
-                    )
-                    LinkButton("Set goals", onSetGoals)
-                }
-            }
-
-            // D75: until the usual training times are saved, a card opens their editor; the plan uses the default times meanwhile.
-            if (profile != null && !TrainingWindows.isSet(profile?.availability)) {
-                Tile(spacing = 6.dp, onClick = { editTimes = true }) {
-                    Text("When do you usually train?", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Until you set your times, the plan assumes weekday evenings 19:45-21:15 and weekends 09:00-16:00.",
-                        style = MaterialTheme.typography.bodyMedium, color = Fit.Muted,
-                    )
-                    LinkButton("Set times", { editTimes = true })
-                }
-            }
-            if (editTimes) WindowsSheet(profile?.availability, onDismiss = { editTimes = false }) { json ->
-                editTimes = false
-                scope.launch { c.profiles.set(Setting.AVAILABILITY, json) }
-            }
-
+    val bwKg = latestBw?.value_num?.let { Scaled.toDouble(it, 3) }
+    val bwDays = latestBw?.local_date?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), today) }
+    val bwStale = bwDays != null && bwDays > c.params.fork().int("bodyweight.stale_days")
+    val timesSet = profile == null || TrainingWindows.isSet(profile?.availability)
+    val instead = challenge?.nowName?.let(SessionNames::inline)
+    val view = TodayView(
+        date = today, hero = hero,
+        strips = if (weeks.isEmpty()) listOf(UiToday.strip(Week.isoWeekStart(today), today, gym.map { LocalDate.parse(it.local_date) }.toSet()))
+        else weeks.map { w -> UiToday.strip(w, today, gym.map { LocalDate.parse(it.local_date) }.toSet()) },
+        safety = challenge?.safety,
+        messages = listOfNotNull(
+            notice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn") { notice = null } },
+            challengeNotice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn", vm::dismissNotice) },
+        ),
+        notices = statusNotices(c, syncing, signedOut, onOpenSync, onOpenReliability, onOpenEquipment, onSignIn) + listOfNotNull(
             // D153: a moved account is not backed up until its data moves into an account on the new server.
-            if (moved) Banner(MOVED_BANNER, BannerKind.ADVISORY, icon = Icons.Rounded.CloudOff, onClick = onSetUpAccount)
-            StatusRow(
-                c, PendingStatus.of(sync, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync), dead, sync, syncing,
-                onOpenSync, onOpenReliability, onOpenEquipment, onSignIn, signedOut,
-            )
-
-            // The Today card (UX 9.3, D70): the verdict, options, chips and time chips; none on a challenge day (D87).
-            plan?.let { p ->
-                TodayCardTile(
-                    p, picked,
-                    onPick = { o ->
-                        picked = o.optionId
-                        scope.launch { runCatching { TodayPlans.action(c, "select_alt", p.options.options.indexOf(o)) } }
-                    },
-                    onChip = { ch -> chipMin = ch.minutes; scope.launch { runCatching { TodayPlans.action(c, "budget", ch.minutes) } } },
-                    onOtherOptions = { override = null; newSession = true },
-                    onLogAnyway = {
-                        override = p.options.restReasons.firstOrNull()?.let { r ->
-                            dev.fitnessapp.app.uidet.UiTodayCard.text(r.code, r.params, java.time.Instant.now(), ZoneId.of("Europe/Amsterdam")) { it }
-                        } ?: "Today is a rest day."
-                        newSession = true
-                    },
-                    onRestToday = { scope.launch { runCatching { TodayPlans.action(c, "rest_today", 0) } } },
-                    onPlanIt = todayItem(p)?.takeIf { calendar.status == "ok" && calendar.writeOff == null && calendar.target != null }?.let { item ->
-                        {
-                            // "Plan it in calendar" (UX 9.3, D82 (3)): today's recommended session into the calendar, with Undo.
-                            scope.launch {
-                                val t0 = System.currentTimeMillis()
-                                val (marker, err) = PlanItContent.planIt(c, p.week.plan, item)
-                                runCatching { TodayPlans.action(c, "plan_it", 0) }
-                                planTick++
-                                if (marker == null) {
-                                    snackbar.showSnackbar(if (err == "nothing_to_train") "Nothing to plan for today any more." else "Couldn't add to calendar.")
-                                } else if (snackbar.showUndo("Added to calendar", context) == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                    PlanItContent.undo(c, marker, t0)
-                                    planTick++
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-            // While the planner runs for the first time (D73); a rerun keeps the card it replaces.
-            if (plan == null && !planFailed && active == null) Tile(spacing = 6.dp) { LoadingDumbbell(PLANNER_LINES) }
-            if (plan == null && planFailed) Tile(spacing = 6.dp) {
-                Text("Couldn't work out a recommendation", style = MaterialTheme.typography.titleLarge)
-                LinkButton("Retry", { planTick++ })
-            }
-
-            // The challenge's session of the day (UX 9, CHALLENGE_ENGINE 7.6); hidden without an enrollment.
-            TodayChallengeTile(c, sessionActive = active != null, onOpenSession = { onOpenSession(it, false) }, onOpenTest = onOpenTest)
-
-            // The open session's tile; without one, the Start button below says it all (D35).
-            active?.let { a ->
-                Tile(padding = androidx.compose.foundation.layout.PaddingValues(18.dp), spacing = 6.dp) {
-                    val mins = a.started_at?.let { (System.currentTimeMillis() - it) / 60_000 } ?: 0
-                    Pill("Started $mins min ago")
-                    Text("Session in progress", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 4.dp))
+            if (moved) NoticeUi(MOVED_BANNER, Icons.Rounded.CloudOff, "Set up", alert = true, onAction = onSetUpAccount) else null,
+            challenge?.takeIf { it.paused }?.let { NoticeUi("${it.program} is paused", Icons.Rounded.Pause, "Open", onAction = onOpenChallenges) },
+            if (goals?.isEmpty() == true && challenge != null) NoticeUi("No muscle goals yet", Icons.Rounded.TrackChanges, "Set", onAction = onSetGoals) else null,
+            if (!timesSet && hero.kind != TodayKind.SETUP) NoticeUi("When do you usually train?", Icons.Rounded.Schedule, "Set") { sheet = TodaySheet.TIMES } else null,
+        ),
+        habits = challenge?.habits.orEmpty(), pendingHabit = pendingHabit, timesSet = timesSet,
+        bodyweight = bwKg?.let { Numbers.kg(it) }, bodyweightAge = if (bwStale) "$bwDays days ago" else null,
+        instead = instead, busy = starting || challengeBusy,
+    )
+    TodayContent(
+        view,
+        TodayActions(
+            main = {
+                when (hero.action) {
+                    StartAction.RESUME -> active?.let { SessionService.start(context); onOpenSession(it.id, true) }
+                    StartAction.GENERAL -> startShown()
+                    StartAction.SLOT -> challenge?.slotId?.let(::startSlot)
+                    StartAction.TEST -> challenge?.let { onOpenTest(it.enrollmentId) }
+                    StartAction.SHEET -> sheet = TodaySheet.CHANGE
+                    StartAction.GOALS -> onSetGoals()
+                    StartAction.NONE -> Unit
                 }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BodyweightTile(c, latestBw?.value_num?.let { Scaled.toDouble(it, 3) }, latestBw?.local_date, today, Modifier.weight(1f)) { weighIn = true }
-                WeekTile(recent, today, Modifier.weight(1f))
-            }
-
-            if (recent.isNotEmpty()) {
-                Tile(spacing = 0.dp, padding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp)) {
-                    TileLabel("Recent sessions", Modifier.padding(bottom = 4.dp))
-                    recent.forEachIndexed { i, s ->
-                        if (i > 0) TileDivider()
-                        RecentRow(s) { onOpenPast(s.id) }
-                    }
-                    LinkButton("All sessions", onHistory, Modifier.padding(top = 2.dp))
-                }
-            }
-        }
-
-        androidx.compose.material3.SnackbarHost(snackbar, Modifier.padding(horizontal = 12.dp))
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val a = active
-            if (a != null) {
-                PrimaryButton("Resume session", onClick = {
-                    SessionService.start(context)
-                    onOpenSession(a.id, true)
-                }, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow)
-            } else {
-                val p = plan
-                val st = p?.card?.state
-                val startable = p != null && (st == dev.fitnessapp.app.uidet.CardState.OPTIONAL ||
-                    (st == dev.fitnessapp.app.uidet.CardState.PLANNED && p.card.variant == "GENERAL") ||
-                    (st == dev.fitnessapp.app.uidet.CardState.PLANNED_BUT_REST && p.card.variant == "SOFT"))
-                val opt = p?.options?.options?.firstOrNull { it.optionId == (picked ?: p.options.primaryOptionId) }
-                when {
-                    startable && opt != null && st == dev.fitnessapp.app.uidet.CardState.PLANNED_BUT_REST ->
-                        TonalButton("Start anyway", onClick = { startOption(p!!) }, modifier = Modifier.fillMaxWidth())
-                    startable && opt != null ->
-                        PrimaryButton("Start " + opt.label.replaceFirstChar { it.lowercase() }, onClick = { startOption(p!!) }, enabled = !starting, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow)
-                    // D62: the New session sheet builds a session for a type; Empty and Repeat (D49) sit at its bottom.
-                    st == null || st == dev.fitnessapp.app.uidet.CardState.DONE || st == dev.fitnessapp.app.uidet.CardState.ENGINE_ERROR ->
-                        PrimaryButton("Start session", onClick = { override = null; newSession = true }, enabled = !starting, modifier = Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow)
-                    else -> Unit
-                }
-            }
-        }
-    }
-
-    if (newSession) NewSessionSheet(
-        c, onDismiss = { newSession = false },
-        today = plan?.options, banner = override, weekPlan = plan?.week?.plan?.takeIf { planFresh },
-        onStart = { b -> newSession = false; beginFromSheet(null, b) },
-        onEmpty = { newSession = false; beginFromSheet(null) },
-        onRepeat = { newSession = false; repeat = true },
+            },
+            change = { sheet = TodaySheet.CHANGE }, instead = { challenge?.nowSlot?.let(::startSlot) }, summary = { finished?.let { onOpenPast(it.id) } },
+            retry = { planTick++ }, openDay = onOpenWeek, setTimes = { sheet = TodaySheet.TIMES }, weighIn = { weighIn = true }, history = onHistory,
+            habitDone = { id, on -> if (on) vm.quickDone(id) else if (pendingHabit == id) vm.undoQuick() },
+            habitStart = { id -> vm.startHabit(id) { onOpenSession(it, false) } },
+        ),
+        modifier, snackbar = { SnackbarHost(snackbar, Modifier.padding(horizontal = 12.dp)) },
     )
 
-    if (repeat) RepeatSheet(c, onDismiss = { repeat = false }) { sourceId ->
-        repeat = false
-        beginFromSheet(sourceId)
-    }
-
-    sheet?.let { s ->
-        ReadinessSheet(c, s, onDismiss = { sheet = null }) { a ->
-            sheet = null
-            startGeneral(sheetRepeat, s, a, sheetBuilt)
+    if (sheet == TodaySheet.CHANGE || sheet == TodaySheet.CUSTOM) ModalBottomSheet(
+        onDismissRequest = { sheet = TodaySheet.NONE }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        val pickChip: (TimeChip) -> Unit = { ch -> chipMin = ch.minutes; log("budget", ch.minutes) }
+        val shownChip = chips.firstOrNull { it.minutes == minutes }
+        if (sheet == TodaySheet.CUSTOM) {
+            CustomContent(
+                CustomUi(
+                    hard, mix.toSet(), SessionNames.PARTS.mapNotNull { f -> UiToday.pickWarning(risk, f)?.let { f to it } }.toMap(), chips, shownChip,
+                    built = mixBuilt?.let(builds::facts), building = mixPick != null && mixBuilt == null, empty = mixBuilt?.let { UiTrim.emptyText(it.result) },
+                ),
+                CustomActions(
+                    back = { sheet = TodaySheet.CHANGE }, toggle = { f -> mix = if (f in mix) mix - f else mix + f }, chip = pickChip,
+                    use = { ownCode = mixPick?.encode(); sheet = TodaySheet.NONE },
+                ),
+            )
+        } else {
+            val suggestions = UiToday.suggestions(inputs)
+            val base = UiToday.hero(inputs.copy(own = null))
+            val rest = base.kind == TodayKind.REST || base.kind == TodayKind.PLANNED_REST
+            val chosen = if (own == null) suggestions.firstOrNull().takeIf { base.canChange } else suggestions.firstOrNull { it.type != null && it.type == (own as? OwnPick.Type)?.code }
+            val item = plan?.let { p -> todayItem(p, now)?.takeIf { calendar.status == "ok" && calendar.writeOff == null && calendar.target != null } }
+            ChangeContent(
+                ChangeUi(
+                    hard = hard, suggestions = suggestions, selected = chosen?.key,
+                    own = if (own != null && chosen == null) hero.title + (hero.facts?.let { " · $it" } ?: "") else null,
+                    notToday = plan?.options?.let { UiToday.notToday(it.excluded, NOT_TODAY_MAX, now, zone) },
+                    // A challenge session takes the time its program sets; the time counts for the sessions the app builds.
+                    chips = if (chosen != null && chosen.type == null) emptyList() else chips, chip = shownChip,
+                    instead = instead.takeIf { !hero.hard }, canPlan = own == null && base.kind == TodayKind.OPTION && item != null,
+                    undo = if (own == null) null else if (rest) "Rest after all" else if (suggestions.isEmpty()) "Never mind" else null,
+                ),
+                ChangeActions(
+                    pick = { s ->
+                        val rank = suggestions.indexOf(s)
+                        // The day's own card is not a choice: tapping it goes back to it.
+                        ownCode = if (s.type == null || (rank == 0 && base.canChange)) null else OwnPick.Type(s.type).encode()
+                        log("select_alt", rank)
+                    },
+                    custom = { mix = (own as? OwnPick.Mix)?.families?.toList().orEmpty(); sheet = TodaySheet.CUSTOM }, chip = pickChip,
+                    instead = { sheet = TodaySheet.NONE; challenge?.nowSlot?.let(::startSlot) },
+                    empty = { sheet = TodaySheet.NONE; begin(GeneralStart()) }, repeat = { sheet = TodaySheet.REPEAT },
+                    plan = { item?.let { i -> plan?.let { p -> planIt(p, i) } } },
+                    undo = { ownCode = null; sheet = TodaySheet.NONE; if (rest) log("rest_today") }, done = { sheet = TodaySheet.NONE },
+                ),
+            )
         }
     }
-
+    if (sheet == TodaySheet.REPEAT) RepeatSheet(c, onDismiss = { sheet = TodaySheet.NONE }) { sourceId ->
+        sheet = TodaySheet.NONE
+        begin(GeneralStart(repeatOf = sourceId))
+    }
+    if (sheet == TodaySheet.TIMES) WindowsSheet(profile?.availability, onDismiss = { sheet = TodaySheet.NONE }) { json ->
+        sheet = TodaySheet.NONE
+        scope.launch { c.profiles.set(Setting.AVAILABILITY, json) }
+    }
+    ready?.let { (s, g) ->
+        ReadinessSheet(c, s, onDismiss = { ready = null }) { a ->
+            ready = null
+            launchGeneral(g, s, a)
+        }
+    }
+    slotSheet?.let { s -> ReadinessSheet(c, s, onDismiss = vm::cancelSheet) { a -> vm.submitSheet(a) { onOpenSession(it, false) } } }
     if (weighIn) WeighInDialog(onDismiss = { weighIn = false }) { kg ->
         weighIn = false
         scope.launch { c.bodyweight.logWeighIn(kg) }
     }
 }
 
+/** A general session about to start: [built], a Repeat of [repeatOf], or an empty one. */
+private data class GeneralStart(val built: BuiltStart? = null, val repeatOf: String? = null)
+
 /**
- * The week strip (UX 9.7, D70): Monday to Sunday with the planner's symbols (a check when trained, `*` planned in the
- * calendar, `o` recommended, `x` a rest day the challenge blocks, `T` the test day); swipe for next week's provisional
- * plan. Without a plan yet, the days with a finished session.
+ * [pick] built for [minutes], for showing; null while it is being built (or nothing is picked) and when it failed. A new
+ * plan keeps the build before it on screen until its own is ready, so the card does not flicker.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PlanStrip(today: LocalDate, recent: List<WorkoutSessionEntity>, plan: TodayPlan?, onOpenWeek: (LocalDate) -> Unit) {
-    val weeks = listOfNotNull(plan?.week?.plan, plan?.next)
-    if (weeks.isEmpty()) return WeekStrip(today, recent, onOpenWeek)
-    val pager = androidx.compose.foundation.pager.rememberPagerState { weeks.size }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.foundation.pager.HorizontalPager(pager) { page ->
-            val w = weeks[page]
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                w.days.forEach { d ->
-                    val isToday = d.date == today
-                    val kinds = d.items.map { it.kind }
-                    val trained = kinds.any { it == "done" || it == "done_general" } || (page == 0 && recent.any { it.status == "finished" && it.local_date == d.date.toString() })
-                    val symbol = when {
-                        trained -> "v"
-                        "test" in kinds -> "T"
-                        kinds.any { it == "challenge_session" || it == "planned_gym" } -> "*"
-                        "recommended_general" in kinds -> "o"
-                        d.status == "blocked" -> "x"
-                        else -> "-"
-                    }
-                    val label = when (symbol) {
-                        "v" -> "trained"; "T" -> "test day"; "*" -> "planned"; "o" -> "recommended"; "x" -> "rest day"; else -> "rest"
-                    }
-                    val name = d.date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))
-                    Column(
-                        Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (isToday) Fit.Accent else Fit.Tile)
-                            .clickable { onOpenWeek(d.date) }
-                            .semantics { contentDescription = "$name, $label" + (if (isToday) ", today" else "") },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        val ink = if (isToday) Fit.OnAccent else Fit.Muted
-                        Text(name.take(1), style = MaterialTheme.typography.labelMedium, color = ink)
-                        when (symbol) {
-                            "v" -> Icon(Icons.Rounded.Check, null, tint = if (isToday) Fit.OnAccent else Fit.Accent, modifier = Modifier.size(16.dp))
-                            "-" -> Box(Modifier.padding(top = 5.dp, bottom = 6.dp).size(5.dp).clip(CircleShape).background(if (isToday) Fit.OnAccent else Fit.Line))
-                            else -> Text(if (symbol == "o") "○" else if (symbol == "*") "●" else symbol, style = MaterialTheme.typography.labelMedium, color = if (isToday) Fit.OnAccent else Fit.Ink)
-                        }
-                    }
-                }
-            }
+private fun rememberBuild(builds: TodayBuilds, pick: OwnPick?, minutes: Int, source: String): BuiltStart? {
+    var built by remember { mutableStateOf<Pair<String, BuiltStart>?>(null) }
+    val key = pick?.let { it.encode() + "|" + minutes }
+    LaunchedEffect(builds, key, source) {
+        val b = pick?.let { p ->
+            runCatching { builds.build(p, minutes, source) }.onFailure { if (it is CancellationException) throw it else android.util.Log.w("TodayBuild", "build failed", it) }.getOrNull()
         }
-        if (weeks.size > 1) Text(
-            if (pager.currentPage == 0) "This week · swipe for next week" else "Next week (provisional)",
-            style = MaterialTheme.typography.labelSmall, color = Fit.Muted,
-        )
+        built = if (b != null && key != null) key to b else null
     }
+    return built?.takeIf { it.first == key }?.second
 }
 
-/** Today's recommended general session in this week's plan, the item "Plan it in calendar" writes (D82 (3)). */
-private fun todayItem(p: TodayPlan): dev.fitnessapp.algo.planning.weekplan.PlanItem? =
-    p.week.plan.days.firstOrNull { it.date == p.options.date }?.items
-        ?.firstOrNull { it.kind == dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner.KIND_RECOMMENDED && it.start.isAfter(java.time.Instant.now()) }
-
-/** Monday to Sunday of this week: a check on days with a finished session, today in the accent. */
-@Composable
-private fun WeekStrip(today: LocalDate, recent: List<WorkoutSessionEntity>, onOpenWeek: (LocalDate) -> Unit) {
-    val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val done = recent.filter { it.status == "finished" }.map { it.local_date }.toSet()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (i in 0L until 7L) {
-            val day = monday.plusDays(i)
-            val isToday = day == today
-            val trained = day.toString() in done
-            val name = day.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))
-            Column(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (isToday) Fit.Accent else Fit.Tile)
-                    .clickable { onOpenWeek(day) }
-                    .semantics { contentDescription = name + (if (isToday) ", today" else "") + (if (trained) ", trained" else "") },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                val ink = if (isToday) Fit.OnAccent else Fit.Muted
-                Text(name.take(1), style = MaterialTheme.typography.labelMedium, color = ink)
-                when {
-                    trained -> Icon(Icons.Rounded.Check, null, tint = if (isToday) Fit.OnAccent else Fit.Accent, modifier = Modifier.size(16.dp))
-                    else -> Box(Modifier.padding(top = 5.dp, bottom = 6.dp).size(5.dp).clip(CircleShape).background(if (isToday) Fit.OnAccent else Fit.Line))
-                }
-            }
-        }
-    }
+private fun ownTitle(p: OwnPick, plan: TodayPlan?): String = when (p) {
+    is OwnPick.Mix -> SessionNames.mix(p.families)
+    is OwnPick.Type -> plan?.options?.options?.firstOrNull { it.sessionType == p.code }?.label?.let(SessionNames::label) ?: SessionNames.type(p.code) ?: "Session"
 }
 
-/** Bodyweight (C32): the snapshot needs a weigh-in; stale after `bodyweight.stale_days`. */
+/** The running session on the card: its name, minutes, sets and which exercises are done. */
 @Composable
-private fun BodyweightTile(c: AppContainer, kg: Double?, date: String?, today: LocalDate, modifier: Modifier, onWeighIn: () -> Unit) {
-    val days = date?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), today) }
-    val stale = kg == null || (days != null && days > c.params.fork().int("bodyweight.stale_days"))
-    Tile(modifier.heightIn(min = 112.dp), radius = 22.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp), spacing = 2.dp, onClick = onWeighIn) {
-        Text("Bodyweight", style = MaterialTheme.typography.labelMedium, color = Fit.Muted)
-        Text(kg?.let { Numbers.kg(it) } ?: "—", style = MaterialTheme.typography.headlineMedium)
-        if (stale) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.Warning, null, tint = Fit.Advisory, modifier = Modifier.size(14.dp))
-                Text(if (kg == null) "Log a weigh-in" else "$days days ago, weigh in", style = MaterialTheme.typography.bodySmall, color = Fit.Advisory)
-            }
-        } else {
-            Text(if (days == 0L) "Today · tap to update" else "$days days ago · tap to update", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
-        }
+private fun liveFacts(c: AppContainer, s: WorkoutSessionEntity?, nowMs: Long): SessionFacts? {
+    s ?: return null
+    val exercises by remember(s.id) { c.sessionRepository.observeExercises(s.id) }.collectAsState(initial = emptyList())
+    val sets by remember(s.id) { c.sessionRepository.observeSets(s.id) }.collectAsState(initial = emptyList())
+    val rows = exercises.filter { it.status != "removed" && it.status != "skipped" }
+    val lines = rows.map { e ->
+        val count = doneSets(sets.filter { it.session_exercise_id == e.id })
+        val closed = e.status == "done"
+        // An exercise ended early leaves nothing to do; a challenge's warm-up item has no working sets of its own.
+        val planned = if (closed && count > 0) count else maxOf(e.planned_sets ?: 0, count)
+        val done = if (closed) planned else count
+        Triple(HeroLine(c.catalog.byId(e.exercise_id)?.nameEn ?: "Exercise", closed || planned in 1..done), done, planned)
     }
+    return SessionFacts(
+        if (s.habit_id != null) lines.firstOrNull()?.first?.name ?: "Home exercise" else SessionNames.logged(s.challenge_slot, s.families),
+        s.started_at?.let { ((nowMs - it) / MINUTE_MS).toInt() } ?: 0, lines.sumOf { it.second }, lines.sumOf { it.third }, exercises = lines.map { it.first },
+    )
 }
 
-/** Finished sessions in this ISO week and the last one. */
+/** Today's finished session on the card; its new bests follow when they are known. */
 @Composable
-private fun WeekTile(recent: List<WorkoutSessionEntity>, today: LocalDate, modifier: Modifier) {
-    val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val finished = recent.filter { it.status == "finished" }
-    val count = finished.count { !LocalDate.parse(it.local_date).isBefore(monday) }
-    Tile(modifier.heightIn(min = 112.dp), radius = 22.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp), spacing = 2.dp) {
-        Text("This week", style = MaterialTheme.typography.labelMedium, color = Fit.Muted)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(count.toString(), style = MaterialTheme.typography.headlineMedium)
-            Text(if (count == 1) "session" else "sessions", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        // The week strip above shows this week's days; the last session is named only when it was before this week.
-        finished.firstOrNull()?.let { LocalDate.parse(it.local_date) }?.takeIf { it.isBefore(monday) }?.let {
-            Text("Last: " + it.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)), style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
-        }
+private fun finishedFacts(c: AppContainer, s: WorkoutSessionEntity?): SessionFacts? {
+    s ?: return null
+    val sets by remember(s.id) { c.sessionRepository.observeSets(s.id) }.collectAsState(initial = emptyList())
+    var bests by remember(s.id) { mutableIntStateOf(0) }
+    LaunchedEffect(s.id, sets.size) {
+        bests = withContext(Dispatchers.Default) { runCatching { UiProgress.sessionBests(ProgressData.bests(c).mapValues { it.value.bests }, s.id, null).size }.getOrDefault(0) }
     }
+    val minutes = if (s.started_at != null && s.finished_at != null) ((s.finished_at!! - s.started_at!!) / MINUTE_MS).toInt() else 0
+    return SessionFacts(SessionNames.logged(s.challenge_slot, s.families), minutes, sets.groupBy { it.session_exercise_id }.values.sumOf(::doneSets), bests = bests)
 }
 
-@Composable
-private fun RecentRow(s: WorkoutSessionEntity, onClick: () -> Unit) {
-    val date = LocalDate.parse(s.local_date).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))
-    val dur = if (s.started_at != null && s.finished_at != null) ((s.finished_at!! - s.started_at!!) / 60_000).toString() + " min" else null
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        Text(date, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Text(listOfNotNull(dur, if (s.status == "abandoned") "abandoned" else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Fit.Muted, modifier = Modifier.padding(start = 4.dp))
-    }
-}
+/** Working sets of one exercise; an L+R pair counts as one (C7), and the attempts of a round as one set. */
+private fun doneSets(sets: List<SetLogEntity>): Int =
+    sets.filter { it.deleted_at == null && it.set_kind != "warmup" }.distinctBy { it.set_index to it.side }.sumOf { if (it.side == "both") 2 else 1 } / 2
+
+/** Today's recommended general session in this week's plan, the item "Add to calendar" writes (D82 (3)). */
+private fun todayItem(p: TodayPlan, now: Instant): PlanItem? =
+    p.week.plan.days.firstOrNull { it.date == p.options.date }?.items?.firstOrNull { it.kind == WeeklyPlanner.KIND_RECOMMENDED && it.start.isAfter(now) }
+
+/** Finished sessions read for the strip, the finished card and yesterday's session. */
+private const val RECENT = 20
+
+private const val MINUTE_MS = 60_000L
+
+/** Back in the app after this long, the plan is worked out again. */
+private const val REREAD_MS = 10 * MINUTE_MS
+
+/** The profile's default session length before a profile exists (DATA_MODEL 9.3.1). */
+private const val DEFAULT_MIN = 75
+
+private val CHIPS = listOf(45, 60, 75)
+
+private const val NOT_TODAY_MAX = 2
 
 /** UX 9.2, D153: the Today banner of a moved account; it opens the move flow. */
 internal const val MOVED_BANNER = "The app moved to a new server. Create a new account there to keep your backup."
 
 /**
- * One status line at most (ANDROID.md 7.9): reliability problems first, then sync. The sync lines (failed and
+ * The status notices (ANDROID.md 7.9): each reliability problem, then one sync line. The sync lines (failed and
  * waiting uploads, "Sign in again", D94) show only while the phone [syncing] (D152, D153); a [signedOut] account
  * (D155) has the line "Signed out: not syncing" with "Sign in" instead.
  */
 @Composable
-private fun StatusRow(
-    c: AppContainer, pending: PendingStatus, dead: Int, sync: SyncState, syncing: Boolean,
-    onOpenSync: () -> Unit, onOpenReliability: () -> Unit, onOpenEquipment: () -> Unit, onSignIn: () -> Unit,
-    signedOut: Boolean,
-) {
+private fun statusNotices(
+    c: AppContainer, syncing: Boolean, signedOut: Boolean, onOpenSync: () -> Unit, onOpenReliability: () -> Unit, onOpenEquipment: () -> Unit, onSignIn: () -> Unit,
+): List<NoticeUi> {
     val context = LocalContext.current
-    // Each problem opens the screen that fixes it: the permissions on Rest timer reliability, the gym on Equipment.
-    val problems = buildList {
-        if (!c.device.notificationsAllowed()) add("Notifications are off: the rest alarm cannot show" to onOpenReliability)
-        if (!c.device.canScheduleExactAlarms()) add("Exact alarms are off: the rest alarm may be late" to onOpenReliability)
-        if (context.getSharedPreferences("onboarding", Context.MODE_PRIVATE).getBoolean("equipment_later", false)) add("Equipment not confirmed yet" to onOpenEquipment)
-    }
+    val outbox by remember { c.sync.observeOutbox() }.collectAsState(initial = 0 to null)
+    val dead by remember { c.sync.observeDeadLetters() }.collectAsState(initial = 0)
+    val sync by c.sync.state.collectAsState()
+    val pending = PendingStatus.of(sync, outbox.first, outbox.second, System.currentTimeMillis(), c.platformConfig.sync)
     val syncText = when {
         signedOut -> SIGNED_OUT_LINE
         !syncing -> null
-        dead > 0 -> "$dead changes could not be uploaded"
+        dead > 0 -> if (dead == 1) "1 change could not be uploaded" else "$dead changes could not be uploaded"
         sync is SyncState.NeedsSignIn -> "Sign in again to upload your data"
         sync is SyncState.NotAllowed -> "This account is not enabled for upload"
-        sync is SyncState.SchemaNotExposed -> "Can't reach the server; changes are kept on this phone."
+        sync is SyncState.SchemaNotExposed || sync is SyncState.Unreachable -> "Can't reach the server; changes are kept on this phone."
         sync is SyncState.SchemaDrift -> "Server update needed"
         sync is SyncState.ServerReadOnly -> "Server is full; changes are kept on this phone."
-        sync is SyncState.Unreachable -> "Can't reach the server; changes are kept on this phone."
         else -> pendingLine(pending)
     }
     // An expired sign-in (D94) and a sign-out (D155) open the sign-in form; every other sync line opens Data and sync.
-    val syncAction = if (signedOut || (dead == 0 && sync is SyncState.NeedsSignIn)) onSignIn else onOpenSync
-    val (line, onClick) = problems.firstOrNull() ?: (syncText ?: return) to syncAction
-    Banner(
-        line, BannerKind.ADVISORY, icon = if (problems.isNotEmpty() || (dead > 0 && !signedOut)) Icons.Rounded.Warning else Icons.Rounded.CloudOff,
-        action = "Sign in".takeIf { problems.isEmpty() && signedOut }, onAction = onSignIn,
-        onClick = onClick,
+    val signIn = signedOut || (dead == 0 && sync is SyncState.NeedsSignIn)
+    return listOfNotNull(
+        if (!c.device.notificationsAllowed()) NoticeUi("Notifications are off: the rest alarm cannot show", Icons.Rounded.NotificationsOff, "Fix", true, onOpenReliability) else null,
+        if (!c.device.canScheduleExactAlarms()) NoticeUi("Exact alarms are off: the rest alarm may be late", Icons.Rounded.NotificationsOff, "Fix", true, onOpenReliability) else null,
+        if (context.getSharedPreferences("onboarding", Context.MODE_PRIVATE).getBoolean("equipment_later", false)) {
+            NoticeUi("Equipment not confirmed yet", Icons.Rounded.FitnessCenter, "Check", onAction = onOpenEquipment)
+        } else {
+            null
+        },
+        syncText?.let { NoticeUi(it, Icons.Rounded.CloudOff, if (signIn) "Sign in" else "Details", true, if (signIn) onSignIn else onOpenSync) },
     )
 }
 

@@ -41,7 +41,7 @@ the Open issues section.
 13. Screens: Exercises (catalog)
 14. Screens: Challenges, Challenge setup, Test-day wizard
 15. Screens: You
-16. Bottom sheets (Why, Pain, Readiness, Skip, Swap, Add exercise, Keypad, Weigh-in, Template picker, Day, Calendar event, Notes, Finish, Set edit)
+16. Bottom sheets (Why, Pain, Readiness, Skip, Swap, Add exercise, Keypad, Weigh-in, Change, Day, Calendar event, Notes, Finish, Set edit)
 17. Warnings UI (UI-10 display policy)
 18. Notifications and reminders catalogue
 19. Deterministic UI functions (`ui.todaycard`, `ui.prefill`, `ui.reasonchips`, `ui.prompts`, `ui.volumebars`, `ui.warndisplay`, `ui.progress`: references to ALGORITHMS_PLANNING section 19 plus display details) and platform controllers (rest timer, hold timer, telemetry writer)
@@ -158,7 +158,7 @@ Full-screen flows hide the navigation bar:
 | Flow | Id | Entered from | Exits to |
 |---|---|---|---|
 | Onboarding | `onboarding.*` | First launch; "Redo setup" in You | Today |
-| Live Session | `session.live` | Today Start; Week day sheet Start; template picker; session notification; mini-bar | Session Summary (finish), Today (abandon or minimise) |
+| Live Session | `session.live` | Today Start; Week day sheet Start; Change sheet; session notification; mini-bar | Session Summary (finish), Today (abandon or minimise) |
 | Session Summary | `session.summary` | Finish in Live Session | Today |
 | Test-day wizard | `test.wizard` | Today on a test day; Challenges dashboard "Log test day" | Challenges dashboard (recalculation report) |
 | Challenge setup | `challenge.setup` | Challenges library; onboarding last step | Challenges dashboard |
@@ -185,7 +185,7 @@ Full-screen flows hide the navigation bar:
    +------------------+               | Test-day wizard    |   | Challenge setup|<-+
                                       +--------------------+   +----------------+
 Sheets (modal, any screen): Why, Pain, Readiness, Skip, Swap, Add exercise, Keypad, Weigh-in,
-Template picker, Day, Calendar event, Notes, Finish, Set edit.
+Change, Day, Calendar event, Notes, Finish, Set edit.
 ```
 
 ### 3.3 Mini-bar while a session is minimised
@@ -1323,270 +1323,226 @@ catalog, params and challenge definition). The calendar steps work offline (on-d
 Answer "do I train today, and what?" in one glance and start the session with one tap. Today is the
 default destination.
 
+The screen gives **one answer** (D166): one card says what today is, one docked button does it, and every other choice
+of the day sits behind one word, "Change". Nothing on the screen needs a second reading: the card holds no sets, loads,
+codes or lists of alternatives.
+
 ### 9.2 Layout (top to bottom)
 
-1. Header: date (`Wed 7 Oct`), ISO week (`Week 41`), the sync chip if needed, Why `(i)` for the
-   whole card.
-2. Block line (only with an active challenge): `OAP block 1 · week 5 · deload + test`.
-3. Safety banner (if any) and the permission warning row (if any).
-4. The Today card (one of the states in 9.3), with reason chips (at most 3, F19) and time-budget
-   chips.
-5. Prompt rows that are not part of a session: weigh-in when the last weigh-in is older than 14
-   days (C32), "Confirm your equipment" while unconfirmed.
-6. HOME: the home-habit checklist (9.6).
-7. Week strip (9.7).
-8. Docked primary button above the navigation bar: "Start Session A" / "Start legs + push" /
-   "Resume session" / "Log test day". It is docked so that it is always in the thumb zone (P3). It is
-   absent in the REST and DONE states.
+1. Header: the weekday in large type, the date on the right (`Tuesday` · `5 January`). It reads "Next week" while the
+   strip shows next week.
+2. Week strip (9.7).
+3. Safety banner, only while a safety protocol is active: its name with the day ("Elbow protocol · day 3 of 14") and
+   what it means today ("No one-arm pulls, only light two-arm ones.").
+4. Messages that need an "OK": the result of an elbow check, or why a challenge session could not start.
+5. Notices, in one tile: missing permissions, the sync line, a paused challenge, equipment that is not confirmed,
+   missing goals or training times. One notice is one line with its action. Two or more fold into "3 things need
+   attention", which opens to one line per notice and "Show less". A problem is amber, an unfinished set-up step is not.
+6. The card (9.3). It takes the height the other tiles leave, so the button never moves.
+7. Home exercises that are due today or done (9.6), in one tile.
+8. Two small tiles: the bodyweight (opens the weigh-in; "23 days ago" in amber below it once it is older than
+   `bodyweight.stale_days`, C32) and "Past sessions" (opens the history).
+9. The main button, docked above the navigation bar (P3).
 
-For this user (D70) the Today card sits under the date header and the week strip, and the home habits, the status
-row, the bodyweight and This week tiles and Recent sessions stay below it; the strict order above is kept for a new
-account's design.
+**The weight of the button** says how strong the advice is:
 
-**Account banners (D94, D152, D153, D155).** The status row shows one line at most: a reliability problem first, then
-the sync line (failed uploads, waiting uploads, "Sign in again to upload your data" when the sign-in expired, or
-a server state). The sync lines appear only while the phone syncs, that is for an account on this build's server.
-A local-only phone (D152) has no sync line and no banner of its own. A moved phone (D153: an account whose server
-is not this build's, as the two accounts of the shared project are after D151) shows, above the status row, the
-advisory banner "The app moved to a new server. Create a new account there to keep your backup." Tapping it opens the
-move flow of 15.12; the banner stays until the data has moved. A signed-out account (D155) has "Signed out: not
-syncing" as its sync line, with a "Sign in" action; the line and the action open the sign-in form of 8.2 over the
-app. Like every sync line it gives way to a reliability problem, and it stays until the account signs in again or
-the phone is erased. A moved account that signed out in an older build shows only the moved banner.
+| Look | Meaning | When |
+|---|---|---|
+| Filled | Do this | A planned or suggested session, a test, a running session, the set-up |
+| Grey | Your call | Rest is advised, or the user picked something the app advises against |
+| Text only | Against the plan, or extra | The day before a test, or after today's session |
 
-### 9.3 Card states
+**Account banners (D94, D152, D153, D155).** Each of these is a line of the notices tile. The sync line (failed uploads,
+waiting uploads, "Sign in again to upload your data" when the sign-in expired, or a server state) appears only while the
+phone syncs, that is for an account on this build's server. A local-only phone (D152) has no sync line and no line of
+its own. A moved phone (D153: an account whose server is not this build's, as the two accounts of the shared project are
+after D151) shows "The app moved to a new server. Create a new account there to keep your backup." with "Set up", which
+opens the move flow of 15.12; the line stays until the data has moved. A signed-out account (D155) has "Signed out: not
+syncing" as its sync line, with "Sign in", which opens the sign-in form of 8.2 over the app; it stays until the account
+signs in again or the phone is erased. A moved account that signed out in an older build shows only the moved line.
+
+### 9.3 The card
 
 The state is computed by `ui.todaycard` (specified in ALGORITHMS_PLANNING section 19.1, C53; display
 details in 19.1 here) from `today`, `weekplan`, `calendar.classify`, `challenge.plan`, `safety` and the
 session store. `today` provides the verdict `TRAIN`, `REST_SOFT` or `REST_HARD` with typed reason codes
-(C53); the card never re-thresholds it.
+(C53); the card never re-thresholds it. `UiToday` turns the state into the card's words and button (D166). It is pure,
+and `TodayCases` holds every situation below as a test with a screenshot.
 
-| State | When | Card title | Primary action | Secondary |
-|---|---|---|---|---|
-| `SETUP_NEEDED` | Onboarding incomplete (goals missing) | "Finish setting up" | "Continue setup" | none |
-| `IN_PROGRESS` | A session is running | "Session A in progress" + elapsed + sets done / total + rest state | "Resume session" | none |
-| `DONE` | A gym or test session finished today and nothing else is planned today | "Session A done · 68 min · 13 sets" | none | "Next: Sun 11 Oct, Test day 13:00", "View summary" |
-| `PLANNED` (challenge) | Calendar has a challenge session today (matched slot) | "Gym today 19:45 · OAP Session A" + mode line ("Deload week: sets halved, loads kept") + item preview (built as a "Show exercises" fold, closed by default: the setup review's rows, materialized with the same calendar budget as Start) | "Start Session A" | "Other options", time chips |
-| `PLANNED` (test) | Today's matched slot is TEST | "Test day today 13:00" + validity line | "Log test day" (opens the Test-day wizard) | "Postpone" (if the challenge allows it) |
-| `PLANNED` (general) | Calendar has a planned general gym event today | "Gym today 18:00 · Legs + push" | "Start legs + push" | "Other options", time chips |
-| `PLANNED_BUT_REST` soft | Planned general event today but the verdict is `REST_SOFT` | "Planned 19:45, but rest is advised" + reason | "Start anyway" (tonal, not primary colour) | "Rest today" (records the choice) |
-| `PLANNED_BUT_REST` hard | Planned event today but the verdict is `REST_HARD` (a safety or challenge hard rule forbids it) | "Planned 19:45, but today is a rest day" + rule | none | "Why"; "Log a session anyway" in the overflow |
-| `OPTIONAL` clear | No gym planned; verdict `TRAIN`; clear winner | "No gym planned. If you go today:" + option 1 | "Start legs + push" | "Other options", "Plan it in calendar" |
-| `OPTIONAL` close | Same, but the second option scores at least (1 - `close_rel`) of the first, `close_rel` 0.10 (C53, 19.1) | Same, with options 1-3 listed inline | "Start <selected option>" | tap another option to make it the Start target |
-| `REST` soft | Verdict `REST_SOFT` (recovery, maximum visits, better another day) | "Rest today" + reason | none | "Train anyway" (opens the ranked list with warnings) |
-| `REST` hard | Verdict `REST_HARD`: a challenge hard constraint or a safety state forbids gym today | "Rest today" + rule text | none | "Why"; "Log a session anyway" in the overflow (never blocked, P10) |
-| `ENGINE_ERROR` | The `today` module failed | "Couldn't work out a recommendation" | "Start empty session" | "Retry" |
+The card shows, in this order: small pills (when, and the challenge's mode), the title, one line of facts, **one** reason
+as a sentence, and then either the exercise names or the coming sessions. The exercise names have no sets, loads or
+order numbers; they stand in two columns when there are more than seven or when other tiles need room. When two or more
+other things are due, they fold behind a chip "6 exercises". The exercises shown are the ones that start: the card and
+its button use the same build.
 
-While the planner runs for the first time the card's place holds a loading tile (D73): a dumbbell that lifts and settles
-over its shadow, with "Warming up the planner…", "Counting this week's sets…" and "Weighing today's options…" fading
-one into the next every two seconds, announced once as "Loading". A rerun (another time chip, a new session) keeps the
-card it replaces until the new one is ready. The New session sheet shows the same indicator while it builds its options
-("Warming up the planner…", "Building your options…") and a smaller one with "Building your session…" while the
-preview of the picked type and time is built.
+| Situation | State | Pills | Title and facts | Reason | Button |
+|---|---|---|---|---|---|
+| Challenge session today | `PLANNED` (challenge) | "Today 19:45" | "Session A", "One arm heavy · ~80 min" | the mode's change, if any | "Start session A" |
+| Its time has passed (D42, D162) | same | "Planned 19:45, still open" | same | same | same |
+| Deload week | same | "Deload week" added | same | "Half the sets, same weights." | same |
+| Safety protocol | same | the protocol, in the safety colours | "Session A", "Lighter version · ~35 min" | none (the banner says it) | same |
+| Test day | `PLANNED` (test) | "Today 11:00" | "Test day", "~110 min" | "These tests decide your next block." | "Start test day" (the Test-day wizard) |
+| Gym planned in the calendar | `PLANNED` (general) | "Today 18:00" | "Legs + push", "~55 min" | "Quads have had 0 of 6 sets this week." | "Start legs + push" |
+| Nothing planned | `OPTIONAL` clear | "Nothing planned, this fits best" | same | same | same |
+| Nothing planned, a close call | `OPTIONAL` close | same | same | "Legs or push alone are about as good." | same |
+| Rest is better | `REST` soft | none | "Rest day" + coming sessions | "Legs fit better on Thursday." | "Train anyway" (grey, opens Change) |
+| The day before a test | `REST` hard | none | "Rest day" + coming sessions | "Your test is tomorrow at 11:00. No gym the day before." | "Log a session anyway" (text, opens Change) |
+| Gym planned, rest is better | `PLANNED_BUT_REST` soft | "Legs + push planned 18:00" | "Better to rest" + coming sessions | "You are still recovering from yesterday." | "Start anyway" (grey) |
+| Gym planned the day before a test | `PLANNED_BUT_REST` hard | same | "Rest day" + coming sessions | the rule | "Log a session anyway" (text, opens Change) |
+| A session is running | `IN_PROGRESS` | "In progress" (accent) | "Session A", "32 min · 6 of 18 sets", a progress bar, the exercises with a check when done | none | "Resume session" |
+| Trained today | `DONE` | "Done today" | "Session A", "79 min · 18 sets · 1 new best" + coming sessions | none | "Start another session" (text, opens Change) |
+| No goals and no challenge | `SETUP_NEEDED` | none | "Set your goals" | "Pick what to improve. Your sessions follow." | "Set goals" |
+| The planner failed | `ENGINE_ERROR` | none | "No suggestion" | "Couldn't work one out. You can still train." | "Choose a session" (opens Change) |
 
-"Log a session anyway" (hard rest) opens the template picker with a red banner: "This breaks the
-OAP rule 'no gym the day before a test'. The session will be logged; your challenge decides what it
-means for the test." The challenge engine shows a warning and logs `rule_override` (CHALLENGE_ENGINE
-section 8.5); any further consequence (for example for the test's validity) is decided by the
-definition's rules. This
-respects D10 (challenge hard constraints are always enforced in what the app recommends and plans)
-and P10 (logging is never blocked).
+Below the content the card has its chips: "Change" (a session that can change), "Do session C today" (on a soft rest day
+when the challenge allows a session now, D42), "See summary" (done), "Try again" (failed) and "Train without goals"
+(no goals). A test day has no "Change", because the test is the challenge's own decision (C36). In the no-goals state a
+tile below the card also offers "Usual training times" and "Bodyweight" while they are missing.
 
-**Wireframe: PLANNED, challenge session (Thu 8 Oct, deload week).**
+* **The reason** is the first of the option's or the verdict's reasons that has a sentence: safety, the rest day before a
+  test, the weekly volume, then the engine's own order. The two reasons that only repeat what the card already shows (a
+  protected window before the next challenge session, the next fixed session) have none.
+* **Volume** counts whole sets: what is done rounds down and the target rounds up, so an open group never reads as met.
+* **Coming sessions** are the challenge, planned and suggested sessions of the next six days, at most three, with
+  "Tomorrow 19:45" or the weekday.
+* While the planner runs for the first time the card holds a loading indicator (D73): a dumbbell that lifts and settles
+  over its shadow, with "Warming up the planner…", "Counting this week's sets…" and "Weighing today's options…" fading
+  one into the next every two seconds, announced once as "Loading". A rerun (another time, a new session) keeps the card
+  it replaces until the new one is ready.
+* The minutes of a running session and "still open" follow the clock, and the day changes at midnight. Back in the app
+  after more than ten minutes, everything is read again, so a session is never built from old readiness.
+
+"Log a session anyway" (hard rest) opens the Change sheet with a red banner: "This breaks the rest day before your
+test." The session is logged; the challenge decides what it means for the test. The challenge engine logs
+`rule_override` (CHALLENGE_ENGINE section 8.5); any further consequence (for example for the test's validity) is decided
+by the definition's rules. This respects D10 (challenge hard constraints are always enforced in what the app recommends
+and plans) and P10 (logging is never blocked).
+
+**Wireframe: nothing planned, two home exercises due.**
 
 ```
 +-------------------------------------+
-| Thu 8 Oct              Week 41  (i) |
-| OAP block 1 · week 5 · deload + test|
+| Tuesday                   5 January |
+| [M] [T] [W] [T] [F] [S] [S]         |
+|  -   o   *   -   *   -   *          |
 | +---------------------------------+ |
-| | GYM TODAY 19:45 · OAP SESSION A | |
-| | Deload week: sets halved,       | |
-| | loads kept                      | |
-| | Assisted 1-arm  3x3/arm  40 lb  | |
-| | Weighted pull-up 2x4 BW+22.5 kg | |
-| | Top hold, 90-degree hold, ...   | |
+| | (Nothing planned, this fits best)||
+| |                                 | |
+| | Legs + push                     | |
 | | ~55 min                         | |
-| | [Planned 19:45] [C 48 h ago]    | |
-| | [Test Sun 13:00]          Why > | |
-| | Time: (85 min) 45 60 75 90+     | |
-| | Other options >                 | |
+| | Quads have had 0 of 6 sets this | |
+| | week.                           | |
+| |                                 | |
+| | (6 exercises v)  (Change)       | |
 | +---------------------------------+ |
-| HOME                                |
-| [-] 2-arm hang   skipped: session A |
-| [Start] 1-arm plank 17:30 3x20 s/sd |
-| WEEK  M  T  W  T  F  S  S           |
-|       -  v  -  *  -  x  T           |
-| [========= Start Session A ========]|
-+-------------------------------------+
-| Today  Week  Exercises  Chall.  You |
-+-------------------------------------+
-```
-
-The item preview lists at most 3 exercise lines plus "...". Exact sets, loads and the remaining
-items come from `challenge.materialize` in the current mode (`test_pending`, which inherits the
-deload transform). The "85 min" chip is the calendar budget: the 19:45-21:15 event is training time (travel
-happens before it; the user's events say "leave 19:35"), so its 90 min minus the 5 min changeover
-(F11, C49). Because 85 is not a standard chip, it is shown first and preselected (19.1.2).
-
-As built (D70, D87), a challenge day shows no Today card: the challenge tile holds the session, its Start and the
-habits, and the add-on after C and A is not asked for on Today. It is built at Start with the week plan's family and
-chosen or skipped only on the session's add-on header ("ADD-ON · LEGS · ~15 min", 11.4).
-
-**Wireframe: OPTIONAL, close call (Wednesday with the synthetic inputs of GF-UX-01).**
-
-```
-+-------------------------------------+
-| Wed 7 Oct              Week 41  (i) |
-| OAP block 1 · week 5 · deload + test|
+| | ( ) Two-arm hang                | |
+| |     17:15 · 4-5 sets, 2-3 min   | |
+| | (t) One-arm plank       (Start) | |
 | +---------------------------------+ |
-| | NO GYM PLANNED. IF YOU GO TODAY:| |
-| | (o) Legs + push     ~55 min   > | |
-| |   [Quads 0/6 wk] [Deload week]  | |
-| |   [Pull rests for A tomorrow]   | |
-| | ( ) Legs            ~45 min   > | |
-| | ( ) Push            ~40 min   > | |
-| | Not today: Pull. Session A is   | |
-| | tomorrow 19:45; lats, biceps    | |
-| | and forearms are protected. Why>| |
-| | Time:  45  60  (75)  90+        | |
-| | Plan it in calendar             | |
-| +---------------------------------+ |
-| HOME                                |
-| [ ] 2-arm hang  17:15  deload: half |
-| WEEK  M  T  W  T  F  S  S           |
-|       -  v  o  *  -  x  T           |
-| [======= Start legs + push ========]|
+| | 78.4 kg      | | Past sessions  | |
+| [====== > Start legs + push =======]|
++-------------------------------------+
+|     Today       Plan      Settings  |
 +-------------------------------------+
 ```
 
-The radio marks which option the Start button starts; tapping another option row moves it. The
-chevron `>` opens that option's preview (exercise list from `select` + `rx`, est. minutes from
-`time`).
-
-**Wireframe: REST, soft (the real Wed 7 Oct, ALGORITHMS_PLANNING section 21.9, GF-UX-27).** With the
-real week's inputs the planner puts the general session on Friday, because a Wednesday session would take
-the legs out of Thursday's add-on. Wednesday, the day before session A, is still allowed for legs and
-push (D15, C50): "Train anyway" lists those options.
-
-```
-+-------------------------------------+
-| Wed 7 Oct              Week 41  (i) |
-| OAP block 1 · week 5 · deload + test|
-| +---------------------------------+ |
-| | REST TODAY                      | |
-| | [A Thu 19:45]                   | |
-| | [Legs + push + rear delts fits  | |
-| |  better on Fri]                 | |
-| | Not today: Pull. Session A is   | |
-| | tomorrow 19:45; lats, biceps    | |
-| | and forearms are protected.     | |
-| | Upper back: light pull only.Why>| |
-| | Train anyway >                  | |
-| +---------------------------------+ |
-| HOME                                |
-| [ ] 2-arm hang  17:15  deload: half |
-| WEEK  M  T  W  T  F  S  S           |
-|       -  v  -  *  o  x  T           |
-+-------------------------------------+
-```
-
-**Wireframe: REST, hard (Sat 10 Oct).**
-
-```
-+-------------------------------------+
-| Sat 10 Oct             Week 41  (i) |
-| +---------------------------------+ |
-| | REST TODAY                      | |
-| | Test day tomorrow 13:00.        | |
-| | OAP rule: no gym the day before | |
-| | a test.                   Why > | |
-| +---------------------------------+ |
-| HOME                                |
-| [ ] 2-arm hang  17:15  deload: half |
-| WEEK  M  T  W  T  F  S  S           |
-|       -  v  -  v  -  x  T           |
-+-------------------------------------+
-```
-
-**Wireframe: DONE.**
+**Wireframe: the day before a test.**
 
 ```
 | +---------------------------------+ |
-| | SESSION A DONE                  | |
-| | 68 min · 13 sets · 1 new best   | |
-| | Next: Sun 11 Oct, Test day 13:00| |
-| | View summary >                  | |
+| | (Deload week)                   | |
+| | Rest day                        | |
+| | Your test is tomorrow at 11:00. | |
+| | No gym the day before.          | |
+| | Test day        Tomorrow 11:00  | |
 | +---------------------------------+ |
+|        Log a session anyway         |
 ```
 
-**Wireframe: IN_PROGRESS** (also shown while the mini-bar is visible):
+On a challenge day the add-on after C and A is not asked for on Today (D87). It is built at Start with the week plan's
+family and chosen or skipped only on the session's add-on header ("ADD-ON · LEGS · ~15 min", 11.4).
 
-```
-| +---------------------------------+ |
-| | SESSION A IN PROGRESS           | |
-| | 32:10 · 6 of 13 sets · Rest 1:42| |
-| +---------------------------------+ |
-| [========== Resume session ========]|
-```
+### 9.4 Time you have (F11)
 
-### 9.4 Time-budget chips (F11)
-
-* Chips: an optional calendar chip, then `45 min`, `60 min`, `75 min`, `90+ min`. "90+ min" means no trimming.
-  Every chip is labelled "<minutes> min", the calendar chip too: no "cal" suffix, no icon (D91).
-  The chips stay on one line; the row scrolls horizontally when they do not fit.
+* The choice stands in the Change and Custom sheets as equal chips: an optional calendar chip, then `45 min`, `60 min`,
+  `75 min`, `90+ min`. "90+ min" means no trimming. Every chip is labelled "<minutes> min", the calendar chip too: no
+  "cal" suffix, no icon (D91). Four chips stand on one line, five on two, and with large text two stand next to each other.
 * If today's planned event has a length, the calendar budget is `event duration - 5 min changeover`
   (F11, C49: calendar gym events are training time; travel happens before them). When that equals a
   standard value, the standard chip is preselected (an 80-min event preselects `75 min`);
   otherwise an extra chip is shown first and preselected (the usual 19:45-21:15 events give `85 min`).
 * Without a calendar event, the user's default (75 min) is preselected.
-* Selecting a chip re-runs session build for the selected option (L6: `select` with the budget, then
-  `time` trimming in the UI-02 tier order, C19). The card updates its est. minutes and shows what
-  was trimmed as one line: "To fit 60 min: 1 set fewer on lateral raise; calf raise left out."
-* If the core (tier 0: challenge items, prehab, safety work) does not fit, the card shows the two
-  choices provided by `time`: "Short version (core sets halved)" or "Pick another day".
-* Emits `time_budget_selected {minutes, source: calendar|chip|default, trimmed_count,
-  core_does_not_fit}`.
+* Selecting a chip re-runs the planner and the session build for that time (L6: `select` with the budget, then
+  `time` trimming in the UI-02 tier order, C19); the card shows the new minutes and exercises. What was trimmed is not
+  explained on Today.
+* The time counts for the sessions the app builds. A challenge session takes the time its program sets, so the chips are
+  hidden while it is the chosen session.
+* The choice holds for the day.
 
-### 9.5 Other options and the template picker (C35)
+### 9.5 Change and the custom session (C35, D166)
 
-In the built app (D70) "Other options" and "Train anyway" open the New session sheet (D62) instead: today's ranked
-options with their reason chips on top, then the "Not today" lines, the type and time chips, Empty and Repeat; the
-day's challenge session stays on the Today card. As specified for a new account, "Other options" opens the Template
-picker sheet (16.9), which lists:
+**Change** is one sheet with every other choice of the day:
 
-1. The ranked options from `today`, in score order, with their reason chips.
-2. Challenge slots (A / B / C / Test) with a status per slot ("due this week", "done Tue", "not
-   allowed today: rest day before test").
-3. Family combinations (Push, Pull, Legs, Push + Legs, Pull + Legs, Upper, Full body, Core) built on
-   demand by `select`, with notes from `warnings` and `safety` (for example "Pull: protected window
-   before Session A").
-4. "Empty session" (log anything).
+1. A red banner on a hard rest day (9.3).
+2. "Suggested": a tile for each session the engine offers today, the card's own first (at most three), then "Custom" as
+   the last tile. A tile has the name in bold and the time on its own quieter line, so the two never read as one text;
+   the chosen tile is filled. On a challenge day the only suggestion is that session.
+3. "Not today: pull (session C tomorrow)": the parts the suggestions leave out and why, at most two.
+4. "Time you have" (9.4).
+5. "Something else": "Do session C today" when the challenge allows it, "Empty session", and "Repeat past session", which
+   opens the list of past sessions.
+6. "Add to calendar" for the engine's own suggestion (D82 (3)), with Undo.
 
-Starting any template creates a session whose challenge `session.completed` event later fires on
+Tapping a tile or a time changes the card behind the sheet at once; "Done" closes the sheet and the main button starts the
+session. The three choices of "Something else" start directly. After a choice on a rest day or a finished day, the sheet
+also offers the way back: "Rest after all" or "Never mind". The choice holds until the session starts or the day ends.
+The card then says "Your choice" (or keeps the time of the planned gym event), and next to an open challenge session
+"Session A stays open this week."
+
+**Custom session** opens from the "Custom" tile, in the same sheet with a back arrow:
+
+1. "What to train": Legs, Push, Pull and Core, each with the muscles it means. Any combination can be ticked, 15 in all.
+2. "Time you have" (9.4).
+3. The session it gives: its name, its minutes and its exercise names, rebuilt with every tap.
+4. "Use legs + pull + core", which puts it on the card.
+
+Nothing is locked, also not while a challenge is active. A part that disturbs the challenge shows why in amber instead of
+its muscles ("Session C tomorrow"). Once it is ticked, a warning says what it costs ("Pull today can weaken session C
+tomorrow."), the card repeats that sentence, and the main button turns grey. The warning follows the nearest challenge
+session: today's, tomorrow's, then yesterday's. A safety protocol is different: the hint reads "Light only", the warning
+is red ("Elbow protocol: only light two-arm pulls."), and the session that is built keeps the protocol's limits
+(ALGORITHMS_PLANNING 7.10, C33). On a hard rest day the red banner of 9.3 stands here too.
+
+The names are the same everywhere: the picked parts in the order legs, push, pull ("Legs + pull"), "Upper body" for push
+and pull, "Full body" for all three, and "+ core" when core is picked with them.
+
+Starting any session creates a session whose challenge `session.completed` event later fires on
 the template slot, not on the calendar (C35). A calendar event on the same local date within +/- 3 h
 is linked after the session (C35); the link can be changed in the Session Summary.
 
 ### 9.6 Home habits checklist
 
 Home habits are tiny sessions (`workout_sessions.kind = home`, C34) defined by the active challenge
-(D4: the daily hang and the plank become in-app reminders). Each habit row:
+(D4: the daily hang and the plank become in-app reminders). Today shows the ones that are due or done, one row each in one
+tile; a habit that is skipped or off today has no row (D166), and without rows there is no tile. A row holds the name and,
+below it, the time and the dose:
 
 ```
-| [ ] 2-arm hang   17:15   4-5 sets, 1-1.5 min total (deload: half) |
+| ( ) Two-arm hang                              |
+|     17:15 · measure today · 4-5 sets, 2-3 min |
 ```
 
-* The checkbox is a 48 dp target. Its meaning depends on the habit:
+* The round checkbox is a 48 dp target. Its meaning depends on the habit:
   * Daily two-arm hang: checking it logs the habit as done as prescribed (quick-done), because the
-    hang's progression does not depend on per-set results. Undo snackbar.
-  * One-arm plank: the checkbox is replaced by a "Start" chip, because the plank progression rule
+    hang's progression does not depend on per-set results. The row offers "Undo" for a few seconds.
+  * One-arm plank: the checkbox is replaced by a timer icon and a "Start" button, because the plank progression rule
     needs per-set seconds and the hip-rotation flag (quick-done would feed the rule assumed-clean
     data). Confirmed by the user (D33).
 * Tapping the row (not the checkbox) opens the home mini-session (a Live Session with
   `kind = home`): hold timer, felt chips, flags, and no rest alarm unless the habit defines a rest.
-* Rows show the habit's state for today: due, done (time), skipped with the reason from the
-  definition ("skipped: session A today", "off: elbow protocol"), or scaled ("deload: half").
+* The dose is today's own, also when the mode scales it (half of it in a deload week).
 * A weekly "measure your best time fresh" instance of the hang (from the Todoist rule imported in
-  D4) shows a "Measure today" badge on the day the definition schedules it.
+  D4) shows "measure today" in its line on the day the definition schedules it.
 * Fed by: `challenge.materialize` (habits for today, skip and scale rules), `safety` (disabled in
   injury mode). Writes a home session; the challenge receives `habit.completed` (challenge_events).
 * The habit's own exercise added to a free gym session on a day the habit is due (the daily hang
@@ -1604,16 +1560,16 @@ Home habits are tiny sessions (`workout_sessions.kind = home`, C34) defined by t
 
 ### 9.7 Week strip
 
-Seven 48 dp cells, Monday to Sunday (ISO week, F18), today outlined. Symbols, each with a text label
-for accessibility: `v` done, `*` planned in the calendar, `o` recommended but not in the calendar, `x`
-blocked (hard rest), `-` rest or nothing, `T` test day, `!` conflict (for example the calendar says
-test day but the test is postponed, C36). Tapping the strip opens the Week tab scrolled to that day.
+Seven cells of at least 52 dp high, Monday to Sunday (ISO week, F18), today filled in the accent colour. Each has the day's
+letter and one mark, and is announced as a sentence ("Wednesday, planned"): a check for trained, a flag for a test, a
+filled dot for a planned session (calendar or challenge), a ring for a suggested one, and a dash for rest, which includes
+a blocked day. Home exercises do not count as trained. Tapping a day opens Plan at that day.
 A swipe shows next ISO week's provisional plan (D70): challenge sessions placed by the calendar or
-`challenge.plan`, recommended general sessions as `o`. Fed by `weekplan` and the session store.
+`challenge.plan`, and the recommended general sessions as a ring. Fed by `weekplan` and the session store.
 
 ### 9.8 Starting a session
 
-1. The user taps Start.
+1. The user taps the main button, which starts what the card shows.
 2. If any pre-session prompt is due (section 19.4), the Readiness sheet (16.3) opens: readiness,
    elbow check, soreness. It has its own "Start" button; every answer is optional.
 3. Answers are applied before the first exercise is shown: an elbow trace (score 1 or more) makes
@@ -1626,10 +1582,11 @@ A swipe shows next ISO week's provisional plan (D70): challenge sessions placed 
 
 ### 9.9 Empty, error and offline states
 
-* No goals and no challenge: SETUP_NEEDED.
-* No calendar permission: the card works without planned events; a muted line says "Not reading your
-  calendar" with "Connect".
-* Engine error: the ENGINE_ERROR state (7.5).
+* No goals and no challenge: `SETUP_NEEDED`, with "Train without goals" for who only wants to log.
+* A challenge but no goals: the card works, and the notices offer to set goals.
+* No calendar permission: the card works without planned events; the calendar's state stands on Plan and in Settings.
+* Engine error, or a challenge that could not be read: the `ENGINE_ERROR` card (7.5). The home exercises, the bodyweight,
+  the history and the Change sheet keep working.
 * Offline: no visible difference (everything is local).
 * Local-only (D152): no visible difference either, except that no sync line ever shows (9.2).
 
@@ -3725,10 +3682,10 @@ Keypad in kg with 0.1 step, prefilled with the last weigh-in, "Save". Context: r
 Copy: "Weigh yourself at a similar time of day, on the same scale." Writes a bodyweight observation;
 `bodyweight` recomputes the EWMA (C32). Emits `prompt_answered {prompt: weigh_in}`.
 
-### 16.9 Template picker sheet (`sheet.template`)
+### 16.9 Change sheet and custom session (`sheet.template`)
 
-See 9.5. Sections: ranked options, challenge slots (with status), family combinations, empty
-session. Emits `template_picked {kind, slot_or_type, rank}`.
+See 9.5 (D166). It replaces the template picker and the New session sheet (D62): suggested sessions, the custom session,
+the time, "Do session C today", an empty session, "Repeat past session" and "Add to calendar". Emits `template_picked {kind, slot_or_type, rank}`.
 
 ### 16.10 Day sheet (`sheet.day`)
 
@@ -3955,7 +3912,8 @@ precedence classes (C53). The card states, titles and actions are section 9.3 of
 * DONE card: "Next: <date>, <slot> <time>" from `weekplan` when the next fixed session lies within
   `next_lookahead_days`.
 * Selecting another option row in the OPTIONAL CLOSE card moves the Start target to that option. This is
-  a UI state change logged as `today_action {action: select_alt, rank}`; it does not re-run the module.
+  a UI state change logged as `today_action {action: select_alt, rank}`; it does not re-run the module. Since D166 the
+  options stand as tiles in the Change sheet (9.5) and the card shows the close call as one sentence.
 * A reason code that this document has no template for (19.1.1) is rendered as `{code}` in muted style
   and listed in `today_card_shown.unknown_codes`, so the app keeps working when the engine is newer than
   the strings.
@@ -4747,7 +4705,7 @@ sent as null.
 | event_type | Category | Emitted when | Entity | Payload |
 |---|---|---|---|---|
 | `today_card_shown` | today | the Today card is rendered with a new state or new inputs (not on every recomposition) | recommendation | `state`, `verdict` (TRAIN, REST_SOFT, REST_HARD, C53), `variant`, `options[{option_id, type, score}]`, `chips[{code, class}]`, `confidence` (clear, close)?, `primary_option_id`?, `calendar_instance_keys[]`, `unknown_codes[]`, `inputs_hash` (module `ui.todaycard`) |
-| `today_action` | today | any Today card action | recommendation | `action` (start_primary, start_alt, select_alt, start_anyway, rest_today, train_anyway, log_anyway, plan_it, other_options, preview, postpone, retry, start_empty, view_summary, continue_setup, resume), `rank`?, `latency_ms` |
+| `today_action` | today | any Today card action | recommendation | `action` (start_primary, start_alt, select_alt, start_anyway, rest_today, train_anyway, log_anyway, plan_it, other_options, preview, postpone, retry, start_empty, start_custom, view_summary, continue_setup, resume), `rank`?, `latency_ms` |
 | `time_budget_selected` | week | a budget chip is selected (or preselected at Start) | block | `minutes`? (absent = no limit), `source` (calendar, chip, default), `trimmed_count`, `core_does_not_fit` |
 | `session_trimmed` | week | `time` trims a block to its budget (C19) | block | `block_id`, `budget_min`, `trimmed[{exercise_id, sets_removed, removed}]`, `core_does_not_fit` |
 | `template_picked` | today | Template picker selection | none | `kind` (ranked_option, challenge_slot, family_combo, empty), `slot_or_type`, `rank`? |

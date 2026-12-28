@@ -2978,7 +2978,7 @@ already follows the resolution.
 | Package | Contents |
 |---------|----------|
 | `core/det` | `Det` (StrictMath wrappers, `cmpScore`, `TIE_EPS`), `Grid`, `Canon` (A3.4), `Jcs` (RFC 8785 writer over `JsonElement`), `Sha256Hex`, `Erfc` (B14) |
-| `core/params` | `ParamSpec`, `ParamView` (read tracking), `ParamsValidator`, `ParamsResolver` (A8.4; pure, receives rows) |
+| `core/params` | `ParamSpec`, `ParamView` (read tracking; safe to read from several threads at once), `ParamsValidator`, `ParamsResolver` (A8.4; pure, receives rows) |
 | `core/trace` | `DecisionTrace`, `TraceStep`, `ReasonChip`, `Warning`, `Severity`, `EvidenceGrade`, `EngineError` |
 | (package root) | `EngineVersion.kt`: `dev.fitnessapp.algo.EngineVersion` (`ENGINE_VERSION = "1.0.0"`, A7, C68) |
 | `core/registry` | `ModuleRef`, `ModuleRegistry` (all 51 ids, versions, param ownership) |
