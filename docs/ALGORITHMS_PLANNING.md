@@ -2323,6 +2323,12 @@ credit a protected group or region inside a window, but it is not banned from th
 reading of CHALLENGE_ENGINE GF-CE-36 (reverse pec deck allowed on the day before A, when the goals ask for it). Add-on
 blocks are on challenge days, not gap days; their own slot filters apply.
 
+The safety state's tags (C33) hold on every day, whatever the day's other rules are. They matter most on a challenge day:
+it has no gap-day tags and no light-pull rule, so during the elbow protocol nothing else keeps grip and elbow-flexor work
+out of a general session there. The app joins them with the gap day's tags in one place
+(`ChallengeConstraints.forbiddenSessionTags`), which the session builder, the add-ons, the live session's swaps and the
+week plan's group availability read (`SafetyTagsTest`).
+
 ### 12.4 Group availability (for the allocator)
 
 `groupAvailability(dayConstraints)[g] = ∃ e in the pool built with the day's constraints (preferences ignored except

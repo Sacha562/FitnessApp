@@ -28,9 +28,9 @@ import dev.fitnessapp.algo.selection.elig.AddOnFilter
 import dev.fitnessapp.algo.selection.elig.Elig
 import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.elig.HardWindow
-import dev.fitnessapp.algo.selection.elig.LightPullRule
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
+import dev.fitnessapp.app.ui.live.ChallengeConstraints
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
 import kotlinx.coroutines.Dispatchers
@@ -269,12 +269,7 @@ object WeekPlans {
         gapDay: Boolean, gapTags: List<String>, hard: List<HardWindow>,
     ): EligContext {
         if (contract == null) return EligContext(availableStations = stations, prefs = prefs)
-        val p = c.params.fork()
-        return EligContext(
-            availableStations = stations, prefs = prefs, jointFlags = contract.jointFlags, forbidExerciseTags = contract.forbiddenExerciseTags,
-            gapDay = gapDay, forbiddenSessionTags = gapTags, hardWindows = hard,
-            lightPull = LightPullRule(p.int("challenge.contract.gap_day_pull_max_grip_demand"), p.double("challenge.contract.gap_day_pull_biceps_coef_below")),
-        )
+        return ChallengeConstraints.eligContext(contract, stations, prefs, c.params.fork(), gapDay, gapTags, hard)
     }
 
     private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")

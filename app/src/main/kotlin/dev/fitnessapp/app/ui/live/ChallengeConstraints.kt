@@ -2,9 +2,11 @@ package dev.fitnessapp.app.ui.live
 
 import dev.fitnessapp.app.platform.AppClock
 import dev.fitnessapp.algo.challenge.cds.ProtectedWindowSpec
+import dev.fitnessapp.algo.challenge.contract.ChallengeContract
 import dev.fitnessapp.algo.challenge.contract.ContractBuilder
 import dev.fitnessapp.algo.challenge.enrollment.EnrollmentState
 import dev.fitnessapp.algo.common.Groups
+import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.planning.SessionTagRule
 import dev.fitnessapp.algo.prescription.warnings.ConstraintFacts
 import dev.fitnessapp.algo.prescription.warnings.Warning
@@ -41,7 +43,7 @@ object ChallengeConstraints {
 
     /** What the active challenge says about a session's day and time (C11, C12, C33, C34); null without an active one. */
     class Day(
-        val contract: dev.fitnessapp.algo.challenge.contract.ChallengeContract,
+        val contract: ChallengeContract,
         val restDay: Boolean,
         val challengeDay: Boolean,
         val gapTags: List<String>,
@@ -56,7 +58,18 @@ object ChallengeConstraints {
         val restDaySlots: List<String> = emptyList(),
         /** The gap day's light-pull rule applies (C50): not on a challenge day, nor when the user picked pull themself (D166). */
         val gapDay: Boolean = !challengeDay,
-    )
+    ) {
+        /** The session tags no general work of the day may carry: the gap day's and the safety state's ([forbiddenSessionTags]). */
+        val forbiddenSessionTags: List<String> get() = forbiddenSessionTags(contract, gapTags)
+    }
+
+    /**
+     * The day's forbidden session tags (ALGORITHMS_PLANNING 12.3): the gap rule's [gapTags] (C11) and the safety
+     * state's from the [contract] (C33). The one place that joins them: suggested sessions, add-ons, swaps and the week
+     * plan's availability all read it. A challenge day has no gap tags and no light-pull rule, so there the safety state's
+     * tags are the only thing that keeps grip and elbow-flexor work out during the elbow protocol.
+     */
+    fun forbiddenSessionTags(contract: ChallengeContract, gapTags: List<String>): List<String> = (gapTags + contract.forbiddenSessionTags).distinct()
 
     suspend fun day(c: AppContainer, session: WorkoutSessionEntity): Day? {
         val d = day(
@@ -122,25 +135,32 @@ object ChallengeConstraints {
 
     /**
      * ELIG-1's constraints for a general exercise of [session] (12.2, D53): stations, preferences, the contract's joint
-     * flags and forbidden tags, the gap day's session tags and light pull (C50), the hard windows and the add-on slot.
+     * flags and forbidden tags, the day's forbidden session tags (C11, C33) and light pull (C50), the hard windows and the add-on slot.
      */
     suspend fun eligContext(c: AppContainer, session: WorkoutSessionEntity, prefs: Map<String, dev.fitnessapp.algo.selection.pref.PrefValue>): EligContext =
         eligContext(c, day(c, session), prefs)
 
     /** [eligContext] from a [Day] already read (null without an active challenge). */
-    suspend fun eligContext(c: AppContainer, d: Day?, prefs: Map<String, dev.fitnessapp.algo.selection.pref.PrefValue>): EligContext {
-        val stations = c.selection.stations()
+    suspend fun eligContext(c: AppContainer, d: Day?, prefs: Map<String, dev.fitnessapp.algo.selection.pref.PrefValue>): EligContext =
+        eligContext(d, c.selection.stations(), prefs, c.params.fork())
+
+    /** [eligContext] on the facts alone: the [stations] of the gym (null: not known), [prefs] and the params. */
+    internal fun eligContext(d: Day?, stations: Set<String>?, prefs: Map<String, dev.fitnessapp.algo.selection.pref.PrefValue>, p: ParamView): EligContext {
         if (d == null) return EligContext(availableStations = stations, prefs = prefs)
-        val p = c.params.fork()
-        return EligContext(
-            availableStations = stations, prefs = prefs, jointFlags = d.contract.jointFlags,
-            forbidExerciseTags = d.contract.forbiddenExerciseTags,
-            gapDay = d.gapDay, forbiddenSessionTags = d.gapTags,
-            hardWindows = d.windows.filter { !it.allGym }.map { HardWindow(it.id, it.groups, it.regions) },
-            lightPull = LightPullRule(p.int("challenge.contract.gap_day_pull_max_grip_demand"), p.double("challenge.contract.gap_day_pull_biceps_coef_below")),
-            addOn = d.addOnSlot?.let { AddOnFilter(it.allowPatterns, it.maxGripDemand, it.forbidGroups, emptyList()) },
-        )
+        return eligContext(
+            d.contract, stations, prefs, p, d.gapDay, d.gapTags, d.windows.filter { !it.allGym }.map { HardWindow(it.id, it.groups, it.regions) },
+        ).copy(addOn = d.addOnSlot?.let { AddOnFilter(it.allowPatterns, it.maxGripDemand, it.forbidGroups, emptyList()) })
     }
+
+    /** ELIG-1's context for a general session under [contract] (12.2), also for the days the week plan weighs. */
+    internal fun eligContext(
+        contract: ChallengeContract, stations: Set<String>?, prefs: Map<String, dev.fitnessapp.algo.selection.pref.PrefValue>, p: ParamView,
+        gapDay: Boolean, gapTags: List<String>, hard: List<HardWindow>,
+    ): EligContext = EligContext(
+        availableStations = stations, prefs = prefs, jointFlags = contract.jointFlags, forbidExerciseTags = contract.forbiddenExerciseTags,
+        gapDay = gapDay, forbiddenSessionTags = forbiddenSessionTags(contract, gapTags), hardWindows = hard,
+        lightPull = LightPullRule(p.int("challenge.contract.gap_day_pull_max_grip_demand"), p.double("challenge.contract.gap_day_pull_biceps_coef_below")),
+    )
 
     /**
      * WE-S4 for [session]: the rest-day notice once, from the start of a general gym session, also while it is still

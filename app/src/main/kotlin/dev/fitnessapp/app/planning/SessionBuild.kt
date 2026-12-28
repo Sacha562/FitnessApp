@@ -5,6 +5,7 @@ import dev.fitnessapp.algo.accounting.readiness.Dose
 import dev.fitnessapp.algo.accounting.readiness.Readiness
 import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.pipeline.BuildRequest
 import dev.fitnessapp.algo.pipeline.BuildResult
 import dev.fitnessapp.algo.pipeline.Building
@@ -14,6 +15,7 @@ import dev.fitnessapp.algo.planning.allocator.Allocation
 import dev.fitnessapp.algo.planning.allocator.Allocator
 import dev.fitnessapp.algo.planning.allocator.SessionType
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
+import dev.fitnessapp.algo.selection.catalog.Catalog
 import dev.fitnessapp.algo.selection.elig.AddOnFilter
 import dev.fitnessapp.algo.selection.elig.Elig
 import dev.fitnessapp.algo.selection.elig.EligContext
@@ -130,19 +132,26 @@ object SessionBuild {
         base(f, type, budgetMin, WarmupKind.GENERAL, f.elig, null, later)
 
     /** The request for the user's own mix of [families] ("LEGS", "PUSH", "PULL", "CORE"; 7.10, D166). */
-    fun pickRequest(c: AppContainer, f: Facts, families: Set<String>, budgetMin: Double): BuildRequest =
-        Building.pick(request(f, SessionType.ofFamilies(families), budgetMin), families, f.day?.contract?.forbiddenSessionTags.orEmpty().toSet(), c.params.fork())
+    fun pickRequest(c: AppContainer, f: Facts, families: Set<String>, budgetMin: Double): BuildRequest = pickRequest(f, families, budgetMin, c.params.fork())
+
+    internal fun pickRequest(f: Facts, families: Set<String>, budgetMin: Double, params: ParamView): BuildRequest {
+        // Only the gap day's tags can be lifted, so they go in alone; `Building.pick` adds the safety state's again.
+        val req = request(f, SessionType.ofFamilies(families), budgetMin).copy(forbiddenSessionTags = f.day?.gapTags.orEmpty().toSet())
+        return Building.pick(req, families, f.day?.contract?.forbiddenSessionTags.orEmpty().toSet(), params)
+    }
 
     /** A Today option's later session types for [type] (D78), null when today has no option of that type. */
     fun laterOf(today: dev.fitnessapp.algo.planning.today.TodayOptions?, type: SessionType): List<SessionType>? =
         today?.options?.firstOrNull { it.sessionType == type.code }?.laterTypes?.mapNotNull { runCatching { SessionType.of(it) }.getOrNull() }
 
     /** The request for an add-on of [type] (one of [ADD_ON_TYPES]) within [capacityMin] after the day's challenge session. */
-    fun addOnRequest(c: AppContainer, f: Facts, type: SessionType, capacityMin: Double): BuildRequest? {
+    fun addOnRequest(c: AppContainer, f: Facts, type: SessionType, capacityMin: Double): BuildRequest? = addOnRequest(f, type, capacityMin, c.catalogModel, c.params.fork())
+
+    internal fun addOnRequest(f: Facts, type: SessionType, capacityMin: Double, catalog: Catalog, params: ParamView): BuildRequest? {
         val slot = f.day?.addOnSlot ?: return null
         val familyGroups = type.families.flatMap { Groups.FAMILIES.getValue(it) }
         val elig = f.elig.copy(addOn = AddOnFilter(slot.allowPatterns, slot.maxGripDemand, slot.forbidGroups, familyGroups))
-        val allowed = Elig.groupAvailability(c.catalogModel, elig, c.params.fork()).filterValues { it }.keys
+        val allowed = Elig.groupAvailability(catalog, elig, params).filterValues { it }.keys
         val addOn = AddOnSlot(type.families.joinToString("+"), allowed, slot.forbidGroups.toSet(), slot.maxSets?.toDouble(), slot.minRir)
         val req = base(f, type, capacityMin, WarmupKind.ADDON, elig, addOn)
         return req.copy(forbiddenSessionTags = req.forbiddenSessionTags + slot.forbidSessionTags)
@@ -157,7 +166,7 @@ object SessionBuild {
             vBefore = Groups.CANONICAL.associateWith { (f.week.account.done[it]?.vhyp ?: 0.0) + (f.week.account.committed[it] ?: 0.0) },
             opp = opp(type, addOn != null, later ?: f.laterTypes), readiness = f.readiness, elig = elig,
             forbiddenGroups = (owned + windowGroups + addOn?.forbidGroups.orEmpty()).toSet(),
-            forbiddenSessionTags = d?.gapTags.orEmpty().toSet(), tagRules = d?.contract?.sessionTagRules?.let { SessionTagRule.parse(it) }.orEmpty(),
+            forbiddenSessionTags = d?.forbiddenSessionTags.orEmpty().toSet(), tagRules = d?.contract?.sessionTagRules?.let { SessionTagRule.parse(it) }.orEmpty(),
             addOn = addOn, prefM = f.prefs.mapValues { it.value.m }, stations = f.stations, busyStations = f.busy,
         ).let { r ->
             // The mesocycle (D86 (3)): anchors in S0 of standalone sessions only, the K set and the rotated-out exercises.
