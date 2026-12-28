@@ -2160,8 +2160,8 @@ Why sheet) is UI-10 (`ui.warndisplay`, specified in ALGORITHMS_PLANNING 19.5 per
 
 M3.5 build note: the rules that read weekly targets, the time model or the week plan's volume (WE-V2, WE-V4 to V7,
 WE-P8, WE-L1) arrive with M4; WE-V1 and WE-V3 are implemented for their fixtures but not fed yet. WE-S3's repeat-pain
-advice waits for the wellness history read. WE-S4 on the phone covers the rest day before B or TEST (once per session, entity `session:<id>`, and not at all after
-"Log a session anyway" that day, D103), the hard
+advice waits for the wellness history read. WE-S4 on the phone covers the rest day and the `all_gym` window before TEST (one notice per general gym session, at its
+start, entity `session:<id>`, and not at all after "Log a session anyway" that day; D103, D164), the hard
 protected windows, the add-on block's forbidden groups and tags, and the gap-day tags with the C50 light-pull filter
 (a pull-family exercise outside that filter is WARN, a session tag the gap day keeps out is SAFETY). An enforced SAFETY
 (the engine clamped its own output) is shown in the notes with a dot, not in the safety slot, because there is
@@ -2187,7 +2187,7 @@ and REASON-1 events, `evidence_mode`.
 | WE-S1 | no_failure_high_risk | R3, D10, C45 | prescription or preference with `q* < 1` on a `high_risk` exercise (challenge items included, through their target RIR) -> clamped, SAFETY (enforced). A logged RIR 0 or `failed_rep` raises no notice (D96; until `warnings@1.3.0` it raised a SAFETY notice on working sets) | 1 | expert-opinion (elbow and tendon risk; D10 decision) | next set at a load predicted to leave `q*` in reserve (AUTO-1 machinery, outside the one-card limit) |
 | WE-S2 | load_jump_cap | R9, C15, D10, D13, C45 | engine prescription (MODEL, DOUBLE) above a cap -> clamped, SAFETY (enforced), except the DOUBLE one-step advance (C45, B9.14); a manual load above the cap -> SAFETY notice (logging never blocked); a challenge RULE-mode load above the generic cap -> **WARN** (not enforced, non-blocking, logged; D13, C45); not evaluated for HOLD-1 items (holds, plank plate; C70) | `(w - w_cap) / w_cap` | expert-opinion | the capped load (general); none for RULE items (the approved challenge rule wins) |
 | WE-S3 | pain_protocol | C33, REASON-1 | PainEvent -> stop exercise or joint (enforced by `safety`); 2 events in 14 days in one region -> advice | 1 | expert-opinion; not medical advice | stop / substitute |
-| WE-S4 | challenge_hard_constraint | C11, C12, D10 | the user adds an exercise with a tag forbidden in a hard protected window, or a gym session on a rest-day-before-B/TEST day -> SAFETY notice `rule_override` (the engine never recommends it) | 1 | per challenge definition | remove / move |
+| WE-S4 | challenge_hard_constraint | C11, C12, D10 | the user adds an exercise with a tag forbidden in a hard protected window, or a gym session on the rest day before TEST (one notice per session, D164) -> SAFETY notice `rule_override` (the engine never recommends it) | 1 | per challenge definition | remove / move |
 | WE-S5 | predicted_failure_next_set | D10 | in session, `high_risk` exercise, `rir_next(w_cur) < rx.min_q_high_risk` (1) -> SAFETY | `(1 - rir_next) / 1` clamped | expert-opinion | easier load |
 | WE-V1 | improve_weekly_low | W1 + R4, C14, D61 | goal improve: `x` = projected weekly fractional sets; `x < 10` INFO, `x < 6` WARN, `x < 3` STRONG; not raised while the week's DeloadPolicy is active (D61) | `(10 - x) / 10` | moderate (Pelland 2024/2026; ACSM 2026; Schoenfeld 2017 from memory, C29) | +1 set per exposure or one more exposure; shows `sqrt(x_new / x)` expected stimulus |
 | WE-V2 | maintain_insufficient | R4 + W5 | goal maintain: 0 hard sets in 10 days -> WARN; no set at RIR <= 3 and >= 85 % of the usual working load in 14 days -> WARN | 1 / `(0.85 - p) / 0.85` | moderate (Spiering 2021) | one hard set at usual load |

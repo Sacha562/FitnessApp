@@ -1,13 +1,13 @@
 {
     "persona": "stall",
     "proposals": "declined",
-    "definition": "oap@1.18.0",
-    "definition_jcs_sha256": "3a93e27a3127f782702dd784a6b119d3b5d0c9b8a9bc3d1e073635aaa7d6134d",
+    "definition": "oap@1.19.0",
+    "definition_jcs_sha256": "665d1e294728d4393b1209d116b64fa9709a72d6d6264fc09d479414c8fff5e8",
     "engine_version": "1.40.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 482,
     "audit_rows": 409,
-    "final_state_hash": "63e9340e8b0ad4339cf9091ef4c8502adccf3b02bfdf65ad9aae803b5d5024aa",
+    "final_state_hash": "bf2ca74d2d6e9a05bec173f0bfbebf574e534d1c8e25ea2727a2f1f7f5bd716d",
     "violations": [],
     "weeks": [
         {

@@ -26,7 +26,7 @@ object WarnTexts {
             "WE-S3" -> "Pain reported twice in two weeks in this area. Consider a substitute and get it checked if it persists."
             "WE-S4" -> when {
                 w.suggestion == "gap_day_light_pull" -> "$name: pull work on a challenge gap day; only light pull is planned here."
-                w.suggestion?.startsWith("rule_override:rest_day_before") == true -> "No gym session the day before session B or a test day."
+                w.suggestion?.startsWith("rule_override:rest_day_before") == true -> "No gym session the day before a test day."
                 w.suggestion?.startsWith("rule_override:gap_day") == true -> "$name: this makes today a pull or grip-heavy day, which the challenge keeps free."
                 else -> "$name: falls in a protected window before or after a challenge session."
             }

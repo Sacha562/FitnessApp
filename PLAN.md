@@ -69,7 +69,7 @@ Full list with reasoning: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 | Phone | **Xiaomi / OnePlus / Oppo class**: aggressive battery management, so the rest timer gets every reliability measure. |
 | Users | **Anyone can register** in the app on the dedicated fitness project (D151), behind a kill switch that returns it to allowlist-only access; the app also works **without an account**, local-only (D152). Everything is built generically, so nothing assumes the user is you. |
 | OAP program | **The app becomes the source of truth.** Current state is imported at cutover; Todoist session tasks are retired (after you confirm); the artifact becomes a frozen reference. |
-| Extra training | **Separate legs/push sessions are allowed** on challenge gap days, never the day before session B or a test day. Optional add-on blocks after C and A. Default max 4 gym visits/week. |
+| Extra training | **Separate legs/push sessions are allowed** on challenge gap days, never the day before a test day. Optional add-on blocks after C and A. Default max 4 gym visits/week. |
 | Muscle goals | **You set them in the app** (presets: legs only, no legs, pull focus with push+legs maintained, balanced, custom). |
 | OAP strength gates | **Your personal rep curve** decides the gate, not the ×1.10 rule. |
 | OAP rule gaps | **Proposals tagged `P`, each approved by you.** Everything you already wrote down runs as written. |
@@ -219,7 +219,7 @@ optional add-on blocks — a few hundred thousand cheap simulations, under a sec
 picks the plan with the best score: weekly volume utility per muscle (square-root shaped, weighted by
 your goals) minus penalties for violating protected windows, consecutive days, run timing and an
 extra-session cost. The cost term means the planner also tells you *how many* sessions are worth it
-(never more than your maximum, default 4). Every rest day carries a reason ("rest before session B",
+(never more than your maximum, default 4). Every rest day carries a reason ("rest before the test",
 "quads 62 % recovered", "no free slot").
 
 **"What is planned this week?" (R2).** The app reads your phone's synced Google Calendar through
@@ -341,7 +341,7 @@ general engine, progression/safety rules, in-session rules and onboarding steps.
   hang dropped first) and block heavy grip/elbow-flexor work in the general planner too.
 - **Coexistence with general training (D5).** The challenge owns lats, elbow flexors and forearms
   (≈ 20+ hard sets/week), so the general planner fills what you choose for legs, push and core: on
-  free gap days (never the day before B or a test day, never heavy grip within 24 h of A) and/or as
+  free gap days (never the day before a test day, never heavy grip within 24 h of A) and/or as
   add-on blocks after C and A. Add-on room is computed by the session-time model (booked event length
   − estimated challenge work − 5 min): roughly 20–35 min after C and 0–20 min after A depending on the
   week (more in deload weeks), recalibrated from your real set timestamps. A legs/push session on the day
@@ -801,7 +801,7 @@ everything else and its constants need real data.
 4. **The artifact's fixed test dates and Todoist's "every 5 weeks" disagree** after the postponement
    (8 Nov vs 15 Nov). The proposal is block-relative dates (15 Nov), which keeps every block 5 weeks.
 5. **No free gym day without relaxing the gap rule** — you chose to allow legs/push days on gap days;
-   the planner will still keep the day before B/test free and avoid grip work 24 h before A.
+   the planner will still keep the day before a test free and avoid grip work 24 h before A.
 6. **Your days move each week** (this week C Tue / A Thu instead of Wed / Fri). The app treats the
    calendar as the truth and only uses the preferred days as a fallback when it auto-writes sessions.
 7. **Logging discipline matters more than any algorithm.** Most of the app's intelligence depends on
