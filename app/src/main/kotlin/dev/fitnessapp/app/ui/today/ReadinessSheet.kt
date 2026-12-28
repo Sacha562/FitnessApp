@@ -56,6 +56,13 @@ data class PreAnswers(
 data class PreSheet(val plan: PromptPlan, val elbowRequired: Boolean, val openedAtMs: Long, val slot: String? = null)
 
 /**
+ * What the elbow answer did: the [notice] to show (kind, text), and whether the challenge changed its mode. The mode decides
+ * the exercises, session tags and joints the challenge forbids (`integration.modeEffects`), so a changed one makes every
+ * session built before the answer out of date.
+ */
+class ElbowResult(val notice: Pair<String, String>?, val modeChanged: Boolean)
+
+/**
  * The pre-session prompts (UX 16.3, 19.4) around a session start: the planned direct FS that picks the soreness rows,
  * the elbow check run through `safety` and the challenge before the session is materialized, and the record of the
  * sheet once the session exists.
@@ -94,16 +101,18 @@ object PreSession {
 
     /**
      * The elbow answer before the session starts: with a running challenge its rules run on it (a stop signal enters the
-     * elbow protocol, C33); returns the notice to show (kind, text), if any.
+     * elbow protocol, C33). A general session built before the answer is built again when [ElbowResult.modeChanged].
      */
-    suspend fun elbow(c: AppContainer, score: Int, symptoms: List<String>): Pair<String, String>? {
+    suspend fun elbow(c: AppContainer, score: Int, symptoms: List<String>): ElbowResult {
         val e = c.challenges.open().firstOrNull { it.status == "active" }
         if (e == null) {
             c.prompts.elbowOnly(score, symptoms)
-            return null
+            return ElbowResult(null, modeChanged = false)
         }
-        val out = runCatching { c.challengeSessions.elbowCheck(e.id, score, symptoms) }.getOrNull() ?: return null
-        return out.notifications.firstOrNull { it.kind == "stop" || it.kind == "warn" }?.let { n -> n.kind to ChallengeTexts.message(out.folded.def, n) }
+        val before = runCatching { c.challenges.folded(e.id).state.mode }.getOrNull()
+        val out = runCatching { c.challengeSessions.elbowCheck(e.id, score, symptoms) }.getOrNull() ?: return ElbowResult(null, modeChanged = false)
+        val notice = out.notifications.firstOrNull { it.kind == "stop" || it.kind == "warn" }?.let { n -> n.kind to ChallengeTexts.message(out.folded.def, n) }
+        return ElbowResult(notice, modeChanged = out.folded.state.mode != before)
     }
 
     /** Records the sheet for the started session: shown items, the answers, and the skips (user, budget, reduced). */

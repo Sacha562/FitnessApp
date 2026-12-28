@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -127,13 +128,12 @@ fun TodayRoute(
     val slotSheet by vm.sheet.collectAsState()
 
     // The user's own choice and its minutes hold for the day they were made on.
-    var ownCode by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
-    var chipMin by rememberSaveable(today.toString()) { mutableStateOf<Int?>(null) }
+    var ownCode by rememberForDay<String>(today)
+    var chipMin by rememberForDay<Int>(today)
     val own = OwnPick.decode(ownCode)
     var sheet by rememberSaveable { mutableStateOf(TodaySheet.NONE) }
     var mix by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var starting by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var weighIn by remember { mutableStateOf(false) }
     // The readiness sheet of a general session (UX 16.3) with the start waiting behind it.
     var ready by remember { mutableStateOf<Pair<PreSheet, GeneralStart>?>(null) }
@@ -180,17 +180,19 @@ fun TodayRoute(
     }
     LaunchedEffect(active?.id) { if (active != null) ownCode = null }
 
-    // The sessions the card and the sheets show, built once per plan and choice.
-    val builds = remember(plan?.options, planFailed) { TodayBuilds(c, plan?.options, plan?.week?.plan) }
+    // The sessions the card and the sheets show, built once per plan and choice. When the challenge's mode changes here,
+    // everything built before it is dropped at once: its limits are other ones now, also when the new plan equals the old.
+    var modeTick by remember { mutableIntStateOf(0) }
+    val builds = remember(plan?.options, planFailed, modeTick) { TodayBuilds(c, plan?.options, plan?.week?.plan) }
     val chip = plan?.chip
     val fallbackMin = profile?.default_session_min ?: DEFAULT_MIN
     val minutes = chip?.minutes ?: chipMin ?: plan?.options?.budgetMin?.toInt() ?: fallbackMin
     val source = chip?.source ?: plan?.options?.budgetSource ?: "default"
     val primary = plan?.card?.primary?.sessionType?.let { OwnPick.Type(it) }
-    val primaryBuilt = rememberBuild(builds, primary, minutes, source)
-    val ownBuilt = rememberBuild(builds, own, minutes, source)
+    val primaryBuilt = rememberBuild(builds, modeTick, primary, minutes, source)
+    val ownBuilt = rememberBuild(builds, modeTick, own, minutes, source)
     val mixPick = mix.toSet().takeIf { it.isNotEmpty() && sheet == TodaySheet.CUSTOM }?.let { OwnPick.Mix(it) }
-    val mixBuilt = rememberBuild(builds, mixPick, minutes, source)
+    val mixBuilt = rememberBuild(builds, modeTick, mixPick, minutes, source)
 
     val weeks = listOfNotNull(plan?.week?.plan, plan?.next)
     val trained = gym.filter { it.challenge_slot != null }.groupBy({ LocalDate.parse(it.local_date) }, { it.challenge_slot!! })
@@ -215,11 +217,22 @@ fun TodayRoute(
 
     fun log(action: String, rank: Int = 0) = scope.launch { runCatching { TodayPlans.action(c, action, rank) } }
 
-    /** Starts a general session (an empty one, a Repeat or a built one, D62) and records the readiness sheet. */
+    /**
+     * Starts a general session (an empty one, a Repeat or a built one, D62) and records the readiness sheet. An elbow
+     * answer that switches a protocol on or off stops the start (UX 9.8, C33): the card then shows the message and the
+     * session that is left, built after the answer, and the user starts that one.
+     */
     fun launchGeneral(g: GeneralStart, s: PreSheet?, a: PreAnswers) {
         starting = true
         scope.launch {
-            a.elbow?.let { score -> notice = PreSession.elbow(c, score, a.symptoms) }
+            val elbow = a.elbow?.let { score -> PreSession.elbow(c, score, a.symptoms) }
+            elbow?.notice?.let(vm::tell)
+            if (elbow?.modeChanged == true) {
+                modeTick++
+                planTick++
+                starting = false
+                return@launch
+            }
             val id = if (g.built != null) {
                 val b = g.built
                 c.sessionRepository.startBuilt(c.params, SessionBuild.items(c, b.result), SessionBuild.families(b.result, c, b.pick), b.budgetMin, b.budgetSource)
@@ -269,7 +282,7 @@ fun TodayRoute(
             val b = runCatching { builds.build(pick, minutes, source) }.getOrNull()
             starting = false
             if (b == null || b.result.exercises.isEmpty()) {
-                sheet = TodaySheet.CHANGE
+                // Not with a sheet open: it would cover the reason.
                 snackbar.showSnackbar(UiTrim.emptyText(b?.result))
                 return@launch
             }
@@ -308,7 +321,6 @@ fun TodayRoute(
         else weeks.map { w -> UiToday.strip(w, today, gym.map { LocalDate.parse(it.local_date) }.toSet()) },
         safety = challenge?.safety,
         messages = listOfNotNull(
-            notice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn") { notice = null } },
             challengeNotice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn", vm::dismissNotice) },
         ),
         notices = statusNotices(c, syncing, signedOut, onOpenSync, onOpenReliability, onOpenEquipment, onSignIn) + listOfNotNull(
@@ -413,16 +425,39 @@ fun TodayRoute(
     }
 }
 
+/**
+ * State that holds for [day] only. What Android saves outlives the app's process and comes back whatever the day is then,
+ * so the value is saved with its day and one of another day counts as none. [T] must fit in a Bundle.
+ */
+@Composable
+internal fun <T : java.io.Serializable> rememberForDay(day: LocalDate): MutableState<T?> {
+    val saved = rememberSaveable { mutableStateOf<Pair<String, T>?>(null) }
+    return remember(day, saved) {
+        object : MutableState<T?> {
+            override var value: T?
+                get() = saved.value?.takeIf { it.first == day.toString() }?.second
+                set(v) {
+                    saved.value = v?.let { day.toString() to it }
+                }
+
+            override fun component1(): T? = value
+
+            override fun component2(): (T?) -> Unit = { value = it }
+        }
+    }
+}
+
 /** A general session about to start: [built], a Repeat of [repeatOf], or an empty one. */
 private data class GeneralStart(val built: BuiltStart? = null, val repeatOf: String? = null)
 
 /**
  * [pick] built for [minutes], for showing; null while it is being built (or nothing is picked) and when it failed. A new
- * plan keeps the build before it on screen until its own is ready, so the card does not flicker.
+ * plan keeps the build before it on screen until its own is ready, so the card does not flicker; a new [modeTick] does not,
+ * because the build before it may hold what the challenge forbids now.
  */
 @Composable
-private fun rememberBuild(builds: TodayBuilds, pick: OwnPick?, minutes: Int, source: String): BuiltStart? {
-    var built by remember { mutableStateOf<Pair<String, BuiltStart>?>(null) }
+private fun rememberBuild(builds: TodayBuilds, modeTick: Int, pick: OwnPick?, minutes: Int, source: String): BuiltStart? {
+    var built by remember(modeTick) { mutableStateOf<Pair<String, BuiltStart>?>(null) }
     val key = pick?.let { it.encode() + "|" + minutes }
     LaunchedEffect(builds, key, source) {
         val b = pick?.let { p ->

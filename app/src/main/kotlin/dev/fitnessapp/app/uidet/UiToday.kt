@@ -412,8 +412,12 @@ object UiToday {
         return base.copy(today = done ?: planned(today), todayDone = done != null, tomorrow = planned(today.plusDays(1)), yesterday = trained[today.minusDays(1)]?.firstOrNull()?.let(::near))
     }
 
-    /** The sessions the Change sheet offers: today's challenge session, or the engine's options with its choice first. */
+    /**
+     * The sessions the Change sheet offers: today's challenge session, or the engine's options with its choice first. None
+     * when the challenge could not be read, as on the card (UX 9.9): the options may miss its rules.
+     */
     fun suggestions(i: TodayInputs): List<Suggestion> {
+        if (i.challengeFailed) return emptyList()
         val slot = i.slot
         if (slot != null && !slot.done) return if (slot.test) emptyList() else listOf(Suggestion("slot", slot.name, slot.minutes))
         val c = i.card ?: return emptyList()

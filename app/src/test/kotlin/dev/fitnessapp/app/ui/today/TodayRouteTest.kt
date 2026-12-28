@@ -87,7 +87,7 @@ class TodayRouteTest {
         FitnessTheme { Surface(Modifier.fillMaxSize(), color = Fit.Ground) { TodayRoute(c, Modifier, onOpenSession = { id, _ -> opened = id }, onOpenSync = {}) } }
     }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(text: String, substring: Boolean = false) = compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     private fun await(what: String, condition: () -> Boolean) = try {
         compose.waitUntil(20_000) { condition() }
@@ -182,5 +182,50 @@ class TodayRouteTest {
         start(hasText("Start $name"))
         started().toSet() shouldBe shown
         runBlocking { c.db.sessions().get(opened!!)!! }.families shouldBe listOf("pull")
+    }
+
+    /** The card's button, the elbow answer [score] with its kind of pain when there is one, and the sheet's own Start. */
+    private fun answerElbow(button: SemanticsMatcher, score: String, kind: String? = null) {
+        press(button)
+        await("the elbow question") { shows(score) }
+        press(hasText(score))
+        if (kind != null) {
+            await("the kinds of pain") { shows(kind) }
+            press(hasText(kind))
+        }
+        press(hasText("Start"))
+    }
+
+    @Test
+    fun `elbow pain reported before an own pull session changes the session before it starts`() {
+        enroll()
+        open()
+        val name = pickOwn("Pull")
+        val before = shownExercises()
+        answerElbow(hasText("Start $name"), "3 Pain", "Ache on the inner elbow afterwards")
+
+        // The protocol starts and nothing opens: Today says so and shows the session that is left (C33, UX 9.8).
+        await("the protocol's warning") { opened != null || shows("Elbow protocol: only light two-arm pulls.") }
+        opened shouldBe null
+        await("the protocol's message") { shows("Elbow protocol", substring = true) }
+        await("the lighter session") { shownExercises() != before }
+        val shown = shownExercises()
+
+        start(hasText("Start $name"))
+        started().toSet() shouldBe shown
+        val rows = runBlocking { c.sessionRepository.exercises(opened!!) }
+        val grip = rows.filter { c.catalogModel.exercise(c.catalog.byId(it.exercise_id)!!.slug)!!.gripDemand >= 2 }
+        grip.map { c.catalog.byId(it.exercise_id)!!.slug } shouldBe emptyList()
+    }
+
+    @Test
+    fun `an elbow answer that changes nothing starts the session at once`() {
+        enroll()
+        open()
+        val name = pickOwn("Pull")
+        val shown = shownExercises()
+        answerElbow(hasText("Start $name"), "0 None")
+        await("the session") { opened != null }
+        started().toSet() shouldBe shown
     }
 }
