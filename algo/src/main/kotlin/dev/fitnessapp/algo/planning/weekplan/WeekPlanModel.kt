@@ -131,6 +131,8 @@ data class PlanItem(
     val source: String,
     /** The allocation's projected Vhyp per group (7.6): the session's planned volume on the Week tab's bars (D113). */
     val vhyp: Map<String, Double> = emptyMap(),
+    /** Why a planned gym event has no session: it stays on its day without sets (D167). */
+    val reason: ReasonCode? = null,
 )
 
 data class PlanDay(

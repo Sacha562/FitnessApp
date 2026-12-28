@@ -126,7 +126,7 @@ object UiWeekRows {
                 kind = "planned"
                 symbol = "-"
                 title = "Planned, not recommended"
-                detail = "The plan has nothing left for it that day"
+                detail = noSession(planned.reason, now, zone) ?: "The plan has nothing left for it that day"
             }
             planned != null -> {
                 kind = "planned"
@@ -211,6 +211,15 @@ object UiWeekRows {
                 )
             },
         )
+    }
+
+    /** The rule or the time that keeps a planned session without sets (D167); null when the week has nothing left for it. */
+    fun noSession(reason: ReasonCode?, now: Instant, zone: ZoneId): String? = when (reason?.code) {
+        "TIME_SHORT" -> "Too little time for a useful session"
+        "HEAVY_LOWER_GAP" -> "Too close to another heavy leg session"
+        "GAP_DAY" -> "Too close to another heavy pull session"
+        "REST_BEFORE" -> UiTodayCard.text(reason.code, reason.params, now, zone) { it }
+        else -> null
     }
 
     fun typeLabel(code: String?): String = runCatching { SessionType.of(code ?: "") }.getOrNull()?.let {

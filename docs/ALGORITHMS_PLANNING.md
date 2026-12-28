@@ -300,7 +300,7 @@ visits, time budget), `GENERAL` 3. Codes are a versioned enum (`today.reason_cod
 | `NOT_NEEDED` | GENERAL | weekplan | — | "Targets on track without an extra visit" |
 | `ADDON` | GENERAL | weekplan, today | family, slot, minutes | "{family} add-on after {slot} (~{minutes} min)" |
 | `NO_ELIGIBLE_EXERCISE` | GENERAL | allocator | group | "No suitable exercise for {group} today" |
-| `NOTHING_TO_TRAIN` | GENERAL | allocator, today | — | "Nothing worth training in this slot" |
+| `NOTHING_TO_TRAIN` | GENERAL | allocator, today, weekplan (a planned event without a session, D167) | — | "Nothing worth training in this slot" |
 
 The last two codes were added on 2026-10-08 (params 1.0.0 authoring found that §7.4 emits them but this table did
 not list them).
@@ -1468,7 +1468,8 @@ WeekPlan {
   days[]: { date, status ∈ {past, fixed, free, blocked, no_slot},
             items[]: { kind ∈ {challenge_session, test, planned_gym, recommended_general, addon, run, done},
                        slot?/type, label, start, end, estMinutes, direct?, credit?, rirOffset?,
-                       writePolicy ∈ {auto, on_plan_it, in_parent_description, never}, source },
+                       writePolicy ∈ {auto, on_plan_it, in_parent_description, never}, source,
+                       reason?: {code, params} },    // a planned_gym event without a session (§8.5, D167)
             restReason?: {code, params},          // for days without a gym item
             allowedFamilies?: [..] },             // "Free (legs/push only)" style hints
   visits: {done, fixed, recommended, max}, recommendedN,
@@ -1518,10 +1519,18 @@ Checked before (static) or during (dynamic) the simulation; a plan that violates
 | H7 | Safety: `forbidSessionTags` and joint flags (allocator + ELIG) | C33 |
 | H8 | General sessions only on `free` days (one gym visit per day); on a challenge day extra work is only possible as an add-on. | C50 |
 
+**Planned gym events (D167).** A `planned_gym` event still ahead gets a session (of its type, or of any type for `AUTO`)
+in every plan. When no plan satisfies that together with H1-H8 and the allocator, events are left without a session: the
+smallest number that makes a plan possible, and among equally many the set that keeps the earliest events. A hard rule
+never gives way to an event. An event without a session keeps its day, time and type, counts as a gym visit (H5), adds no
+sets, volume or dose, and carries the reason: the code its type fails with beside the events that kept theirs
+(`NOTHING_TO_TRAIN`, `TIME_SHORT`, `HEAVY_LOWER_GAP`, `GAP_DAY`, `REST_BEFORE`), for `AUTO` the code most types fail
+with (ties: `TYPE_ORDER`).
+
 ### 8.6 Enumeration
 
 ```
-plan(isoWeek):
+plan(isoWeek):                                                              // for the events that get a session (§8.5, D167)
   free = [d : status_d == free and d ≥ today]
   kMax = min(max_gym_visits − (#done + #fixed gym visits this week), |free|, K_CAP)
   slots = [X ∈ fixed future challenge sessions with addOnSlot.position == end]
@@ -1678,6 +1687,8 @@ T-WEEK (§20.1).
 | `deterministic` | identical inputs → identical `planId` and output bytes |
 | `dstWeek44` | week 2026-W43/W44 crossing 2026-10-25: readiness and windows computed on Instants; Sunday has 25 h; plan identical when replayed |
 | `evalGuard` | 7 free days, max visits 7 → kMax reduced to fit `MAX_EVALS`, logged |
+| `untrainableEvent` | a planned core event with the core volume done → the event without sets, `NOTHING_TO_TRAIN`, the other days planned as usual; a 10-min event → `TIME_SHORT`; heavy legs planned on Tue and Wed → Tue trains, Wed `HEAVY_LOWER_GAP`; on Mon, Tue and Wed → only Tue is left out (D167) |
+| `generatedWeeks` | 120 generated weeks give the recorded plans and Today options (`fixtures/golden/planner`); no generated week fails |
 
 ---
 
@@ -1751,7 +1762,8 @@ today(now, ctx):
      restReasons = [NO_SLOT {reason}, NEXT_FIXED {slot, at}]
   elif E exists:                                                 // the user's plan is a hard user constraint (§0.1)
      primary = (E.type != AUTO) ? E.type : the type of the chosen plan's session today
-     verdict = (every type is infeasible at E) ? REST_SOFT : TRAIN; restReasons = [RECOVERING | NOT_NEEDED] if REST_SOFT
+     verdict = (every type is infeasible at E) ? REST_SOFT : TRAIN
+     restReasons = [E's reason of §8.5 unless NOTHING_TO_TRAIN | RECOVERING | NOT_NEEDED] if REST_SOFT                // D167
   elif chosen has a general session today:
      verdict = TRAIN; primary = its type
   else:
@@ -1761,6 +1773,9 @@ today(now, ctx):
   restAdvice = {flag = verdict ≠ TRAIN, hard = verdict == REST_HARD, first of restReasons}
   options sorted by (score desc, TYPE_ORDER index); the primary option is listed first
 ```
+
+The planned events after today that get no session are those of the week plan (§8.5, D167), so today's event is advised when
+a later one gives way to it. If the chosen budget rules out another event, the rule is applied again for that budget.
 
 The primary option is the engine's choice, not necessarily the best-scored option: inside the tie band the C52 key can
 choose a plan with a slightly lower `J` through its earlier-session or fewer-sessions keys (between plans with the same
@@ -1825,6 +1840,7 @@ reason codes that preceded them; REST overrides ("train anyway") followed by poo
 | `capacity19Variant` | F-W41 with the A add-on capacity at 19 min (the pre-C49 value): the chosen plan trains Wednesday (Wed FULL + A push add-on, J 4.6214, inside the band of J* 4.6659, earlier session first, C52) → verdict `TRAIN`; FULL 0.478, PUSH+LEGS 0.471 |
 | `budgetChip45` | "Train anyway" on Wed with the 45-min chip → the same type, fewer sets (time fit), `TIME_SHORT` in the trace |
 | `userPlannedEventWins` | calendar event "Gym - legs" today → primary LEGS even if FULL scores higher |
+| `untrainableEventToday` | heavy legs planned today and tomorrow → `TRAIN` with LEGS, tomorrow's event has the reason; a 10-min event today → `REST_SOFT`, `TIME_SHORT`, and `TRAIN` with the 60-min chip; an untrainable event later in the week never leaves Today without an answer (D167) |
 
 ---
 

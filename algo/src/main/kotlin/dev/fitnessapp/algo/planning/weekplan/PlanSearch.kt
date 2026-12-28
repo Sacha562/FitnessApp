@@ -237,13 +237,24 @@ internal class PlanSearch(private val ctx: WeeklyPlanner.Context) {
     private val witness = TreeMap<Int, Dead>()
 
     /** Visits every feasible plan with at most `kMax` sessions on free days, in lexicographic order of the choices. */
-    fun enumerate(visit: (Eval) -> Unit) {
+    fun enumerate(visit: (Eval) -> Unit) = walk { visit(it); true }
+
+    /** The choices of the first feasible plan; null when there is none. */
+    fun first(): IntArray? {
+        var out: IntArray? = null
+        walk { out = it.choice; false }
+        return out
+    }
+
+    /** [enumerate] for as long as [visit] returns true. */
+    private fun walk(visit: (Eval) -> Boolean) {
         depth = 0
+        var going = true
         fun rec(i: Int, freeUsed: Int, others: Int, at: Int) {
             if (i == points.size) {
                 work.plans++
                 val out = leaf()
-                if (out is Eval) visit(out) else if (others <= 1) witness[at] = out as Dead
+                if (out is Eval) going = visit(out) else if (others <= 1) witness[at] = out as Dead
                 return
             }
             val p = points[i]
@@ -255,6 +266,7 @@ internal class PlanSearch(private val ctx: WeeklyPlanner.Context) {
                 if (t != null) push(p, c)
                 rec(i + 1, used, if (c == 0) others else others + 1, if (c == 0) at else key(i, c))
                 if (t != null) depth--
+                if (!going) return
             }
             choice[i] = 0
         }

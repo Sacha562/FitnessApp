@@ -51,7 +51,7 @@ object PlannerGolden {
         w.planDoses.map { "${it.id} ${it.t} ${it.fat} ${it.tissue} ${it.sys}" } +
         w.days.flatMap { d ->
             listOf("${d.date} ${d.status} ${d.restReason?.code} ${d.restReason?.params} ${d.allowedFamilies} ${d.lightPullOnly} ${d.slotStart} ${d.slotBudgetMin}") +
-                d.items.map { "${it.key} ${it.kind} ${it.slot} ${it.type} ${it.label} ${it.start} ${it.end} ${it.estMinutes} ${it.direct} ${it.credit} ${it.rirOffset} ${it.vhyp}" }
+                d.items.map { "${it.key} ${it.kind} ${it.slot} ${it.type} ${it.label} ${it.start} ${it.end} ${it.estMinutes} ${it.direct} ${it.credit} ${it.rirOffset} ${it.vhyp}" + it.reason?.let { r -> " ${r.code} ${r.params}" }.orEmpty() }
         }
 
     private fun text(t: TodayOptions): List<String> =

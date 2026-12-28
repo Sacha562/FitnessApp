@@ -207,7 +207,7 @@ object UiToday {
         return TodayHero(
             if (planned) TodayKind.PLANNED_REST else TodayKind.REST, if (planned && !hard) "Better to rest" else "Rest day",
             if (planned) listOf(HeroPill("$name planned" + (t.planned?.start?.let { " " + time(it, i.zone) } ?: ""))) else emptyList(),
-            reason = reasonLine(t.restReasons, i), coming = coming(i),
+            reason = (if (planned) stopped(t.restReasons) else null) ?: reasonLine(t.restReasons, i), coming = coming(i),
             button = if (hard) "Log a session anyway" else if (planned) "Start anyway" else "Train anyway",
             weight = if (hard) StartWeight.TEXT else StartWeight.TONAL,
             action = if (planned && !hard && c.primary != null) StartAction.GENERAL else StartAction.SHEET, hard = hard,
@@ -273,6 +273,14 @@ object UiToday {
         val alone = names.all { it.lowercase() in parts }
         val list = names.mapIndexed { n, s -> if (n == 0) s else SessionNames.inline(s) }.joinToString(" or ")
         return list + (if (alone) " alone" else "") + (if (names.size > 1 || names[0] == "Legs") " are" else " is") + " about as good."
+    }
+
+    /** What stops a planned session (D167), for the codes that other cards show as a chip or not at all. */
+    private fun stopped(reasons: List<Reason>): String? = when (reasons.firstOrNull()?.code) {
+        "TIME_SHORT" -> "There is too little time for a useful session."
+        "GAP_DAY" -> "It is too close to another heavy pull session."
+        "HEAVY_LOWER_GAP" -> "It is too close to another heavy leg session."
+        else -> null
     }
 
     /** The one reason a card shows: the volume it closes first, then the others in their precedence. */
