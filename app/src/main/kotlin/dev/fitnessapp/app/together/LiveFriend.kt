@@ -6,6 +6,7 @@ import dev.fitnessapp.algo.planning.together.TogetherLane
 import dev.fitnessapp.algo.selection.catalog.CatalogExercise
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.PlanningFacts
+import dev.fitnessapp.app.ui.common.UNDO_STOP_BASE_MS
 import dev.fitnessapp.app.ui.common.undoTimeoutMs
 import dev.fitnessapp.app.ui.live.SwapCandidates
 import dev.fitnessapp.app.uidet.Changed
@@ -237,7 +238,7 @@ class LiveFriend(private val c: AppContainer, private val sessionId: String) : A
         // Which of the user's changes the server has is known once it has been asked.
         val arrived = s.now?.arrived ?: return null
         val now = c.writeContext.nowMs()
-        val hold = maxOf(c.platformConfig.togetherChangeHoldMs, undoTimeoutMs(c.appContext) + 1000)
+        val hold = maxOf(c.platformConfig.togetherChangeHoldMs, undoTimeoutMs(c.appContext, UNDO_STOP_BASE_MS) + 1000)
         val (due, later) = own.changes.filter { it.change.id !in arrived && it.change.id !in told && it.change.id !in s.followed }.partition { it.at + hold <= now }
         for (batch in batches(due.map { it.change })) {
             if (!settled { c.visits.sendChanges(w.visit.id, batch) }) return again()

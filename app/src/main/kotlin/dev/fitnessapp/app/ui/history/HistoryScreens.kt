@@ -400,7 +400,7 @@ private fun ExerciseBlock(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenExercise(se.exercise_id) }.padding(vertical = 12.dp),
             )
             val status = when (se.status) {
-                "skipped" -> "skipped" + (se.status_reason_code?.let { " · " + reasonLabel(c, it) } ?: "")
+                "skipped" -> "skipped" + (se.status_reason_code?.takeIf { it != "other" }?.let { " · " + reasonLabel(c, it) } ?: "")
                 "not_done" -> "not done"
                 else -> null
             }

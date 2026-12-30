@@ -415,10 +415,12 @@ class ChallengeSessionRepository(
                 working < plannedRows -> "partial"
                 else -> "done"
             }
+            // D176: End exercise asks for no reason, so an item ended with planned sets left moves the program neither way.
+            val endedEarly = status == "partial" && se?.status == "done" && se.status_reason_code == SessionRepository.ENDED_WITHOUT_REASON
             items[item.key] = ItemLog(
                 status = status, plannedRows = plannedRows, targetReps = current.firstOrNull { it.setKind != "warmup" }?.targetReps,
                 targetHoldS = current.firstOrNull { it.setKind != "warmup" }?.targetHoldS, rows = rows,
-                statusReasonCode = se?.status_reason_code ?: item.statusReason, progressionExcluded = item.progressionExcluded,
+                statusReasonCode = se?.status_reason_code ?: item.statusReason, progressionExcluded = item.progressionExcluded || endedEarly,
             )
         }
         // A home mini-session reports the habit (UX 9.6): its rows feed the week's habit rows, not a slot.

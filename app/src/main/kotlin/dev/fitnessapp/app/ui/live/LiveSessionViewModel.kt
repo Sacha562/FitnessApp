@@ -62,6 +62,7 @@ import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.repo.LogSetCommand
 import dev.fitnessapp.data.repo.PlannedValues
 import dev.fitnessapp.data.repo.ServerLimits
+import dev.fitnessapp.data.repo.StoppedWork
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -255,6 +256,8 @@ data class LiveUi(
     val title: String? = null,
     /** The last swap, for its Undo bar (P6). */
     val swapUndo: SwapUndo? = null,
+    /** The last skipped or ended exercise or skipped add-on, for its Undo bar (D176). */
+    val stopUndo: StopUndo? = null,
     /** D118: per challenge item (session exercise id) the `anyOf` options it may be swapped to; absent until looked up. */
     val challengeSwaps: Map<String, List<CatalogExercise>> = emptyMap(),
     /** The add-on block of a challenge session (D62): its header, family and Skip. */
@@ -280,6 +283,9 @@ data class AddOnUi(
 data class OverrunUi(val overMin: Int, val budgetMin: Int)
 
 data class SwapUndo(val newId: String, val eventId: String, val label: String, val at: Long)
+
+/** [text] is the bar's text; [focusId] the exercise that takes the focus back on Undo. */
+data class StopUndo(val stopped: StoppedWork, val text: String, val focusId: String?, val at: Long)
 
 data class RuleLine(val seId: String, val app: dev.fitnessapp.algo.challenge.materialize.RuleApplication, val text: String, val at: Long)
 
@@ -1583,15 +1589,36 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     }
 
     // Skip and End release a list-tap focus on the item before the write, so the rebuild it triggers moves on.
-    fun skip(seId: String, reason: String? = null, position: Int? = null): Job {
+    /** Skips at once (D176); [reason] only when the Swap sheet's chip named one. The Undo bar offers the way back. */
+    fun skip(seId: String, reason: String? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
-        return viewModelScope.launch { c.sessionRepository.skip(seId, reason, position) }
+        val text = "${nameOf(seId)} skipped"
+        return viewModelScope.launch { offerUndo(c.sessionRepository.skip(seId, reason), text, seId) }
     }
 
-    fun endExercise(seId: String, reason: String): Job {
+    /** Ends at once (D176); [reason] only when an applied stop suggestion gives one. */
+    fun endExercise(seId: String, reason: String? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
-        return viewModelScope.launch { c.sessionRepository.end(seId, reason) }
+        val text = "${nameOf(seId)} ended"
+        return viewModelScope.launch { offerUndo(c.sessionRepository.end(seId, reason), text, seId) }
     }
+
+    private fun nameOf(seId: String) = _ui.value.items.firstOrNull { it.se.id == seId }?.ex?.nameEn ?: "Exercise"
+
+    private fun offerUndo(stopped: StoppedWork?, text: String, focusId: String?) {
+        if (stopped == null) return
+        _ui.update { it.copy(stopUndo = StopUndo(stopped, text, focusId, AppClock.nowMs()), swapUndo = null) }
+    }
+
+    /** What was skipped or ended comes back with its earlier status, and the exercise takes the focus. */
+    fun undoStop() {
+        val u = _ui.value.stopUndo ?: return
+        _ui.update { it.copy(stopUndo = null) }
+        u.focusId?.let { focusOverride = it; focusVia = "auto" }
+        c.appScope.launch { c.sessionRepository.undoStop(u.stopped, AppClock.nowMs() - u.at) }
+    }
+
+    fun dismissStopUndo() = _ui.update { it.copy(stopUndo = null) }
 
     /** "Add/remove sets" (D132): the exercise keeps focus unless the new count ends it. */
     fun setSets(seId: String, count: Int) = viewModelScope.launch {
@@ -1625,12 +1652,6 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /** True for a challenge item: its Swap sheet offers only the item's options, no catalog search (D118). */
     fun swapPinned(seId: String): Boolean = _ui.value.items.firstOrNull { it.se.id == seId }?.se?.challenge_item_key != null
-
-    /** From `substitute.max_defers` defers on, or with nothing to move behind, Swap is the primary choice (UX 11.12). */
-    fun swapPrimary(seId: String): Boolean {
-        val item = _ui.value.items.firstOrNull { it.se.id == seId } ?: return false
-        return item.se.defer_count >= params.int("substitute.max_defers") || !canDoLater(seId)
-    }
 
     // ------------------------------------------------------------------------------------------ add-on and time (D62)
 
@@ -1720,10 +1741,13 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         rebuildAddOn(type, cap, "other", live = !challengeOpen)
     }
 
-    /** Skip on the add-on header (UX 11.4): the block and its open exercises, with [reason]. */
-    fun skipAddOn(reason: String) = viewModelScope.launch {
-        val b = _ui.value.addOn ?: return@launch
-        c.sessionRepository.skipBlock(b.blockId, sessionId, reason)
+    /** Skip on the add-on header (UX 11.4, D176): the block and its open exercises, at once; a focus on one of them moves on. */
+    fun skipAddOn(): Job {
+        val ui = _ui.value
+        val b = ui.addOn
+        val focused = ui.items.firstOrNull { it.se.id == ui.focusedId && it.se.block_id == b?.blockId }?.se?.id
+        focused?.let { focusOverride = releaseFocus(focusOverride, it) }
+        return viewModelScope.launch { if (b != null) offerUndo(c.sessionRepository.skipBlock(b.blockId, sessionId), "Add-on skipped", focused) }
     }
 
     /** C63's overrun line: elapsed plus TIME-1's remaining estimate over the budget by more than the margin; logged once. */
@@ -1822,7 +1846,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /**
      * SUB-1's reorder first (D62): the first remaining exercise in ORD-1 order that is not pinned and on another station,
-     * also when it is simply the next one (D88: the occupied sheet has no Do later). Challenge items keep their program
+     * also when it is simply the next one (D88: "Occupied" offers no Do later). Challenge items keep their program
      * position as ORD-1's pinned rank.
      */
     fun doNowTarget(seId: String): ExerciseItem? {
@@ -1875,7 +1899,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val r = c.sessionRepository.swap(seId, to, reason, option?.rank, option?.candidate?.similarity, if (option != null) "list" else "search", allowed) ?: return@launch
         focusOverride = r.first
         focusVia = "auto"
-        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs())) }
+        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs()), stopUndo = null) }
     }
 
     fun undoSwap() {
@@ -1891,19 +1915,26 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /** The ids of the changes that came out of it; null when the exercise has been begun in the meantime. */
     private suspend fun follow(ask: GymAsk): Set<String>? {
-        val slug = ask.to ?: return ask.rows.onEach {
-            focusOverride = releaseFocus(focusOverride, it)
-            c.sessionRepository.skip(it)
-        }.map(OwnNow::skipId).toSet()
+        val focused = _ui.value.focusedId
+        val slug = ask.to
+        if (slug == null) {
+            val text = ask.rows.singleOrNull()?.let { "${nameOf(it)} skipped" } ?: "${ask.rows.size} exercises skipped"
+            val stopped = ask.rows.mapNotNull { row ->
+                focusOverride = releaseFocus(focusOverride, row)
+                c.sessionRepository.skip(row)
+            }
+            offerUndo(stopped.reduceOrNull { all, one -> all.copy(before = all.before + one.before) }, text, ask.rows.firstOrNull { it == focused })
+            return ask.rows.map(OwnNow::skipId).toSet()
+        }
         val row = ask.rows.first()
         val to = c.catalog.bySlug(slug) ?: return null
         val r = c.sessionRepository.swap(row, to, null, null, null, "friend") ?: return null
         // It may be an exercise for later: only the one on the card gives its place to the new one.
-        if (_ui.value.focusedId == row) {
+        if (row == focused) {
             focusOverride = r.first
             focusVia = "auto"
         }
-        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs())) }
+        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs()), stopUndo = null) }
         return setOf(r.first)
     }
 

@@ -102,10 +102,17 @@ class BuiltSessionTest {
         after.filter { it.status != "removed" }.map { catalog.byId(it.exercise_id)!!.slug } shouldBe listOf("hip_abduction_machine")
         db.blocks().bySession(id).first { it.id == addOn }.let { it.status shouldBe "active"; it.budget_min shouldBe 20 }
 
-        sessions.skipBlock(addOn, id, "no_time")
-        db.sessionExercises().bySession(id).filter { it.block_id == addOn && it.status != "removed" }.all { it.status == "skipped" && it.status_reason_code == "no_time" } shouldBe true
+        val rowsBefore = db.sessionExercises().bySession(id).filter { it.block_id == addOn }.associate { it.id to it.status }
+        val skipped = sessions.skipBlock(addOn, id)!!
+        db.sessionExercises().bySession(id).filter { it.block_id == addOn && it.status != "removed" }.all { it.status == "skipped" && it.status_reason_code == "other" } shouldBe true
         db.blocks().bySession(id).first { it.id == addOn }.status shouldBe "skipped"
-        db.events().bySession(id).count { it.event_type == "block_addon_skipped" } shouldBe 1
+        db.events().bySession(id).single { it.event_type == "block_addon_skipped" }.payload.contains("reason_code") shouldBe false
+
+        // Undo (D176): the block and only the exercises this skip left out are back; rows removed earlier stay removed.
+        sessions.undoStop(skipped, 2_000)
+        db.sessionExercises().bySession(id).filter { it.block_id == addOn }.associate { it.id to it.status } shouldBe rowsBefore
+        db.blocks().bySession(id).first { it.id == addOn }.status shouldBe "active"
+        db.events().bySession(id).single { it.event_type == "action_undone" }.let { it.entity_type shouldBe "block"; it.payload.contains(skipped.eventId) shouldBe true }
     }
 
     @Test
