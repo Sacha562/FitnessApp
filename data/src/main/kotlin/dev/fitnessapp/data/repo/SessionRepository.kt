@@ -34,6 +34,9 @@ import java.time.Instant
 /** One exercise of a block built by the L6 pipeline (D62), in ORD-1 order, with its set count. */
 data class BuiltItem(val exercise: CatalogExercise, val sets: Int)
 
+/** A skip that can be undone (D176): its event and the status the exercise had before. */
+data class SkippedExercise(val sessionExerciseId: String, val eventId: String, val statusBefore: String)
+
 /** The rest columns of the set that follows a rest (DATA_MODEL 9.6.4, C55), filled by the rest timer. */
 data class RestColumns(
     val plannedS: Int?,
@@ -729,13 +732,43 @@ class SessionRepository(
         return if (started) e else e.copy(recommendation_id = null, planned_effective_load_kg = null)
     }
 
-    suspend fun skip(sessionExerciseId: String, reason: String, chipPosition: Int) = exerciseEvent(sessionExerciseId) { e, sets ->
-        writeExercise(e.copy(status = "skipped", status_reason_code = reason, completed_at = ctx.nowMs()))
-        EventDraft(
-            type = "exercise_skipped", payload = mapOf(
-                "reason_code" to JsonPrimitive(reason), "chip_position" to JsonPrimitive(chipPosition), "sets_done" to JsonPrimitive(sets),
-            ),
-        )
+    /**
+     * Skips an exercise. Without a [reason] (the menu's Skip, D176) the row stores `other`, because the server needs one,
+     * and the event has none, so PREF-1 reads nothing into it. Returns what [undoSkip] needs.
+     */
+    suspend fun skip(sessionExerciseId: String, reason: String? = null, chipPosition: Int? = null): SkippedExercise? {
+        var before: String? = null
+        val eventId = exerciseEvent(sessionExerciseId) { e, sets ->
+            before = e.status
+            writeExercise(e.copy(status = "skipped", status_reason_code = reason ?: "other", completed_at = ctx.nowMs()))
+            EventDraft(
+                type = "exercise_skipped", payload = buildMap {
+                    reason?.let { put("reason_code", JsonPrimitive(it)) }
+                    chipPosition?.let { put("chip_position", JsonPrimitive(it)) }
+                    put("sets_done", JsonPrimitive(sets))
+                },
+            )
+        }
+        return before?.let { SkippedExercise(sessionExerciseId, eventId ?: "", it) }
+    }
+
+    /** Undo of a skip (P6, D176): the exercise has its earlier status again, while its session is still in progress. */
+    suspend fun undoSkip(skipped: SkippedExercise, msSince: Long) {
+        db.withTransaction {
+            val e = db.sessionExercises().get(skipped.sessionExerciseId) ?: return@withTransaction
+            if (e.status != "skipped" || db.sessions().get(e.session_id)?.status != "in_progress") return@withTransaction
+            writeExercise(e.copy(status = skipped.statusBefore, status_reason_code = null, completed_at = null))
+            telemetry.write(
+                EventDraft(
+                    type = "action_undone", sessionId = e.session_id, entityType = "session_exercise", entityId = e.id,
+                    payload = mapOf(
+                        "undone_event_type" to JsonPrimitive("exercise_skipped"), "undone_event_id" to JsonPrimitive(skipped.eventId),
+                        "ms_since" to JsonPrimitive(msSince),
+                    ),
+                ),
+            )
+        }
+        scheduler.request()
     }
 
     /** End exercise (UX 11.12): logged sets stay, the remaining ones are not done, with a reason. */
@@ -979,14 +1012,17 @@ class SessionRepository(
         )
     }
 
-    private suspend fun exerciseEvent(sessionExerciseId: String, change: suspend (SessionExerciseEntity, Int) -> EventDraft) {
+    /** Applies [change] to an exercise row and logs its event; returns the event id. */
+    private suspend fun exerciseEvent(sessionExerciseId: String, change: suspend (SessionExerciseEntity, Int) -> EventDraft): String? {
+        var eventId: String? = null
         db.withTransaction {
             val e = db.sessionExercises().get(sessionExerciseId) ?: return@withTransaction
             val sets = db.setLogs().bySession(e.session_id).count { it.session_exercise_id == e.id && it.set_kind != "warmup" }
             val draft = change(e, sets)
-            telemetry.write(draft.copy(sessionId = e.session_id, entityType = "session_exercise", entityId = e.id))
+            eventId = telemetry.write(draft.copy(sessionId = e.session_id, entityType = "session_exercise", entityId = e.id))
         }
         scheduler.request()
+        return eventId
     }
 
     private suspend fun writeExercise(e: SessionExerciseEntity) {

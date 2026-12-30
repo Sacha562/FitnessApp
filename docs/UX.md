@@ -565,7 +565,7 @@ that define them. A flag is not a reason; it is a fact about the set that rules 
 |---|---|---|
 | Set logged | "Set 2 logged · Undo" | 6 s |
 | Side logged (unilateral) | "Left logged · Undo" | 6 s |
-| Exercise skipped / removed / moved later | "Leg press skipped · Undo" | 6 s |
+| Exercise skipped (D176) | "Leg press skipped · Undo" | 8 s |
 | Suggestion applied (general item) | "Next sets: BW + 25 kg · Undo" | 6 s |
 | Challenge rule applied automatically (D14) | not a snackbar: the set card shows "Rule: pin 35 -> 40 lb · Undo" (11.10) | on that item's card only, until the item's last set is logged or the item ends, or until dismissed with X (D156) |
 | Sets changed ("Add/remove sets", C63, D132) | none: the dialog's Cancel is the undo | — |
@@ -2345,26 +2345,20 @@ card shows the same line for the set that triggered it):
 
 ### 11.12 Skip, occupied, do later, swap, add, remove, reorder
 
-**Skip** (exercise menu > Skip exercise, or the add-on header Skip): opens the Skip sheet (16.4). One tap on
-a reason completes the skip. Reasons and order come from `ui.reasonchips` (skip direction).
+**Skip** (exercise menu > Skip exercise, D176): skips at once, without a reason. A bar says "Leg press skipped ·
+Undo" for 8 s (6.5); Undo gives the exercise its earlier status and the focus back. Skip on the add-on header
+opens the Skip sheet (16.4), where one tap on a reason completes the skip.
 
-**Occupied** inside the Skip sheet does not skip; the sheet changes to:
-
-```
-| Leg press is occupied               |
-| [= Do leg curl now, come back after]|
-| [ Swap ]                            |
-| Skip anyway                         |
-```
+**Occupied** is a chip in the Swap sheet (16.5, D176). Choosing it lists only candidates away from the busy station and shows
+"Do leg curl now, come back after" above them:
 
 * "Do k now, come back after" (D88) comes from `substitute` (SUB-1: k is the first remaining exercise in
   ORD-1 order that is not pinned and on another station, also when it is the next one). k takes the
   occupied exercise's place and the occupied exercise follows it, so exercises on the same station that
-  came next wait behind both; k gets the focus and the occupied exercise's defer count rises. After 2
-  defers (`substitute.max_defers`), or when there is no k, Swap becomes the primary choice.
+  came next wait behind both; k gets the focus and the occupied exercise's defer count rises. When there is
+  no k, the line is absent.
 * There is no "Do later" here (D88): the next exercise is often on the same station. The exercise
-  menu's Do later (UI-05) stays.
-* "Swap" opens the Swap sheet (16.5) with the top 3 substitutes from `substitute`.
+  menu's Do later (UI-05) stays; a challenge exercise without a Swap has only that.
 * An occupied event is logged with station, weekday and hour so SUB-1 can learn busy times.
 
 **Add** opens the Add exercise sheet (16.6). In a challenge session, added exercises go into the
@@ -2381,7 +2375,7 @@ done exercise. A finished exercise opens this dialog from its row in "N done" (D
 deviation from the program; the challenge rules decide whether it affects the session's validity. It
 never changes the general engine's plan for other exercises.
 
-**Remove** left the menu (D132): an exercise with no logged sets is skipped with a reason. For exercises
+**Remove** left the menu (D132): an exercise with no logged sets is skipped (D176). For exercises
 with logged sets the menu offers **End exercise**: logged sets stay, remaining sets are marked skipped with a reason
 (one tap).
 
@@ -3620,12 +3614,11 @@ Fed by `recommendations` (trace), `warnings`, `challenge_rule_events` (bindings)
 
 ### 16.4 Skip sheet (`sheet.skip`)
 
-One tap on a reason completes the skip. Chip order for skips comes from `ui.reasonchips`
+Used by Skip on the add-on header and by End exercise; "Skip exercise" has no sheet (D176).
+One tap on a reason completes it. Chip order for skips comes from `ui.reasonchips`
 (ALGORITHMS_PLANNING section 19.2): No time, Occupied, Pain, Feeling bad, Too tired, Equipment missing
-or broken, Other. "Occupied" switches the
-sheet to the Do later / Swap content (11.12). "Pain" switches to the Pain sheet content. "Other" offers
-an optional free-text field (never required). Emits `exercise_skipped {reason_code, chip_position,
-sets_done}`.
+or broken, Other. On End exercise, "Pain" switches to the Pain sheet content. Emits `exercise_ended` or
+`block_addon_skipped` (20.2, 20.3).
 
 ### 16.5 Swap sheet (`sheet.swap`)
 
@@ -3647,6 +3640,9 @@ sets_done}`.
 * Challenge items (D118): only an item with an `anyOf` exercise choice offers Swap, and its sheet
   lists only the item's other options available at the gym (no similarity floor, no "Search
   catalog"); fixed challenge items have no Swap.
+* The chips "Occupied" and "Equipment missing" are optional. Choosing or clearing one loads the candidates again and logs
+  `swap_sheet_shown` with that `trigger_reason`; "Occupied" also shows "Do k now, come back after" (11.12, D176).
+* "Skip instead" skips at once with the same Undo bar as the menu, and with the chip's reason when one is chosen (D176).
 * The sheet has no half-height stop: one back closes it (D163). "Search catalog" opens the search sheet of 16.6.
 * Emits `swap_sheet_shown {from_exercise_id, candidates, trigger_reason}`, `exercise_swapped
   {from_exercise_id, to_exercise_id, rank?, similarity?, via: list|search, reason_code?}`.
@@ -4139,19 +4135,19 @@ C16); the codes and labels are the DATA_MODEL `reason_codes` vocabulary (`code`,
 **Display details.**
 
 * Deviation chips are optional: they never block logging, and untouched chips are stored as
-  `deviation_reason_code = null` (counted as `none` in reviews). A skip needs exactly one tap on a
-  reason (16.4).
+  `deviation_reason_code = null` (counted as `none` in reviews). "Skip exercise" asks for no reason (D176); the
+  Skip sheet needs exactly one tap on a reason (16.4).
 * At most `max_visible` chips are visible (two rows of three 48 dp chips); the rest sit behind "More".
   Sheets (Skip, Finish) show all chips.
 * Labels are the English `reason_codes.label`. Choosing `torso_rotation` or `technique_breakdown` also
   sets the matching set flag (DATA_MODEL `implies_flag`). While such a reason is chosen, that flag's own chip is hidden
   under "Flag something" (D89).
-* Follow-ups: `pain` opens the Pain sheet (safety path, C33); `occupied` in the Skip sheet switches the
-  sheet to the Do k now / Swap content (11.12, D88); `other` offers optional free text that stays on the set
+* Follow-ups: `pain` opens the Pain sheet (safety path, C33); `occupied` in the Swap sheet
+  shows Do k now (11.12, D88, D176); `other` offers optional free text that stays on the set
   row and never reaches telemetry.
 * Do later (exercise menu) moves the exercise after the next not-done exercise and raises its defer
-  count; with no not-done exercise after it, Do later is disabled. The Occupied sheet offers "Do k now,
-  come back after" instead (D88); from `max_defers` defers on, or with no k, Swap is the primary action.
+  count; with no not-done exercise after it, Do later is disabled. The Swap sheet's "Occupied" chip offers "Do k now,
+  come back after" instead (D88, D176).
   The k suggestion and the swap candidates come from `substitute` (SUB-1).
 * The order is static (not adaptive), so the same deviation always shows the same chips; reordering
   happens only through a reviewed params or module version change.
@@ -4697,7 +4693,7 @@ sent as null.
 | `warmup_item_done` | Done on a warm-up block item or specific warm-up set | block or set | `item_key`, `block_id` |
 | `warmup_load_mode` | "Bodyweight only" / "+ Add weight" on a warm-up card (11.5, D104) | session_exercise | `to` |
 | `warmup_switched` | "Skip warm-ups" on the warm-up card or during the rest before it, "Log a warm-up set" in the set card's menu (11.5, D81, D104, D132) | session_exercise | `on`, `auto` |
-| `exercise_skipped` | a reason tap in the Skip sheet | session_exercise | `reason_code`, `chip_position`, `sets_done` |
+| `exercise_skipped` | Skip exercise, or "Skip instead" in the Swap sheet (D176) | session_exercise | `reason_code`? and `chip_position`? (absent without a reason), `sets_done` |
 | `exercise_deferred` | Do later | session_exercise | `defer_count`, `from_position`, `to_position` |
 | `swap_sheet_shown` | Swap sheet opened | session_exercise | `from_exercise_id`, `candidates[{exercise_id, score}]`, `trigger_reason` (occupied, equipment_missing, user) |
 | `exercise_swapped` | a substitute is chosen | session_exercise | `from_exercise_id`, `to_exercise_id`, `rank`? (absent when chosen by search), `similarity`?, `via` (list, search), `reason_code`? |

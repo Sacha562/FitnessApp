@@ -312,6 +312,46 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `a skip without a reason says nothing about the exercise and undoes cleanly (D176)`() = blocking {
+        setUpGym()
+        val sid = sessions.start(params)
+        val press = sessions.addExercise(sid, catalog.bySlug("machine_chest_press")!!)
+        val raise = sessions.addExercise(sid, catalog.bySlug("db_lateral_raise")!!)
+        val facts = dev.fitnessapp.data.engine.SelectionFacts(db, { catalog }, params)
+        val today = Instant.ofEpochMilli(now).atZone(ZoneId.of("Europe/Amsterdam")).toLocalDate()
+        val added = facts.prefs(today).getValue("machine_chest_press").z
+
+        val skipped = sessions.skip(press)!!
+        // The server needs a reason on a skipped row; the event has none, so PREF-1 does not count it.
+        db.sessionExercises().get(press)!!.let { it.status shouldBe "skipped"; it.status_reason_code shouldBe "other"; it.completed_at shouldBe now }
+        val ev = db.events().exportAll().single { it.event_type == "exercise_skipped" }
+        ev.id shouldBe skipped.eventId
+        Json.parseToJsonElement(ev.payload).jsonObject.keys shouldBe setOf("sets_done")
+        facts.prefs(today).getValue("machine_chest_press").z shouldBe added
+
+        now += 5_000
+        sessions.undoSkip(skipped, 5_000)
+        db.sessionExercises().get(press)!!.let { it.status shouldBe "pending"; it.status_reason_code shouldBe null; it.completed_at shouldBe null }
+        db.events().exportAll().single { it.event_type == "action_undone" }.payload.contains(skipped.eventId) shouldBe true
+        sessions.undoSkip(skipped, 6_000) // a second undo changes nothing
+        db.events().exportAll().count { it.event_type == "action_undone" } shouldBe 1
+
+        // A deferred exercise is deferred again; a reason that was chosen stays on the event.
+        sessions.reorder(sid, listOf(raise, press), press, deferred = true, via = "do_later")
+        val again = sessions.skip(press, "occupied")!!
+        db.sessionExercises().get(press)!!.status_reason_code shouldBe "occupied"
+        db.events().exportAll().last { it.event_type == "exercise_skipped" }.payload.contains("occupied") shouldBe true
+        sessions.undoSkip(again, 1_000)
+        db.sessionExercises().get(press)!!.status shouldBe "deferred"
+
+        // Once the session is over, the skip stays.
+        val last = sessions.skip(press)!!
+        sessions.abandon(sid)
+        sessions.undoSkip(last, 1_000)
+        db.sessionExercises().get(press)!!.status shouldBe "skipped"
+    }
+
+    @Test
     fun `a bodyweight lift loaded last time starts with the belt again, an unloaded one does not (D80)`() = blocking {
         setUpGym()
         bodyweight.logWeighIn(70.7)

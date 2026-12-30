@@ -56,6 +56,7 @@ import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.repo.LogSetCommand
 import dev.fitnessapp.data.repo.PlannedValues
 import dev.fitnessapp.data.repo.ServerLimits
+import dev.fitnessapp.data.repo.SkippedExercise
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -249,6 +250,8 @@ data class LiveUi(
     val title: String? = null,
     /** The last swap, for its Undo bar (P6). */
     val swapUndo: SwapUndo? = null,
+    /** The last skipped exercise, for its Undo bar (D176). */
+    val skipUndo: SkipUndo? = null,
     /** D118: per challenge item (session exercise id) the `anyOf` options it may be swapped to; absent until looked up. */
     val challengeSwaps: Map<String, List<CatalogExercise>> = emptyMap(),
     /** The add-on block of a challenge session (D62): its header, family and Skip. */
@@ -274,6 +277,8 @@ data class AddOnUi(
 data class OverrunUi(val overMin: Int, val budgetMin: Int)
 
 data class SwapUndo(val newId: String, val eventId: String, val label: String, val at: Long)
+
+data class SkipUndo(val skipped: SkippedExercise, val label: String, val at: Long)
 
 data class RuleLine(val seId: String, val app: dev.fitnessapp.algo.challenge.materialize.RuleApplication, val text: String, val at: Long)
 
@@ -1573,10 +1578,26 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     }
 
     // Skip and End release a list-tap focus on the item before the write, so the rebuild it triggers moves on.
-    fun skip(seId: String, reason: String, position: Int): Job {
+    /** Skips at once (D176); [reason] only when the Swap sheet's chip named one. The Undo bar offers the way back. */
+    fun skip(seId: String, reason: String? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
-        return viewModelScope.launch { c.sessionRepository.skip(seId, reason, position) }
+        val name = _ui.value.items.firstOrNull { it.se.id == seId }?.ex?.nameEn ?: "Exercise"
+        return viewModelScope.launch {
+            val skipped = c.sessionRepository.skip(seId, reason) ?: return@launch
+            _ui.update { it.copy(skipUndo = SkipUndo(skipped, name, AppClock.nowMs()), swapUndo = null) }
+        }
     }
+
+    /** The exercise comes back with its earlier status and takes the focus. */
+    fun undoSkip() {
+        val u = _ui.value.skipUndo ?: return
+        _ui.update { it.copy(skipUndo = null) }
+        focusOverride = u.skipped.sessionExerciseId
+        focusVia = "auto"
+        c.appScope.launch { c.sessionRepository.undoSkip(u.skipped, AppClock.nowMs() - u.at) }
+    }
+
+    fun dismissSkipUndo() = _ui.update { it.copy(skipUndo = null) }
 
     fun endExercise(seId: String, reason: String): Job {
         focusOverride = releaseFocus(focusOverride, seId)
@@ -1615,12 +1636,6 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /** True for a challenge item: its Swap sheet offers only the item's options, no catalog search (D118). */
     fun swapPinned(seId: String): Boolean = _ui.value.items.firstOrNull { it.se.id == seId }?.se?.challenge_item_key != null
-
-    /** From `substitute.max_defers` defers on, or with nothing to move behind, Swap is the primary choice (UX 11.12). */
-    fun swapPrimary(seId: String): Boolean {
-        val item = _ui.value.items.firstOrNull { it.se.id == seId } ?: return false
-        return item.se.defer_count >= params.int("substitute.max_defers") || !canDoLater(seId)
-    }
 
     // ------------------------------------------------------------------------------------------ add-on and time (D62)
 
@@ -1808,7 +1823,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
 
     /**
      * SUB-1's reorder first (D62): the first remaining exercise in ORD-1 order that is not pinned and on another station,
-     * also when it is simply the next one (D88: the occupied sheet has no Do later). Challenge items keep their program
+     * also when it is simply the next one (D88: "Occupied" offers no Do later). Challenge items keep their program
      * position as ORD-1's pinned rank.
      */
     fun doNowTarget(seId: String): ExerciseItem? {
@@ -1861,7 +1876,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val r = c.sessionRepository.swap(seId, to, reason, option?.rank, option?.candidate?.similarity, if (option != null) "list" else "search", allowed) ?: return@launch
         focusOverride = r.first
         focusVia = "auto"
-        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs())) }
+        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs()), skipUndo = null) }
     }
 
     fun undoSwap() {
