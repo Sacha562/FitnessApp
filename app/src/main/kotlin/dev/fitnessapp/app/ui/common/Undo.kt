@@ -12,8 +12,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val UNDO_BASE_MS = 6_000
 private const val UNDO_SESSION_BASE_MS = 10_000
 
-/** A skipped exercise (D176). */
-const val UNDO_SKIP_BASE_MS = 8_000
+/** A skipped or ended exercise and a skipped add-on (D176). */
+const val UNDO_STOP_BASE_MS = 8_000
 
 /**
  * How long an Undo stays offered: the base duration, extended to the user's accessibility timeout when that is

@@ -2257,7 +2257,7 @@ else:                                                                           
    z = Σ_{ev} w(ev) · 0.5^(ageDays(ev) / IMPLICIT_HALF_LIFE_D)
        w: manual add +W_ADD; swap away with a non-external reason −W_SWAP; skip with reason `other` −W_SKIP
        external reasons (never count): occupied, equipment_missing, pain, no_time, feeling_bad, too_tired
-       a skip without a reason (the menu's Skip exercise, D176) never counts
+       a skip without a reason (Skip exercise, D176) never counts
    z = clamp(z, −IMPLICIT_CLAMP, +IMPLICIT_CLAMP); tier = neutral; m = 1.0 · (1 + z)    // tier unchanged: no gate effect
 hidden = row?.unavailable_until > today                                               // not a preference; hidden from pools
 prompt "Lower your preference for {exercise}?" when ≥ PROMPT_SWAPS swap-aways with non-external reasons in PROMPT_WINDOW_D
@@ -2921,7 +2921,7 @@ belong to REASON-1 (C16; `too_tired` has the same effect as `feeling_bad`, C57).
 easier:      [too_easy, feeling_good, other]
 harder:      [too_hard, feeling_bad, too_tired, pain, grip_failure, torso_rotation (only when the exercise offers that flag),
               technique_breakdown, no_time, occupied, other]
-skip:        [no_time, occupied, pain, feeling_bad, too_tired, equipment_missing, other]   // Skip sheet: add-on Skip and End exercise; Skip exercise asks for no reason (D176)
+skip:        [no_time, occupied, pain, feeling_bad, too_tired, equipment_missing, other]   // not shown since D176: skipping and ending ask for no reason
 session end: [no_time, pain, other]
 substitute:  [occupied, equipment_missing]          // swap from the exercise menu without a skip (C69); optional
 chips are optional for non-skip deviations (untouched → none)

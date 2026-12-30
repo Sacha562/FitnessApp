@@ -34,8 +34,13 @@ import java.time.Instant
 /** One exercise of a block built by the L6 pipeline (D62), in ORD-1 order, with its set count. */
 data class BuiltItem(val exercise: CatalogExercise, val sets: Int)
 
-/** A skip that can be undone (D176): its event and the status the exercise had before. */
-data class SkippedExercise(val sessionExerciseId: String, val eventId: String, val statusBefore: String)
+/**
+ * A skip, an end or an add-on skip that can be undone (D176): its event, the exercises as they were [before] and, for an
+ * add-on, its [block] as it was.
+ */
+data class StoppedWork(
+    val sessionId: String, val eventType: String, val eventId: String, val before: List<SessionExerciseEntity>, val block: SessionBlockEntity? = null,
+)
 
 /** The rest columns of the set that follows a rest (DATA_MODEL 9.6.4, C55), filled by the rest timer. */
 data class RestColumns(
@@ -330,24 +335,28 @@ class SessionRepository(
         return ok
     }
 
-    /** Skip on the add-on header (UX 11.4, D62): the block and its open rows are skipped with [reason]. */
-    suspend fun skipBlock(blockId: String, sessionId: String, reason: String) {
+    /**
+     * Skip on the add-on header (UX 11.4, D62, D176): the block and its open rows are skipped. No reason is asked: the rows
+     * store `other`, because the server needs one, and the event has none. Returns what [undoStop] needs.
+     */
+    suspend fun skipBlock(blockId: String, sessionId: String): StoppedWork? {
+        var out: StoppedWork? = null
         db.withTransaction {
             val block = db.blocks().bySession(sessionId).firstOrNull { it.id == blockId } ?: return@withTransaction
             val open = db.sessionExercises().bySession(sessionId)
                 .filter { it.block_id == blockId && it.status in setOf("pending", "deferred", "active") && it.origin != "user_added" } // D111
-            open.forEach { writeExercise(it.copy(status = "skipped", status_reason_code = reason, completed_at = ctx.nowMs())) }
+            open.forEach { writeExercise(it.copy(status = "skipped", status_reason_code = "other", completed_at = ctx.nowMs())) }
             writeBlock(block.copy(status = "skipped"))
-            telemetry.write(
+            val eventId = telemetry.write(
                 EventDraft(
                     type = "block_addon_skipped", sessionId = sessionId, entityType = "block", entityId = blockId,
-                    payload = mapOf(
-                        "block_id" to JsonPrimitive(blockId), "reason_code" to JsonPrimitive(reason), "exercises_skipped" to JsonPrimitive(open.size),
-                    ),
+                    payload = mapOf("block_id" to JsonPrimitive(blockId), "exercises_skipped" to JsonPrimitive(open.size)),
                 ),
             )
+            out = StoppedWork(sessionId, "block_addon_skipped", eventId ?: "", open, block)
         }
         scheduler.request()
+        return out
     }
 
     /**
@@ -734,12 +743,10 @@ class SessionRepository(
 
     /**
      * Skips an exercise. Without a [reason] (the menu's Skip, D176) the row stores `other`, because the server needs one,
-     * and the event has none, so PREF-1 reads nothing into it. Returns what [undoSkip] needs.
+     * and the event has none, so PREF-1 reads nothing into it. Returns what [undoStop] needs.
      */
-    suspend fun skip(sessionExerciseId: String, reason: String? = null, chipPosition: Int? = null): SkippedExercise? {
-        var before: String? = null
-        val eventId = exerciseEvent(sessionExerciseId) { e, sets ->
-            before = e.status
+    suspend fun skip(sessionExerciseId: String, reason: String? = null, chipPosition: Int? = null): StoppedWork? =
+        stopExercise(sessionExerciseId) { e, sets ->
             writeExercise(e.copy(status = "skipped", status_reason_code = reason ?: "other", completed_at = ctx.nowMs()))
             EventDraft(
                 type = "exercise_skipped", payload = buildMap {
@@ -749,36 +756,54 @@ class SessionRepository(
                 },
             )
         }
-        return before?.let { SkippedExercise(sessionExerciseId, eventId ?: "", it) }
+
+    /**
+     * End exercise (UX 11.12): logged sets stay, the remaining ones are not done. The menu gives no [reason] (D176): the
+     * row then stores [ENDED_WITHOUT_REASON] and the event none. A challenge item ended that way with planned sets left
+     * stays out of its progression.
+     */
+    suspend fun end(sessionExerciseId: String, reason: String? = null): StoppedWork? = stopExercise(sessionExerciseId) { e, sets ->
+        writeExercise(e.copy(status = if (sets > 0) "done" else "skipped", status_reason_code = reason ?: ENDED_WITHOUT_REASON, completed_at = ctx.nowMs()))
+        EventDraft(
+            type = "exercise_ended", payload = buildMap {
+                put("sets_done", JsonPrimitive(sets))
+                put("sets_planned", JsonPrimitive(e.planned_sets ?: 0))
+                reason?.let { put("reason_code", JsonPrimitive(it)) }
+            },
+        )
     }
 
-    /** Undo of a skip (P6, D176): the exercise has its earlier status again, while its session is still in progress. */
-    suspend fun undoSkip(skipped: SkippedExercise, msSince: Long) {
+    private suspend fun stopExercise(sessionExerciseId: String, change: suspend (SessionExerciseEntity, Int) -> EventDraft): StoppedWork? {
+        var before: SessionExerciseEntity? = null
+        var type = ""
+        val eventId = exerciseEvent(sessionExerciseId) { e, sets -> before = e; change(e, sets).also { type = it.type } }
+        return before?.let { StoppedWork(it.session_id, type, eventId ?: "", listOf(it)) }
+    }
+
+    /**
+     * Undo of a skip, an end or an add-on skip (P6, D176): the exercises (and the block) that are still stopped have their
+     * earlier status again, while the session is in progress.
+     */
+    suspend fun undoStop(stopped: StoppedWork, msSince: Long) {
         db.withTransaction {
-            val e = db.sessionExercises().get(skipped.sessionExerciseId) ?: return@withTransaction
-            if (e.status != "skipped" || db.sessions().get(e.session_id)?.status != "in_progress") return@withTransaction
-            writeExercise(e.copy(status = skipped.statusBefore, status_reason_code = null, completed_at = null))
+            if (db.sessions().get(stopped.sessionId)?.status != "in_progress") return@withTransaction
+            val rows = stopped.before.mapNotNull { b -> db.sessionExercises().get(b.id)?.takeIf { it.status in STOPPED && it.deleted_at == null }?.to(b) }
+            val block = stopped.block?.let { b -> db.blocks().bySession(stopped.sessionId).firstOrNull { it.id == b.id && it.status == "skipped" } }
+            if (rows.isEmpty() && block == null) return@withTransaction
+            for ((e, b) in rows) writeExercise(e.copy(status = b.status, status_reason_code = b.status_reason_code, completed_at = b.completed_at))
+            block?.let { writeBlock(it.copy(status = stopped.block.status)) }
             telemetry.write(
                 EventDraft(
-                    type = "action_undone", sessionId = e.session_id, entityType = "session_exercise", entityId = e.id,
+                    type = "action_undone", sessionId = stopped.sessionId,
+                    entityType = if (stopped.block != null) "block" else "session_exercise", entityId = stopped.block?.id ?: stopped.before.first().id,
                     payload = mapOf(
-                        "undone_event_type" to JsonPrimitive("exercise_skipped"), "undone_event_id" to JsonPrimitive(skipped.eventId),
+                        "undone_event_type" to JsonPrimitive(stopped.eventType), "undone_event_id" to JsonPrimitive(stopped.eventId),
                         "ms_since" to JsonPrimitive(msSince),
                     ),
                 ),
             )
         }
         scheduler.request()
-    }
-
-    /** End exercise (UX 11.12): logged sets stay, the remaining ones are not done, with a reason. */
-    suspend fun end(sessionExerciseId: String, reason: String) = exerciseEvent(sessionExerciseId) { e, sets ->
-        writeExercise(e.copy(status = if (sets > 0) "done" else "skipped", status_reason_code = reason, completed_at = ctx.nowMs()))
-        EventDraft(
-            type = "exercise_ended", payload = mapOf(
-                "sets_done" to JsonPrimitive(sets), "sets_planned" to JsonPrimitive(e.planned_sets ?: 0), "reason_code" to JsonPrimitive(reason),
-            ),
-        )
     }
 
     /** A test-day step finished with Next (UX 14.9): the item is done with what was logged; no reason is needed. */
@@ -1066,5 +1091,9 @@ class SessionRepository(
 
         /** Exercise statuses still to be done in the live session. */
         private val OPEN = setOf("pending", "active", "deferred")
+        private val STOPPED = setOf("skipped", "done")
+
+        /** The reason code of a row that End exercise ended without asking for one (D176). */
+        const val ENDED_WITHOUT_REASON = "other"
     }
 }

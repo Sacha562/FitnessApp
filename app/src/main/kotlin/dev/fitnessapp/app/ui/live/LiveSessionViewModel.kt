@@ -56,7 +56,7 @@ import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.repo.LogSetCommand
 import dev.fitnessapp.data.repo.PlannedValues
 import dev.fitnessapp.data.repo.ServerLimits
-import dev.fitnessapp.data.repo.SkippedExercise
+import dev.fitnessapp.data.repo.StoppedWork
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -250,8 +250,8 @@ data class LiveUi(
     val title: String? = null,
     /** The last swap, for its Undo bar (P6). */
     val swapUndo: SwapUndo? = null,
-    /** The last skipped exercise, for its Undo bar (D176). */
-    val skipUndo: SkipUndo? = null,
+    /** The last skipped or ended exercise or skipped add-on, for its Undo bar (D176). */
+    val stopUndo: StopUndo? = null,
     /** D118: per challenge item (session exercise id) the `anyOf` options it may be swapped to; absent until looked up. */
     val challengeSwaps: Map<String, List<CatalogExercise>> = emptyMap(),
     /** The add-on block of a challenge session (D62): its header, family and Skip. */
@@ -278,7 +278,8 @@ data class OverrunUi(val overMin: Int, val budgetMin: Int)
 
 data class SwapUndo(val newId: String, val eventId: String, val label: String, val at: Long)
 
-data class SkipUndo(val skipped: SkippedExercise, val label: String, val at: Long)
+/** [text] is the bar's text; [focusId] the exercise that takes the focus back on Undo. */
+data class StopUndo(val stopped: StoppedWork, val text: String, val focusId: String?, val at: Long)
 
 data class RuleLine(val seId: String, val app: dev.fitnessapp.algo.challenge.materialize.RuleApplication, val text: String, val at: Long)
 
@@ -1581,28 +1582,33 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     /** Skips at once (D176); [reason] only when the Swap sheet's chip named one. The Undo bar offers the way back. */
     fun skip(seId: String, reason: String? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
-        val name = _ui.value.items.firstOrNull { it.se.id == seId }?.ex?.nameEn ?: "Exercise"
-        return viewModelScope.launch {
-            val skipped = c.sessionRepository.skip(seId, reason) ?: return@launch
-            _ui.update { it.copy(skipUndo = SkipUndo(skipped, name, AppClock.nowMs()), swapUndo = null) }
-        }
+        val text = "${nameOf(seId)} skipped"
+        return viewModelScope.launch { offerUndo(c.sessionRepository.skip(seId, reason), text, seId) }
     }
 
-    /** The exercise comes back with its earlier status and takes the focus. */
-    fun undoSkip() {
-        val u = _ui.value.skipUndo ?: return
-        _ui.update { it.copy(skipUndo = null) }
-        focusOverride = u.skipped.sessionExerciseId
-        focusVia = "auto"
-        c.appScope.launch { c.sessionRepository.undoSkip(u.skipped, AppClock.nowMs() - u.at) }
-    }
-
-    fun dismissSkipUndo() = _ui.update { it.copy(skipUndo = null) }
-
-    fun endExercise(seId: String, reason: String): Job {
+    /** Ends at once (D176); [reason] only when an applied stop suggestion gives one. */
+    fun endExercise(seId: String, reason: String? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
-        return viewModelScope.launch { c.sessionRepository.end(seId, reason) }
+        val text = "${nameOf(seId)} ended"
+        return viewModelScope.launch { offerUndo(c.sessionRepository.end(seId, reason), text, seId) }
     }
+
+    private fun nameOf(seId: String) = _ui.value.items.firstOrNull { it.se.id == seId }?.ex?.nameEn ?: "Exercise"
+
+    private fun offerUndo(stopped: StoppedWork?, text: String, focusId: String?) {
+        if (stopped == null) return
+        _ui.update { it.copy(stopUndo = StopUndo(stopped, text, focusId, AppClock.nowMs()), swapUndo = null) }
+    }
+
+    /** What was skipped or ended comes back with its earlier status, and the exercise takes the focus. */
+    fun undoStop() {
+        val u = _ui.value.stopUndo ?: return
+        _ui.update { it.copy(stopUndo = null) }
+        u.focusId?.let { focusOverride = it; focusVia = "auto" }
+        c.appScope.launch { c.sessionRepository.undoStop(u.stopped, AppClock.nowMs() - u.at) }
+    }
+
+    fun dismissStopUndo() = _ui.update { it.copy(stopUndo = null) }
 
     /** "Add/remove sets" (D132): the exercise keeps focus unless the new count ends it. */
     fun setSets(seId: String, count: Int) = viewModelScope.launch {
@@ -1721,10 +1727,13 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         rebuildAddOn(type, cap, "other", live = !challengeOpen)
     }
 
-    /** Skip on the add-on header (UX 11.4): the block and its open exercises, with [reason]. */
-    fun skipAddOn(reason: String) = viewModelScope.launch {
-        val b = _ui.value.addOn ?: return@launch
-        c.sessionRepository.skipBlock(b.blockId, sessionId, reason)
+    /** Skip on the add-on header (UX 11.4, D176): the block and its open exercises, at once; a focus on one of them moves on. */
+    fun skipAddOn(): Job {
+        val ui = _ui.value
+        val b = ui.addOn
+        val focused = ui.items.firstOrNull { it.se.id == ui.focusedId && it.se.block_id == b?.blockId }?.se?.id
+        focused?.let { focusOverride = releaseFocus(focusOverride, it) }
+        return viewModelScope.launch { if (b != null) offerUndo(c.sessionRepository.skipBlock(b.blockId, sessionId), "Add-on skipped", focused) }
     }
 
     /** C63's overrun line: elapsed plus TIME-1's remaining estimate over the budget by more than the margin; logged once. */
@@ -1876,7 +1885,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val r = c.sessionRepository.swap(seId, to, reason, option?.rank, option?.candidate?.similarity, if (option != null) "list" else "search", allowed) ?: return@launch
         focusOverride = r.first
         focusVia = "auto"
-        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs()), skipUndo = null) }
+        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs()), stopUndo = null) }
     }
 
     fun undoSwap() {

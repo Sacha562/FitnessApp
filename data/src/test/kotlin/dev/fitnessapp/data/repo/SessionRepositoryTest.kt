@@ -330,10 +330,10 @@ class SessionRepositoryTest {
         facts.prefs(today).getValue("machine_chest_press").z shouldBe added
 
         now += 5_000
-        sessions.undoSkip(skipped, 5_000)
+        sessions.undoStop(skipped, 5_000)
         db.sessionExercises().get(press)!!.let { it.status shouldBe "pending"; it.status_reason_code shouldBe null; it.completed_at shouldBe null }
         db.events().exportAll().single { it.event_type == "action_undone" }.payload.contains(skipped.eventId) shouldBe true
-        sessions.undoSkip(skipped, 6_000) // a second undo changes nothing
+        sessions.undoStop(skipped, 6_000) // a second undo changes nothing
         db.events().exportAll().count { it.event_type == "action_undone" } shouldBe 1
 
         // A deferred exercise is deferred again; a reason that was chosen stays on the event.
@@ -341,13 +341,30 @@ class SessionRepositoryTest {
         val again = sessions.skip(press, "occupied")!!
         db.sessionExercises().get(press)!!.status_reason_code shouldBe "occupied"
         db.events().exportAll().last { it.event_type == "exercise_skipped" }.payload.contains("occupied") shouldBe true
-        sessions.undoSkip(again, 1_000)
+        sessions.undoStop(again, 1_000)
         db.sessionExercises().get(press)!!.status shouldBe "deferred"
+
+        // End without a reason: an exercise with a set is done, the event has no reason; Undo makes it active again.
+        db.sessionExercises().upsert(db.sessionExercises().get(raise)!!.copy(status = "active"))
+        val (_, points) = equipment.loadables(catalog.bySlug("db_lateral_raise")!!, LoadMode.EXTERNAL, null, params)
+        sessions.logSet(
+            LogSetCommand(
+                sid, raise, catalog.idOf(catalog.bySlug("db_lateral_raise")!!), 1, "both", "working", points.first(), reps = 12, durationS = null, rir = 2.0,
+                rirLowerBound = false, holdReserveS = null, holdReserveLowerBound = false, flags = emptyList(),
+                deviationReason = null, planned = null, rest = null, startedAtMs = null, completedAtMs = now, telemetry = emptyMap(),
+            ),
+        )
+        val ended = sessions.end(raise)!!
+        db.sessionExercises().get(raise)!!.let { it.status shouldBe "done"; it.status_reason_code shouldBe "other" }
+        Json.parseToJsonElement(db.events().exportAll().single { it.event_type == "exercise_ended" }.payload).jsonObject.keys shouldBe setOf("sets_done", "sets_planned")
+        sessions.undoStop(ended, 1_000)
+        db.sessionExercises().get(raise)!!.let { it.status shouldBe "active"; it.status_reason_code shouldBe null; it.completed_at shouldBe null }
+        db.setLogs().bySession(sid).count { it.session_exercise_id == raise && it.deleted_at == null } shouldBe 1
 
         // Once the session is over, the skip stays.
         val last = sessions.skip(press)!!
         sessions.abandon(sid)
-        sessions.undoSkip(last, 1_000)
+        sessions.undoStop(last, 1_000)
         db.sessionExercises().get(press)!!.status shouldBe "skipped"
     }
 

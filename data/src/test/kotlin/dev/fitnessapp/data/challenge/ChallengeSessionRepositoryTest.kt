@@ -174,6 +174,41 @@ class ChallengeSessionRepositoryTest {
         events.last().source_session_id shouldBe sessionId
     }
 
+    /** Session A with one of the planned one-arm pairs done, [ended] early or left open at the finish. */
+    private suspend fun onePairOfA(ended: Boolean): ChallengeOutcome {
+        val sessionId = live.start(enroll(except = mapOf("P13" to "declined")), "A")
+        val oaa = db.sessionExercises().bySession(sessionId).single { it.challenge_item_key == "oaa" }
+        val ex = CatalogRepository.bundled().byId(oaa.exercise_id)!!
+        val pin = equipment.loadables(ex, dev.fitnessapp.algo.core.load.LoadMode.ASSISTED_MACHINE, 70.7, params).second.first { it.nativeValue == 40.0 }
+        for (side in listOf("L", "R")) {
+            now += 30_000
+            sessions.logSet(
+                LogSetCommand(sessionId, oaa.id, oaa.exercise_id, 1, side, "working", pin, 3, null, 1.0, false, null, false, emptyList(), null, null, null, null, now, emptyMap()),
+            )
+        }
+        if (ended) sessions.end(oaa.id)
+        now += 600_000
+        sessions.finish(sessionId, "no_time")
+        val outcome = live.complete(sessionId)!!
+        val payload = db.challengeEvents().forEnrollment(outcome.folded.enrollment.id).last { it.source_session_id == sessionId }.payload
+        val item = scheme(payload).getValue("items").let { it as kotlinx.serialization.json.JsonObject }.getValue("oaa") as kotlinx.serialization.json.JsonObject
+        item.getValue("status").toString() shouldBe "\"partial\""
+        item.getValue("progression_excluded").toString() shouldBe ended.toString()
+        return outcome
+    }
+
+    @Test
+    fun `D176 an item ended early moves the program neither way`() = blocking {
+        val vars = onePairOfA(ended = true).folded.state.vars
+        vars["aFailStreak"] shouldBe Values.int(0)
+        vars["pinA"] shouldBe Values.pin("40")
+    }
+
+    @Test
+    fun `an item left open at the finish still counts with its logged sets`() = blocking {
+        onePairOfA(ended = false).folded.state.vars["aFailStreak"] shouldBe Values.int(1)
+    }
+
     @Test
     fun `D111 an exercise added to a challenge session joins a user-built general block`() = blocking {
         val enrollmentId = enroll(except = mapOf("P13" to "declined"))
