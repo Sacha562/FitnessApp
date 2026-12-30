@@ -53,7 +53,43 @@ data class HistoryUi(val header: String, val lines: List<Pair<String, Boolean>>)
 data class TestUi(val date: String, val lines: List<String>, val valid: String)
 
 /** A value the user may correct (CHALLENGE_ENGINE 4.9) and how its input works. */
-data class CorrectTarget(val target: String, val label: String, val current: Value?, val type: Type, val step: BigDecimal?, val values: List<String> = emptyList())
+data class CorrectTarget(
+    val target: String,
+    val label: String,
+    val current: Value?,
+    val type: Type,
+    val step: BigDecimal?,
+    val values: List<String> = emptyList(),
+    /** A load picked on a stack marked in lb: the dialog shows the lb next to the kg (D177). */
+    val stackLb: Boolean = false,
+)
+
+/** Correctable vars that are not in the block snapshot. */
+private val EXTRA_TARGETS = listOf("bVariant", "needsCleanSession", "pallofKg")
+
+/** Vars that step by a definition param (one stack step) instead of the default step of their dimension. */
+private val STEP_PARAMS = mapOf("pallofKg" to "pallofStepKg")
+
+/** What "Correct a value" offers for [s] (UX 14.2): the block's loads, pins and holds, the Pallof load (D177), the block week and the test date. */
+internal fun correctTargets(def: CompiledDefinition, s: EnrollmentState): List<CorrectTarget> {
+    val params = RuleEnv.effectiveParams(def, s)
+    val vars = def.stateVars.filter { !it.spec.static && it.spec.tag != "E" && it.spec.name in def.snapshotVars + EXTRA_TARGETS }.map { v ->
+        val stackStep = STEP_PARAMS[v.spec.name]?.let { (params[it] as? QV)?.v }
+        val step = stackStep ?: when ((v.type as? Type.Q)?.dim) {
+            dev.fitnessapp.algo.challenge.fitexpr.Dim.MASS -> BigDecimal("2.5")
+            dev.fitnessapp.algo.challenge.fitexpr.Dim.PIN -> BigDecimal(5)
+            dev.fitnessapp.algo.challenge.fitexpr.Dim.DURATION -> BigDecimal.ONE
+            dev.fitnessapp.algo.challenge.fitexpr.Dim.INT -> BigDecimal.ONE
+            dev.fitnessapp.algo.challenge.fitexpr.Dim.NUM -> BigDecimal("0.01")
+            else -> null
+        }
+        CorrectTarget(v.spec.name, ChallengeTexts.varLabel(v.spec.name), s.vars[v.spec.name], v.type, step, v.spec.values, stackLb = stackStep != null)
+    }
+    return vars + listOf(
+        CorrectTarget("block.week", "Week of the block", Values.int(s.block.week), Type.INT, BigDecimal.ONE),
+        CorrectTarget("plannedTest.date", "Planned test date", s.plannedTest.date?.let(::DateV), Type.DateT, null),
+    )
+}
 
 data class DashboardUi(
     val title: String,
@@ -153,7 +189,7 @@ class DashboardViewModel(private val c: AppContainer, val enrollmentId: String) 
             tests = tests(s),
             undecided = def.doc.proposals.count { it.id !in s.proposalDecisions },
             pausedSince = s.pausedAt,
-            targets = targets(def, s),
+            targets = correctTargets(def, s),
             testDay = s.status == EnrollmentState.ACTIVE &&
                 (s.mode == "test_pending" || s.plannedTest.date?.let { !LocalDate.now(zone).isBefore(it) } == true),
             version = def.version,
@@ -293,24 +329,6 @@ class DashboardViewModel(private val c: AppContainer, val enrollmentId: String) 
     }
 
     /** CHALLENGE_ENGINE 4.9: state vars that hold loads, pins, holds and switches, the block week and the planned test date. */
-    private fun targets(def: CompiledDefinition, s: EnrollmentState): List<CorrectTarget> {
-        val vars = def.stateVars.filter { !it.spec.static && it.spec.tag != "E" && it.spec.name in def.snapshotVars + listOf("bVariant", "needsCleanSession") }.map { v ->
-            val step = when ((v.type as? Type.Q)?.dim) {
-                dev.fitnessapp.algo.challenge.fitexpr.Dim.MASS -> BigDecimal("2.5")
-                dev.fitnessapp.algo.challenge.fitexpr.Dim.PIN -> BigDecimal(5)
-                dev.fitnessapp.algo.challenge.fitexpr.Dim.DURATION -> BigDecimal.ONE
-                dev.fitnessapp.algo.challenge.fitexpr.Dim.INT -> BigDecimal.ONE
-                dev.fitnessapp.algo.challenge.fitexpr.Dim.NUM -> BigDecimal("0.01")
-                else -> null
-            }
-            CorrectTarget(v.spec.name, ChallengeTexts.varLabel(v.spec.name), s.vars[v.spec.name], v.type, step, v.spec.values)
-        }
-        return vars + listOf(
-            CorrectTarget("block.week", "Week of the block", Values.int(s.block.week), Type.INT, BigDecimal.ONE),
-            CorrectTarget("plannedTest.date", "Planned test date", s.plannedTest.date?.let(::DateV), Type.DateT, null),
-        )
-    }
-
     // ------------------------------------------------------------------------------------------ actions
 
     private fun record(type: String, payload: EventPayload, then: suspend () -> Unit = {}) {

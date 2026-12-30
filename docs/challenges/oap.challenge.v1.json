@@ -1,7 +1,7 @@
 {
   "schema": "fitapp.challenge/1",
   "id": "oap",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "engine": ">=1.39.0 <2.0.0",
   "title": { "en": "One-arm pull-up", "nl": "Van twaalf naar één" },
   "summary": {
@@ -67,7 +67,7 @@
     { "id": "P25", "title": { "en": "What counts as a normal session" }, "rationale": { "en": "Session A, B or C with at least 80 % of its sets logged and no pain report." }, "ifDeclined": { "en": "Any finished A, B or C session without a pain report." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["struct.cleanSession"], "params": ["cleanSessionRatio"] } },
     { "id": "P26", "title": { "en": "A fixed day for the weekly hang measurement" }, "rationale": { "en": "Measure your best two-arm hang fresh once a week on a set day (Monday unless you pick another)." }, "ifDeclined": { "en": "You pick the day each week." }, "recommended": "approve", "supersedes": [], "affects": { "habits": ["daily_hang"], "params": ["hangMeasureWeekday"] } },
     { "id": "P27", "title": { "en": "Light training during the elbow protocol" }, "rationale": { "en": "Bodyweight pull-ups, rows and dips with 3 or more reps left, half the sets, double prehab." }, "ifDeclined": { "en": "One-arm and negative work is removed; the rest keeps its loads with a 'keep it light' note." }, "recommended": "approve", "supersedes": [], "affects": { "modes": ["injury"] } },
-    { "id": "P28", "title": { "en": "Pallof press: one step heavier when clearly easy" }, "rationale": { "en": "\"Clearly easier\" read as 4 or more reps left on every set, reps past the target counting as reps left; then one stack step more next time." }, "ifDeclined": { "en": "The Pallof press keeps its load until you lift a heavier one on every set." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.pallof"], "params": ["pallofStepKg", "pallofMinRirUp"] } },
+    { "id": "P28", "title": { "en": "Pallof press: one step heavier when clearly easy" }, "rationale": { "en": "\"Clearly easier\" read as 4 or more reps left on every set, reps past the target counting as reps left; then one stack step more next time." }, "ifDeclined": { "en": "The Pallof press keeps its load until your last set on both sides is heavier." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["prog.pallof"], "params": ["pallofStepKg", "pallofMinRirUp"] } },
     { "id": "P29", "title": { "en": "A lighter week after the elbow protocol" }, "rationale": { "en": "Before the restored loads: an extra deload week with 10 lb more assistance, 5 kg less on the belt and no negatives." }, "ifDeclined": { "en": "The restored loads apply straight after the protocol." }, "recommended": "approve", "supersedes": [], "affects": { "rules": ["safety.injury.exit", "safety.injury.exit.painfree"], "params": ["reentryPinOffsetLb", "reentryLoadDropKg"] } }
   ],
   "params": {
@@ -821,12 +821,12 @@
     { "id": "prog.pallof", "tag": "A", "uses": ["P28"], "stage": "progression", "prio": 50, "on": ["session.completed"],
       "if": "mode == 'normal' && valid('pallof') && count(ex.pallof.reps) >= ex.pallof.plannedRows && all(ex.pallof.reps >= ex.pallof.targetReps)",
       "let": [
-        { "name": "lifted", "expr": "roundLoad(min(ex.pallof.added), 'cable', 'down')" },
+        { "name": "lifted", "expr": "roundLoad(count(ex.pallof.L.added) > 0 && count(ex.pallof.R.added) > 0 ? min(last(ex.pallof.L.added), last(ex.pallof.R.added)) : min(ex.pallof.added), 'cable', 'down')" },
         { "name": "easy", "expr": "p.approved_P28 && count(ex.pallof.rir) == len(ex.pallof.rir) && min(ex.pallof.rir + (ex.pallof.reps - ex.pallof.targetReps)) >= p.pallofMinRirUp" },
         { "name": "next", "expr": "easy ? roundLoad(lifted + p.pallofStepKg, 'cable', 'up') : lifted" }
       ],
       "then": [ { "if": "next > s.pallofKg", "do": [ { "set": "s.pallofKg", "to": "next" } ] } ],
-      "explain": { "en": "Every Pallof set done at a heavier load than planned: that load next time. Every set with 4 or more reps left (reps past 10 count): one stack step on top." }, "source": "user 2026-12-09 (D146: a heavier load lifted on every set becomes the base); proposal P28 (Todoist: 'clearly easier: one step heavier')" },
+      "explain": { "en": "Every Pallof set done and your last set on both sides heavier than planned: that load next time. Every set with 4 or more reps left (reps past 10 count): one stack step on top." }, "source": "user 2026-12-09 (D146: a heavier load lifted becomes the base); user 2026-12-30 (D177: the last set of each side decides); proposal P28 (Todoist: 'clearly easier: one step heavier')" },
     { "id": "prog.wpu.A", "tag": "P", "proposal": "P05", "stage": "progression", "prio": 50, "on": ["session.completed"],
       "if": "p.approved_P05 && sess.slot == 'A' && mode == 'normal' && valid('wpu') && count(ex.wpu.reps) >= ex.wpu.plannedRows && all(ex.wpu.reps >= ex.wpu.targetReps) && count(ex.wpu.rir) == len(ex.wpu.rir) && min(ex.wpu.rir + (ex.wpu.reps - ex.wpu.targetReps)) >= p.inBlockMinRir",
       "then": [ { "adjust": "s.wpuA", "by": "p.inBlockStepKg", "round": { "profile": "belt", "mode": "nearest" } } ],
@@ -969,6 +969,7 @@
     "1.15.0": {"varMap": {}, "defaults": {}, "notes": "D134: the rules that need every set with N reps left (prog.pallof, prog.wpu.A, prog.wpu.C, prog.B.wpu and the derived cEasy) count reps done beyond the target as reps left and need an RIR on every working set; thresholds, steps and texts otherwise unchanged. No state var changes."},
     "1.16.0": {"varMap": {}, "defaults": {}, "notes": "D146: prog.pallof (now tag A, uses P28) takes the load lifted on every Pallof set with its target reps (the lightest set, rounded down to the cable stack) as the base, adds the P28 step when every set had 4 or more reps left, and writes it when it is heavier than the stored load; a lighter load never lowers it. No state var changes."},
     "1.17.0": {"varMap": {}, "defaults": {}, "notes": "D158: session A's top hold goes on the assisted machine (oa_top_hold_machine) at s.pinTop, 2 rounds of 2 holds per arm aiming at 5-8 s, 60 s between the arms; prog.A.top drops the pin 5 lb when every hold reaches 8 s (past pin 0: the bar, s.topBar) and raises it 5 lb when the weaker arm's best is under 3 s. The test day's top hold stays without help, with 60 s between the arms. New vars pinTop (20 lb) and topBar (false) start from their init. Needs engine 1.39.0 (rest_s_between_sides)."},
-    "1.18.0": {"varMap": {}, "defaults": {}, "notes": "D164: the rest day and the 24 h without gym training apply only before a test day, no longer before session B. The day before B is an ordinary gap day: pull-, grip- and elbow-flexor-heavy sessions stay off it. No state var changes."}
+    "1.18.0": {"varMap": {}, "defaults": {}, "notes": "D164: the rest day and the 24 h without gym training apply only before a test day, no longer before session B. The day before B is an ordinary gap day: pull-, grip- and elbow-flexor-heavy sessions stay off it. No state var changes."},
+    "1.19.0": {"varMap": {}, "defaults": {}, "notes": "D177: the Pallof press takes the load of your last set on each side (the lighter of the two) as the next load when every planned set reached its target reps, so going heavier during the session counts. Before, the lightest set decided. No state var changes."}
   }
 }

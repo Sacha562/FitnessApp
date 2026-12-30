@@ -2911,7 +2911,8 @@ informative windows (C59).
 **Correct a value** (CHALLENGE_ENGINE section 4.9): a sheet that lists the correctable values (state
 variables such as the session loads and pins, the block week, the planned test date, the phase by one
 step forward or back) with their current value; the user picks one, enters the new value with a stepper
-or the keypad (snapped to the loadable grid), and must tap one reason chip. An optional note stays in
+or the keypad (snapped to the loadable grid), and must tap one reason chip. The Pallof press load steps by
+one stack step and shows its lb next to the kg (D177). An optional note stays in
 the local History entry. "Save" writes `manual.override`; the injury mode and the status cannot be
 changed here (use the pain protocol, pause, resume or abandon). The change appears in History with its
 reason.
