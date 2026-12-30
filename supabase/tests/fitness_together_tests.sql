@@ -1,4 +1,4 @@
--- fitness_together_tests.sql - DATA_MODEL.md 19.11: friends and visits (migration 104, D170-D173).
+-- fitness_together_tests.sql - DATA_MODEL.md 19.11: friends and visits (migrations 104 and 107, D170-D173).
 --
 -- Local Docker stack only (supabase/tests/run_local.sh): it needs three real accounts. A and B become friends and plan a
 -- visit; C is a third signed-in account, allowed like the others because the registration switch is open here. Every
@@ -89,12 +89,42 @@ create function pg_temp.progress(p_who text, p_visit text, p_state text, p_exerc
     'on conflict (visit_id, user_id) do update set visit_id = excluded.visit_id, state = excluded.state, exercise = excluded.exercise, '
     'set_no = excluded.set_no, set_count = excluded.set_count', pg_temp.id(p_visit), p_state, p_exercise, p_set, 3));
 $$;
--- What an account can read of the nine tables together, without the rows in its own name.
+-- The server's own key, as the Edge Function visit-push uses it: its value or its row count.
+create function pg_temp.server(p_sql text) returns text language plpgsql as $$
+declare
+  r text;
+  n int;
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  set local role service_role;
+  begin
+    if p_sql ~* '^\s*select' then
+      execute p_sql into r;
+    else
+      execute p_sql;
+      get diagnostics n = row_count;
+      r := n || ' rows';
+    end if;
+  exception when others then
+    r := sqlstate || ' ' || sqlerrm;
+  end;
+  set local role postgres;
+  return r;
+end;
+$$;
+create function pg_temp.phone(p_who text, p_phone text) returns text language sql as $$
+  select pg_temp.act(p_who, format('insert into fitness.push_registrations (installation_id) values (%L)', p_phone));
+$$;
+create function pg_temp.tell(p_who text, p_visit text) returns text language sql as $$
+  select pg_temp.act(p_who, format('insert into fitness.visit_pushes (visit_id) values (%L)', pg_temp.id(p_visit)));
+$$;
+-- What an account can read of the tables together.
 create function pg_temp.sees(p_who text) returns text language sql as $$
   select pg_temp.act(p_who, $q$select (select count(*) from fitness.friend_codes) + (select count(*) from fitness.friend_code_uses)
     + (select count(*) from fitness.friends) + (select count(*) from fitness.visits) + (select count(*) from fitness.visit_actions)
     + (select count(*) from fitness.visit_inputs) + (select count(*) from fitness.visit_plans) + (select count(*) from fitness.visit_progress)
-    + (select count(*) from fitness.visit_changes)$q$);
+    + (select count(*) from fitness.visit_changes) + (select count(*) from fitness.push_registrations)
+    + (select count(*) from fitness.visit_pushes)$q$);
 $$;
 
 do $tests$
@@ -293,23 +323,85 @@ begin
   perform pg_temp.expect('TOG-73 the next step', pg_temp.step('a', 'v5', 'invite', null, interval '1 day', 45, 'b'), '1 rows');
   perform pg_temp.expect('TOG-73 deletes it', (select count(*) from fitness.visit_inputs)::text, '0');
 
+  -- ---- The phones of a person (migration 107) ---------------------------------------------------
+  perform pg_temp.expect('TOG-90 a phone of a', pg_temp.phone('a', 'phone-of-anna-0001'), '1 rows');
+  perform pg_temp.expect('TOG-90 a reads it', pg_temp.act('a', 'select installation_id from fitness.push_registrations'), 'phone-of-anna-0001');
+  perform pg_temp.expect('TOG-90 b does not', pg_temp.act('b', 'select count(*) from fitness.push_registrations'), '0');
+  perform pg_temp.expect('TOG-90 nor can b take it away', pg_temp.act('b', $q$delete from fitness.push_registrations where installation_id = 'phone-of-anna-0001'$q$), '0 rows');
+  perform pg_temp.expect('TOG-91 only the id is sent', pg_temp.act('b', format(
+    'insert into fitness.push_registrations (installation_id, user_id) values (''phone-of-bram-0001'', %L)', pg_temp.id('a'))), '42501%');
+  perform pg_temp.expect('TOG-91 not the time', pg_temp.act('b', $q$insert into fitness.push_registrations (installation_id, created_at) values ('phone-of-bram-0001', now() + interval '1 year')$q$), '42501%');
+  perform pg_temp.expect('TOG-91 and it stays as it is', pg_temp.act('a', $q$update fitness.push_registrations set installation_id = 'phone-of-anna-0002' where true$q$), '42501%');
+  perform pg_temp.expect('TOG-91 no other text', pg_temp.phone('b', 'not an installation id'), '23514%');
+  perform pg_temp.expect('TOG-91 nor one without end', pg_temp.phone('b', repeat('x', 1001)), '23514%');
+  perform pg_temp.expect('TOG-91 an older phone has a token', pg_temp.phone('b', 'phone-of-bram-0001:APA91b' || repeat('x_-9', 35)), '1 rows');
+  perform pg_temp.expect('TOG-91 and signs out with it', pg_temp.act('b', $q$delete from fitness.push_registrations where installation_id like '%:APA91b%'$q$), '1 rows');
+  perform pg_temp.expect('TOG-92 the same phone again', pg_temp.phone('a', 'phone-of-anna-0001') || pg_temp.act('a', 'select count(*) from fitness.push_registrations'), '1 rows1');
+  perform pg_temp.expect('TOG-92 c signs in on it', pg_temp.phone('c', 'phone-of-anna-0001') || pg_temp.act('a', 'select count(*) from fitness.push_registrations')
+    || pg_temp.act('c', 'select count(*) from fitness.push_registrations'), '1 rows01');
+  perform pg_temp.expect('TOG-92 c signs out', pg_temp.act('c', $q$delete from fitness.push_registrations where installation_id = 'phone-of-anna-0001'$q$), '1 rows');
+  for i in 1..6 loop
+    perform pg_temp.expect('TOG-93 phone ' || i || ' of b', pg_temp.phone('b', 'phone-of-bram-000' || i), '1 rows');
+    update fitness.push_registrations set created_at = now() - make_interval(hours => 10 - i) where installation_id = 'phone-of-bram-000' || i;
+  end loop;
+  perform pg_temp.expect('TOG-93 the five newest stay', pg_temp.act('b', 'select count(*) || '' '' || min(installation_id) from fitness.push_registrations'), '5 phone-of-bram-0002');
+  update fitness.push_registrations set created_at = now() - interval '271 days' where installation_id < 'phone-of-bram-0006';
+  perform pg_temp.expect('TOG-94 a registers', pg_temp.phone('a', 'phone-of-anna-0001'), '1 rows');
+  perform pg_temp.expect('TOG-94 what is too old goes', pg_temp.server('select string_agg(installation_id, '' '' order by installation_id) from fitness.push_registrations'), 'phone-of-anna-0001 phone-of-bram-0006');
+
+  -- ---- Telling the other person -----------------------------------------------------------------
+  perform pg_temp.expect('TOG-95 a tells b of the invite', pg_temp.tell('a', 'v5'), '1 rows');
+  perform pg_temp.expect('TOG-95 the server knows whom', pg_temp.act('a', 'select friend_id::text || '' '' || kind from fitness.visit_pushes'), pg_temp.id('b') || ' visit');
+  perform pg_temp.expect('TOG-95 b does not read it', pg_temp.act('b', 'select count(*) from fitness.visit_pushes'), '0');
+  perform pg_temp.expect('TOG-95 b tells a', pg_temp.tell('b', 'v5') || pg_temp.act('b', 'select friend_id from fitness.visit_pushes'), '1 rows' || pg_temp.id('a'));
+  perform pg_temp.expect('TOG-96 a stranger to the visit', pg_temp.tell('c', 'v5'), 'PT404 no_visit');
+  perform pg_temp.expect('TOG-96 a visit that is not there', pg_temp.tell('c', 'nowhere'), 'PT404 no_visit');
+  perform pg_temp.expect('TOG-96 nobody picks who gets it', pg_temp.act('a', format('insert into fitness.visit_pushes (visit_id, friend_id) values (%L, %L)',
+    pg_temp.id('v5'), pg_temp.id('c'))), '42501%');
+  perform pg_temp.expect('TOG-96 nor what it is', pg_temp.act('a', format('insert into fitness.visit_pushes (visit_id, kind) values (%L, ''gym'')', pg_temp.id('v5'))), '42501%');
+  perform pg_temp.expect('TOG-96 nor changes it', pg_temp.act('a', 'update fitness.visit_pushes set created_at = now() where true'), '42501%');
+  perform pg_temp.expect('TOG-96 nor deletes it', pg_temp.act('a', 'delete from fitness.visit_pushes where true'), '42501%');
+  perform pg_temp.expect('TOG-97 before the start', pg_temp.step('b', 'v5', 'accept', 1) || pg_temp.tell('b', 'v5')
+    || pg_temp.act('b', 'select string_agg(kind, '' '') from fitness.visit_pushes'), '1 rows1 rowsvisit visit');
+  perform pg_temp.expect('TOG-97 in the gym', pg_temp.progress('b', 'v5', 'set', 'bench_press', 1) || pg_temp.tell('b', 'v5')
+    || pg_temp.act('b', 'select count(*) from fitness.visit_pushes where kind = ''gym'''), '1 rows1 rows1');
+  perform pg_temp.expect('TOG-97 a no is told as well', pg_temp.step('a', 'v5', 'close', null) || pg_temp.tell('a', 'v5')
+    || pg_temp.act('a', 'select string_agg(kind, '' '') from fitness.visit_pushes'), '1 rows1 rowsvisit visit');
+  for i in 1..58 loop
+    perform pg_temp.tell('a', 'v5');
+  end loop;
+  perform pg_temp.expect('TOG-98 sixty a day', pg_temp.act('a', 'select count(*) from fitness.visit_pushes') || ' ' || pg_temp.tell('a', 'v5'), '60 PT429 too_many_pushes');
+  perform pg_temp.expect('TOG-98 for each of the two', pg_temp.tell('b', 'v5'), '1 rows');
+  perform pg_temp.expect('TOG-98 and each visit', pg_temp.tell('a', 'v4'), '1 rows');
+  update fitness.visit_pushes set created_at = now() - interval '49 hours' where true;
+  perform pg_temp.expect('TOG-98 two days later', pg_temp.tell('a', 'v5') || ' ' || pg_temp.server('select count(*) from fitness.visit_pushes'), '1 rows 1');
+  perform pg_temp.expect('TOG-99 the server deletes a phone', pg_temp.server($q$delete from fitness.push_registrations where installation_id = 'phone-of-bram-0006'$q$)
+    || pg_temp.act('b', 'select count(*) from fitness.push_registrations'), '1 rows0');
+  perform pg_temp.expect('TOG-99 it registers nobody', pg_temp.server(format(
+    'insert into fitness.push_registrations (installation_id, user_id) values (''phone-of-chris-001'', %L)', pg_temp.id('c'))), '42501 not allowed');
+
   -- ---- The end of a friendship ------------------------------------------------------------------
   perform pg_temp.expect('TOG-74 a removes b', pg_temp.act('a', format('delete from fitness.friends where friend_id = %L', pg_temp.id('b'))), '1 rows');
   perform pg_temp.expect('TOG-74 b sees nothing any more', pg_temp.sees('b'), '0');
   perform pg_temp.expect('TOG-74 no visit is left', (select count(*) from fitness.visits)::text || (select count(*) from fitness.visit_actions)::text || (select count(*) from fitness.visit_plans)::text, '000');
+  perform pg_temp.expect('TOG-74 nor a message', (select count(*) from fitness.visit_pushes)::text, '0');
   perform pg_temp.expect('TOG-74 b cannot ask', pg_temp.step('b', 'v6', 'invite', null, interval '1 day', 45, 'a'), 'PT409 not_friends');
 
   -- ---- An account that goes ---------------------------------------------------------------------
   perform pg_temp.act('a', $q$insert into fitness.friend_codes (name) values ('Anna')$q$);
   perform pg_temp.code_use('b', 'u9', pg_temp.act('a', 'select code from fitness.friend_codes'), 'Bram');
   perform pg_temp.expect('TOG-75 friends again', pg_temp.step('b', 'v7', 'invite', null, interval '1 day', 45, 'a') || pg_temp.step('a', 'v7', 'accept', 1), '1 rows1 rows');
+  perform pg_temp.expect('TOG-75 with a phone', pg_temp.phone('b', 'phone-of-bram-0001') || pg_temp.tell('b', 'v7'), '1 rows1 rows');
   delete from auth.users where id = pg_temp.id('b');
-  perform pg_temp.expect('TOG-75 nothing is left', (select count(*) from fitness.friends)::text || (select count(*) from fitness.visits)::text, '00');
+  perform pg_temp.expect('TOG-75 nothing is left', (select count(*) from fitness.friends)::text || (select count(*) from fitness.visits)::text
+    || (select count(*) from fitness.visit_pushes)::text || (select string_agg(installation_id, ' ') from fitness.push_registrations), '000phone-of-anna-0001');
 
   -- ---- Who may use it at all --------------------------------------------------------------------
   perform pg_temp.expect('TOG-80 an anonymous session', pg_temp.act('c', $q$insert into fitness.friend_codes (name) values ('C')$q$, true), '42501%');
+  perform pg_temp.expect('TOG-80 has no phone either', pg_temp.act('c', $q$insert into fitness.push_registrations (installation_id) values ('phone-of-chris-001')$q$, true), '42501%');
   update fitness_private.registration set open = false where id = 1;
   perform pg_temp.expect('TOG-80 a closed door', pg_temp.act('c', $q$insert into fitness.friend_codes (name) values ('C')$q$), '42501%');
+  perform pg_temp.expect('TOG-80 for a phone too', pg_temp.phone('c', 'phone-of-chris-001'), '42501%');
   perform pg_temp.expect('TOG-80 with nothing to see', pg_temp.sees('c'), '0');
   perform pg_temp.expect('TOG-80 the allowlist still works', pg_temp.act('a', $q$insert into fitness.friend_codes (name) values ('Anna')$q$), '1 rows');
 end;
@@ -321,7 +413,7 @@ declare
   t text;
 begin
   foreach t in array array['friend_codes', 'friend_code_uses', 'friends', 'visits', 'visit_actions', 'visit_inputs', 'visit_plans',
-                           'visit_progress', 'visit_changes'] loop
+                           'visit_progress', 'visit_changes', 'push_registrations', 'visit_pushes'] loop
     begin
       execute format('select 1 from fitness.%I', t);
       raise exception 'TOG-81 FAILED: anon read %', t;

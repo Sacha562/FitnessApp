@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the phone's sync code against the local Supabase Docker stack (ANDROID.md 21.6): starts and resets the stack
 # (run_local.sh), prepares it for the test (supabase/tests/local/sync_e2e_setup.sql) and runs SyncEndToEndTest and
-# TogetherEndToEndTest (friends and visits, D170-D173) with the stack's own publishable key. Synthetic data only; no live
-# project is contacted. Needs Docker and the Supabase CLI.
+# TogetherEndToEndTest (friends and visits, D170-D173) with the stack's own publishable key. Before them come the tests of the
+# Edge Function visit-push (supabase/functions/visit-push/handler.test.ts) with the stack's keys and a made-up Google.
+# Synthetic data only; no live project is contacted. Needs Docker, the Supabase CLI and Node 22.18 or later.
 # Ends with SYNC_E2E_PASSED <n> when every case ran and passed, otherwise with SYNC_E2E_FAILED and a non-zero exit.
 # The stack keeps running afterwards, open for registration until the next run_local.sh; stop it with `supabase stop`
 # in .localstack/.
@@ -37,7 +38,9 @@ bash supabase/tests/run_local.sh --reset-only || fail "The local stack did not s
 wait "$COMPILE" || fail "The code does not compile."
 
 docker exec -i "$DB" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < supabase/tests/local/sync_e2e_setup.sql
-KEY="$(cd .localstack && supabase status -o env 2>/dev/null | tr -d '\r' | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')"
+STATUS="$(cd .localstack && supabase status -o env 2>/dev/null | tr -d '\r')"
+stack_key() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" <<< "$STATUS"; }
+KEY="$(stack_key PUBLISHABLE_KEY)"
 [ -n "$KEY" ] || fail "supabase status gave no publishable key."
 
 # The reset restarts the API containers; wait until both answer.
@@ -48,6 +51,13 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [ -n "$UP" ] || fail "The API on $API does not answer."
+
+# The Edge Function first: the next tests pause the API. Its keys are the ones that every local stack has.
+PUSH="$(VISIT_PUSH_URL="$API" VISIT_PUSH_KEY="$KEY" VISIT_PUSH_SECRET="$(stack_key SECRET_KEY)" \
+  VISIT_PUSH_OLD_SECRET="$(stack_key SERVICE_ROLE_KEY)" \
+  node --test --test-reporter=tap supabase/functions/visit-push/handler.test.ts)" || { echo "$PUSH"; fail "visit-push failed."; }
+push_count() { sed -n "s/^# $1 \([0-9]*\)$/\1/p" <<< "$PUSH"; }
+[ "$(push_count skipped)" = 0 ] || fail "visit-push: cases were skipped."
 
 FILTER=()
 for t in "${TESTS[@]}"; do rm -f "$RESULTS/TEST-$t.xml"; FILTER+=(--tests "$t"); done
@@ -62,4 +72,4 @@ for t in "${TESTS[@]}"; do
   [ "$(count skipped)" = 0 ] || fail "Cases were skipped: $SUITE"
   TOTAL=$((TOTAL + $(count tests)))
 done
-PASSED="$TOTAL"
+PASSED="$((TOTAL + $(push_count pass)))"

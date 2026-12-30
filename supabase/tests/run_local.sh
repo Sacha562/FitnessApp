@@ -65,11 +65,15 @@ if [ "$MODE" = "--fresh" ]; then
   exit 0
 fi
 [ "$MODE" = "--reset-only" ] && exit 0
-{
+all="$({
   echo "set fitness_tests.env = 'local';"
   cat "$ROOT/supabase/tests/fitness_db_tests.sql"
 } | psql_stack -v ON_ERROR_STOP=0 -q 2>&1 \
-  | grep -E 'FITNESS_DB_TESTS_PASSED|FAILED|ERROR' || true
+  | grep -E 'FITNESS_DB_TESTS_PASSED|FAILED|ERROR' || true)"
+echo "$all"
 # Friends and visits (migration 104): three signed-in accounts, one rolled-back transaction.
-psql_stack -At -q < "$ROOT/supabase/tests/fitness_together_tests.sql" 2>&1 \
-  | grep -E 'FITNESS_TOGETHER_TESTS_PASSED|FAILED|ERROR' || true
+together="$(psql_stack -At -q < "$ROOT/supabase/tests/fitness_together_tests.sql" 2>&1 \
+  | grep -E 'FITNESS_TOGETHER_TESTS_PASSED|FAILED|ERROR' || true)"
+echo "$together"
+# A suite that passes ends with its own line; a run without both of them failed.
+[[ "$all" == *FITNESS_DB_TESTS_PASSED* && "$together" == *FITNESS_TOGETHER_TESTS_PASSED* ]]
