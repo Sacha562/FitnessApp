@@ -565,7 +565,7 @@ that define them. A flag is not a reason; it is a fact about the set that rules 
 |---|---|---|
 | Set logged | "Set 2 logged · Undo" | 6 s |
 | Side logged (unilateral) | "Left logged · Undo" | 6 s |
-| Exercise skipped / removed / moved later | "Leg press skipped · Undo" | 6 s |
+| Exercise skipped or ended, add-on skipped (D176) | "Leg press skipped · Undo", "Leg press ended · Undo", "Add-on skipped · Undo" | 8 s |
 | Suggestion applied (general item) | "Next sets: BW + 25 kg · Undo" | 6 s |
 | Challenge rule applied automatically (D14) | not a snackbar: the set card shows "Rule: pin 35 -> 40 lb · Undo" (11.10) | on that item's card only, until the item's last set is logged or the item ends, or until dismissed with X (D156) |
 | Sets changed ("Add/remove sets", C63, D132) | none: the dialog's Cancel is the undo | — |
@@ -1914,7 +1914,7 @@ carry the suffix.
 Block labels (C34) are small muted text, shown only when the session has more than one block:
 "Warm-up", "OAP · Session A" (challenge block), "Add-on · legs · ~15 min" (general block built by
 `select` with the add-on capacity from `time`, the contract's allowed patterns and forbidden muscles).
-The add-on label has a `:` menu with "Skip" (one-tap reason sheet, `no_time` first) and the family
+The add-on label has a `:` menu with "Skip" (at once, with Undo, D176) and the family
 choices. A general session has a single block without a label.
 
 Long-press (300 ms) on a pending row starts drag-to-reorder with a `LONG_PRESS` haptic. The exercise's `:`
@@ -2345,26 +2345,20 @@ card shows the same line for the set that triggered it):
 
 ### 11.12 Skip, occupied, do later, swap, add, remove, reorder
 
-**Skip** (exercise menu > Skip exercise, or the add-on header Skip): opens the Skip sheet (16.4). One tap on
-a reason completes the skip. Reasons and order come from `ui.reasonchips` (skip direction).
+**Skip** (exercise menu > Skip exercise, D176): skips at once, without a reason. A bar says "Leg press skipped ·
+Undo" for 8 s (6.5); Undo gives the exercise its earlier status and the focus back. Skip on the add-on header
+works the same for the block and its open exercises ("Add-on skipped · Undo").
 
-**Occupied** inside the Skip sheet does not skip; the sheet changes to:
-
-```
-| Leg press is occupied               |
-| [= Do leg curl now, come back after]|
-| [ Swap ]                            |
-| Skip anyway                         |
-```
+**Occupied** is a chip in the Swap sheet (16.5, D176). Choosing it lists only candidates away from the busy station and shows
+"Do leg curl now, come back after" above them:
 
 * "Do k now, come back after" (D88) comes from `substitute` (SUB-1: k is the first remaining exercise in
   ORD-1 order that is not pinned and on another station, also when it is the next one). k takes the
   occupied exercise's place and the occupied exercise follows it, so exercises on the same station that
-  came next wait behind both; k gets the focus and the occupied exercise's defer count rises. After 2
-  defers (`substitute.max_defers`), or when there is no k, Swap becomes the primary choice.
+  came next wait behind both; k gets the focus and the occupied exercise's defer count rises. When there is
+  no k, the line is absent.
 * There is no "Do later" here (D88): the next exercise is often on the same station. The exercise
-  menu's Do later (UI-05) stays.
-* "Swap" opens the Swap sheet (16.5) with the top 3 substitutes from `substitute`.
+  menu's Do later (UI-05) stays; a challenge exercise without a Swap has only that.
 * An occupied event is logged with station, weekday and hour so SUB-1 can learn busy times.
 
 **Add** opens the Add exercise sheet (16.6). In a challenge session, added exercises go into the
@@ -2381,9 +2375,10 @@ done exercise. A finished exercise opens this dialog from its row in "N done" (D
 deviation from the program; the challenge rules decide whether it affects the session's validity. It
 never changes the general engine's plan for other exercises.
 
-**Remove** left the menu (D132): an exercise with no logged sets is skipped with a reason. For exercises
-with logged sets the menu offers **End exercise**: logged sets stay, remaining sets are marked skipped with a reason
-(one tap).
+**Remove** left the menu (D132): an exercise with no logged sets is skipped (D176). For exercises
+with logged sets the menu offers **End exercise**: logged sets stay and the exercise is done, at once and without a reason,
+with "Leg press ended · Undo" for 8 s (D176). A challenge exercise ended with planned sets left keeps its weights for
+next time.
 
 **Reorder**: drag (long-press) on the Schedule view (11.4, D132).
 
@@ -3618,14 +3613,10 @@ Fed by `recommendations` (trace), `warnings`, `challenge_rule_events` (bindings)
   (`requiresReadiness: ["elbow"]`, CHALLENGE_ENGINE 11.1, C33) and none was logged today: then Start waits for
   that one answer, and "Skip questions" is hidden. Unanswered items are logged as skipped.
 
-### 16.4 Skip sheet (`sheet.skip`)
+### 16.4 Skip sheet (removed)
 
-One tap on a reason completes the skip. Chip order for skips comes from `ui.reasonchips`
-(ALGORITHMS_PLANNING section 19.2): No time, Occupied, Pain, Feeling bad, Too tired, Equipment missing
-or broken, Other. "Occupied" switches the
-sheet to the Do later / Swap content (11.12). "Pain" switches to the Pain sheet content. "Other" offers
-an optional free-text field (never required). Emits `exercise_skipped {reason_code, chip_position,
-sets_done}`.
+Removed by D176: Skip exercise, End exercise and Skip on the add-on header act at once, without a reason, and offer
+Undo for 8 s (6.5, 11.12). The number stays so that later sections keep theirs.
 
 ### 16.5 Swap sheet (`sheet.swap`)
 
@@ -3647,6 +3638,9 @@ sets_done}`.
 * Challenge items (D118): only an item with an `anyOf` exercise choice offers Swap, and its sheet
   lists only the item's other options available at the gym (no similarity floor, no "Search
   catalog"); fixed challenge items have no Swap.
+* The chips "Occupied" and "Equipment missing" are optional. Choosing or clearing one loads the candidates again and logs
+  `swap_sheet_shown` with that `trigger_reason`; "Occupied" also shows "Do k now, come back after" (11.12, D176).
+* "Skip instead" skips at once with the same Undo bar as the menu, and with the chip's reason when one is chosen (D176).
 * The sheet has no half-height stop: one back closes it (D163). "Search catalog" opens the search sheet of 16.6.
 * Emits `swap_sheet_shown {from_exercise_id, candidates, trigger_reason}`, `exercise_swapped
   {from_exercise_id, to_exercise_id, rank?, similarity?, via: list|search, reason_code?}`.
@@ -3861,7 +3855,7 @@ written exactly like `:algo` code.
 |---|---|---|---|---|
 | `ui.todaycard` | ALGORITHMS_PLANNING 19.1, with the `today` verdict of its section 9 and the reason codes of its section 0.6 (C53) | `ui.todaycard.close_rel`, `max_chips`, `max_alts` | 19.1 | Today (9), template picker (16.9), week strip (9.7) |
 | `ui.prefill` | ALGORITHMS_PLANNING 19.7 | `ui.prefill.hold_delay_ms`, `repeat_ms`, `accel_after`, `accel_factor`, `hold_short_frac`, `post_rir_delta` (C69) | 19.2 | set card (11.6), keypad (16.7), Set edit (16.14) |
-| `ui.reasonchips` | ALGORITHMS_PLANNING 19.2 | `ui.reasonchips.max_visible`, `max_defers` | 19.3 | set card (11.8), Skip (16.4) and Finish (16.13) sheets |
+| `ui.reasonchips` | ALGORITHMS_PLANNING 19.2 | `ui.reasonchips.max_visible`, `max_defers` | 19.3 | set card (11.8) and Finish sheet (16.13) |
 | `ui.prompts` | ALGORITHMS_PLANNING 19.3 | `ui.prompts.sore_window_h`, `sore_max`, `tap_budget`, `skip_streak`, `reduced_every`, `restore_after`, `pain_guard_d`, `pain_severity_map` | 19.4 | Readiness sheet (16.3), Summary quick check (12.2), Pain sheet (16.2) |
 | `ui.volumebars` | ALGORITHMS_PLANNING 19.4 | `ui.volumebars.bar_cap` | 19.5 | Week (10.8), Progress weekly volume (15.2) |
 | `ui.warndisplay` | ALGORITHMS_PLANNING 19.5 | `ui.warndisplay.min_magnitude`, `snooze_d`, `worsen_factor`, `max_banners` | 19.6 | banners, dots and the Warnings list (17, 16.12) |
@@ -4139,19 +4133,19 @@ C16); the codes and labels are the DATA_MODEL `reason_codes` vocabulary (`code`,
 **Display details.**
 
 * Deviation chips are optional: they never block logging, and untouched chips are stored as
-  `deviation_reason_code = null` (counted as `none` in reviews). A skip needs exactly one tap on a
-  reason (16.4).
+  `deviation_reason_code = null` (counted as `none` in reviews). Skipping or ending an exercise and skipping an add-on ask for no
+  reason (D176).
 * At most `max_visible` chips are visible (two rows of three 48 dp chips); the rest sit behind "More".
-  Sheets (Skip, Finish) show all chips.
+  The Finish sheet shows all chips.
 * Labels are the English `reason_codes.label`. Choosing `torso_rotation` or `technique_breakdown` also
   sets the matching set flag (DATA_MODEL `implies_flag`). While such a reason is chosen, that flag's own chip is hidden
   under "Flag something" (D89).
-* Follow-ups: `pain` opens the Pain sheet (safety path, C33); `occupied` in the Skip sheet switches the
-  sheet to the Do k now / Swap content (11.12, D88); `other` offers optional free text that stays on the set
+* Follow-ups: `pain` opens the Pain sheet (safety path, C33); `occupied` in the Swap sheet
+  shows Do k now (11.12, D88, D176); `other` offers optional free text that stays on the set
   row and never reaches telemetry.
 * Do later (exercise menu) moves the exercise after the next not-done exercise and raises its defer
-  count; with no not-done exercise after it, Do later is disabled. The Occupied sheet offers "Do k now,
-  come back after" instead (D88); from `max_defers` defers on, or with no k, Swap is the primary action.
+  count; with no not-done exercise after it, Do later is disabled. The Swap sheet's "Occupied" chip offers "Do k now,
+  come back after" instead (D88, D176).
   The k suggestion and the swap candidates come from `substitute` (SUB-1).
 * The order is static (not adaptive), so the same deviation always shows the same chips; reordering
   happens only through a reviewed params or module version change.
@@ -4163,7 +4157,7 @@ exactly the codes whose DATA_MODEL `ui_contexts` contain that context, C38):
 |---|---|---|---|
 | `easier` (deviation `UP`: more load or reps than the target, or RIR at least target + 2) | `too_easy`, `feeling_good`, `other` | all | no |
 | `harder` (deviation `DOWN`: less load or reps, hold short, or RIR at most target - 2) | `too_hard`, `feeling_bad`, `too_tired`, `pain`, `grip_failure`, `torso_rotation` (only when the exercise offers that flag, C74), `technique_breakdown`, `no_time`, `occupied`, `other` | first `max_visible`, rest behind "More" | no |
-| `skip` (Skip sheet, 16.4) | `no_time`, `occupied`, `pain`, `feeling_bad`, `too_tired`, `equipment_missing`, `other` | all | yes, exactly one tap |
+| `skip` (not shown since D176) | `no_time`, `occupied`, `pain`, `feeling_bad`, `too_tired`, `equipment_missing`, `other` | all | yes, exactly one tap |
 | `session_end` (Finish sheet, 16.13) | `no_time` (preselected), `pain`, `other` | all | no |
 | `substitute` (swap from the exercise menu without a skip, 16.5; owner context adopted by C69) | `occupied`, `equipment_missing` | all | no |
 
@@ -4580,7 +4574,7 @@ There is no `ui_event`, `rest_event` or `calendar_classification_log` table (C24
 | `occurred_at` | the Instant of the user action or system callback (not the write time) |
 | `tz_offset_min` | the zone offset at `occurred_at` (120 before 2026-10-25 03:00 CEST, 60 after; disambiguates the repeated hour) |
 | `event_type`, `category` | the DATA_MODEL section 9.8.1 registry (canonical, C39); triggers in section 20 |
-| `screen` | screen id of section 1 (`today`, `session.live`, `sheet.skip`, ...), or null for background events |
+| `screen` | screen id of section 1 (`today`, `session.live`, `sheet.swap`, ...), or null for background events |
 | `session_id` | the active session, if any |
 | `entity_type`, `entity_id` | the domain row the event is about (`set`, `session_exercise`, `session`, `block`, `recommendation`, `calendar_event`, `enrollment`, `exercise`, `gym_equipment`, `wellness_log`, `export`, `none`) |
 | `recommendation_id` | the engine snapshot whose output was shown or acted on |
@@ -4667,7 +4661,7 @@ sent as null.
 | `session_reopened` | Reopen an abandoned session (same local date) | session | `ms_since_abandon` |
 | `session_deleted` | Delete in History (undo 10 s) | session | `working_sets`, `kind` |
 | `block_started`, `block_finished` | first set of a block / last item of a block done or skipped | block | `block_id`, `block_kind` (E10), `origin`, `status`? |
-| `block_addon_skipped` | Skip on an add-on block header | block | `block_id`, `reason_code`, `exercises_skipped` |
+| `block_addon_skipped` | Skip on an add-on block header | block | `block_id`, `reason_code`? (absent since D176), `exercises_skipped` |
 | `exercise_focused` | the current exercise changes | session_exercise | `via` (auto, list_tap, reorder, deferred_return) |
 | `session_overrun_shown` | the session header shows the overrun line (elapsed plus remaining estimate more than 10 min above the budget, C63) | session | `elapsed_min`, `remaining_est_min`, `budget_min` |
 | `session_idle_prompted` | N-IDLE is posted or answered (emitted by ANDROID section 11.5) | session | `idle_min`, `action` (posted, finish, keep_open) |
@@ -4697,17 +4691,17 @@ sent as null.
 | `warmup_item_done` | Done on a warm-up block item or specific warm-up set | block or set | `item_key`, `block_id` |
 | `warmup_load_mode` | "Bodyweight only" / "+ Add weight" on a warm-up card (11.5, D104) | session_exercise | `to` |
 | `warmup_switched` | "Skip warm-ups" on the warm-up card or during the rest before it, "Log a warm-up set" in the set card's menu (11.5, D81, D104, D132) | session_exercise | `on`, `auto` |
-| `exercise_skipped` | a reason tap in the Skip sheet | session_exercise | `reason_code`, `chip_position`, `sets_done` |
+| `exercise_skipped` | Skip exercise, or "Skip instead" in the Swap sheet (D176) | session_exercise | `reason_code`? and `chip_position`? (absent without a reason), `sets_done` |
 | `exercise_deferred` | Do later | session_exercise | `defer_count`, `from_position`, `to_position` |
 | `swap_sheet_shown` | Swap sheet opened | session_exercise | `from_exercise_id`, `candidates[{exercise_id, score}]`, `trigger_reason` (occupied, equipment_missing, user) |
 | `exercise_swapped` | a substitute is chosen | session_exercise | `from_exercise_id`, `to_exercise_id`, `rank`? (absent when chosen by search), `similarity`?, `via` (list, search), `reason_code`? |
 | `exercise_added` | Add exercise sheet adds an exercise | session_exercise | `exercise_id`, `source` (suggested, recent, search, catalog), `position` (end, after_current), `block_kind`, `rule_override` |
 | `exercise_removed` | Remove (no logged sets; not offered since D132) | session_exercise | `exercise_id` |
-| `exercise_ended` | End exercise (logged sets kept) | session_exercise | `sets_done`, `sets_planned`, `reason_code` |
+| `exercise_ended` | End exercise (logged sets kept) | session_exercise | `sets_done`, `sets_planned`, `reason_code`? (only from an applied stop suggestion or pain, D176) |
 | `exercise_reordered` | drag (Move up / down left the menu, D132) | session_exercise | `from_position`, `to_position`, `via` (drag, menu), `left_program_order` |
 | `override_applied` | "Add/remove sets" (C63, D132) or another prescription change at exercise level made by the user | session_exercise | `field` (sets, rest_s), `from`, `to`, `reason_code`? |
 | `rule_override` | the user does something a hard rule forbids ("Add anyway", "Log a session anyway") | session_exercise or session | `rule_id`, `enrollment_id`?, `action` (add_exercise, log_anyway), `exercise_id`? |
-| `action_undone` | Undo of a skip, remove, defer, swap, suggestion or Plan it | as the undone event | `undone_event_type`, `undone_event_id`, `ms_since` |
+| `action_undone` | Undo of a skip, end, add-on skip, remove, defer, swap, suggestion or Plan it | as the undone event | `undone_event_type`, `undone_event_id`, `ms_since` |
 | `habit_toggled` | habit row checkbox or home session finish (a notification never completes a habit, ANDROID section 17) | session | `habit_id`, `done`, `via` (checkbox, session) |
 | `pain_reported` | Pain sheet Report (same transaction as the PainEvent `wellness_logs` row) | wellness_log | `wellness_log_id`, `body_region`, `side`, `severity` (E20), `pain_score`, `symptom_codes[]`, `context` (set, session_menu, skip_sheet, summary, history, challenges, test, readiness) |
 | `pain_retracted` | "Undo (wrong tap)" within 10 s | wellness_log | `wellness_log_id`, `ms_since` |
@@ -4973,7 +4967,6 @@ screen sections and in section 20.
 | `sheet.why` | `recommendations` (trace of the subject), `warnings`, `challenge_rule_events` (bindings), `challenge.cds` (rule text, tag) | ui.warndisplay (actions) | use suggested / use mine anyway, trace export |
 | `sheet.pain` | `safety` (enforcement preview), `challenge.cds` (symptom kinds of the active pain rule), `body_regions`, `symptom_codes` | ui.prompts (`ui.prompts.pain_severity_map`, C64) | PainEvent `wellness_logs`, `pain.reported`, safety evaluation (L1) |
 | `sheet.readiness` | session plan groups, `setcredit` (last hard sets) | ui.prompts | `wellness_logs` (readiness, elbow_check, soreness), `readiness.checked` |
-| `sheet.skip` | `reason_codes` | ui.reasonchips | session exercise status, reason |
 | `sheet.swap` | `substitute` (top 3, SUB-1), `rx` (start prescription), `pref`, `elig` | | substitution (`session_exercises.substitutes_id`) |
 | `sheet.add_exercise` | `catalog`, `select` (suggested for remaining deficits), `elig` / `injury` / `challenge.contract` (Not today) | | new session exercise, `rule_override` |
 | `sheet.keypad` | `load` (loadable set, snapping) | ui.prefill (`snap`) | none (returns a value) |
@@ -5980,7 +5973,7 @@ dp at 1.0 and 1.3) are added for the Live Session states. This extends the reduc
 | 21 | Why sheet for a program rule | synthetic |
 | 22 | Pain sheet with elbow kinds | synthetic |
 | 23 | Readiness sheet | GF-UX-11 |
-| 24 | Skip sheet and Swap sheet | GF-UX-14 |
+| 24 | Swap sheet | GF-UX-14 |
 | 25 | Keypad sheet with the snapping line | GF-UX-06 |
 | 26 | You > Rest and alerts with one amber reliability row | synthetic |
 | 27 | Progress chart, weighted pull-up, 12 weeks | synthetic |

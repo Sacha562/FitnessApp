@@ -1577,6 +1577,8 @@ In-session rules never write enrollment state; their applications and Undos are 
    C57). Performance reasons (`too_easy`, `too_hard`,
    `grip_failure`, `torso_rotation`, `technique_breakdown`, `feeling_good`, `other`) do not invalidate:
    they are information the rules may read through `reasonOn()` and flags.
+6. The report does not mark it `progression_excluded`. Besides rule 3, the app sets that for an item the user ended with
+   planned sets left (End exercise asks for no reason, D176).
 
 Rules additionally check completeness themselves (for example `count(ex.wpu.reps) >= ex.wpu.plannedRows`).
 

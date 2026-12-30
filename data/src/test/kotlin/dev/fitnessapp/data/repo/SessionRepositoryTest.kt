@@ -312,6 +312,63 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `a skip without a reason says nothing about the exercise and undoes cleanly (D176)`() = blocking {
+        setUpGym()
+        val sid = sessions.start(params)
+        val press = sessions.addExercise(sid, catalog.bySlug("machine_chest_press")!!)
+        val raise = sessions.addExercise(sid, catalog.bySlug("db_lateral_raise")!!)
+        val facts = dev.fitnessapp.data.engine.SelectionFacts(db, { catalog }, params)
+        val today = Instant.ofEpochMilli(now).atZone(ZoneId.of("Europe/Amsterdam")).toLocalDate()
+        val added = facts.prefs(today).getValue("machine_chest_press").z
+
+        val skipped = sessions.skip(press)!!
+        // The server needs a reason on a skipped row; the event has none, so PREF-1 does not count it.
+        db.sessionExercises().get(press)!!.let { it.status shouldBe "skipped"; it.status_reason_code shouldBe "other"; it.completed_at shouldBe now }
+        val ev = db.events().exportAll().single { it.event_type == "exercise_skipped" }
+        ev.id shouldBe skipped.eventId
+        Json.parseToJsonElement(ev.payload).jsonObject.keys shouldBe setOf("sets_done")
+        facts.prefs(today).getValue("machine_chest_press").z shouldBe added
+
+        now += 5_000
+        sessions.undoStop(skipped, 5_000)
+        db.sessionExercises().get(press)!!.let { it.status shouldBe "pending"; it.status_reason_code shouldBe null; it.completed_at shouldBe null }
+        db.events().exportAll().single { it.event_type == "action_undone" }.payload.contains(skipped.eventId) shouldBe true
+        sessions.undoStop(skipped, 6_000) // a second undo changes nothing
+        db.events().exportAll().count { it.event_type == "action_undone" } shouldBe 1
+
+        // A deferred exercise is deferred again; a reason that was chosen stays on the event.
+        sessions.reorder(sid, listOf(raise, press), press, deferred = true, via = "do_later")
+        val again = sessions.skip(press, "occupied")!!
+        db.sessionExercises().get(press)!!.status_reason_code shouldBe "occupied"
+        db.events().exportAll().last { it.event_type == "exercise_skipped" }.payload.contains("occupied") shouldBe true
+        sessions.undoStop(again, 1_000)
+        db.sessionExercises().get(press)!!.status shouldBe "deferred"
+
+        // End without a reason: an exercise with a set is done, the event has no reason; Undo makes it active again.
+        db.sessionExercises().upsert(db.sessionExercises().get(raise)!!.copy(status = "active"))
+        val (_, points) = equipment.loadables(catalog.bySlug("db_lateral_raise")!!, LoadMode.EXTERNAL, null, params)
+        sessions.logSet(
+            LogSetCommand(
+                sid, raise, catalog.idOf(catalog.bySlug("db_lateral_raise")!!), 1, "both", "working", points.first(), reps = 12, durationS = null, rir = 2.0,
+                rirLowerBound = false, holdReserveS = null, holdReserveLowerBound = false, flags = emptyList(),
+                deviationReason = null, planned = null, rest = null, startedAtMs = null, completedAtMs = now, telemetry = emptyMap(),
+            ),
+        )
+        val ended = sessions.end(raise)!!
+        db.sessionExercises().get(raise)!!.let { it.status shouldBe "done"; it.status_reason_code shouldBe "other" }
+        Json.parseToJsonElement(db.events().exportAll().single { it.event_type == "exercise_ended" }.payload).jsonObject.keys shouldBe setOf("sets_done", "sets_planned")
+        sessions.undoStop(ended, 1_000)
+        db.sessionExercises().get(raise)!!.let { it.status shouldBe "active"; it.status_reason_code shouldBe null; it.completed_at shouldBe null }
+        db.setLogs().bySession(sid).count { it.session_exercise_id == raise && it.deleted_at == null } shouldBe 1
+
+        // Once the session is over, the skip stays.
+        val last = sessions.skip(press)!!
+        sessions.abandon(sid)
+        sessions.undoStop(last, 1_000)
+        db.sessionExercises().get(press)!!.status shouldBe "skipped"
+    }
+
+    @Test
     fun `a bodyweight lift loaded last time starts with the belt again, an unloaded one does not (D80)`() = blocking {
         setUpGym()
         bodyweight.logWeighIn(70.7)
