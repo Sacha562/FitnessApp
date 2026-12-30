@@ -143,7 +143,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val testSlot = def.doc.structure.block.testSlot
         if (f.state.status == "paused") return TodayChallengeUi(e.id, program, paused = true, testSlot = testSlot)
         val facts = c.challengeFacts.facts(def, f.state)
-        val (input, plan) = ChallengeWeek.plan(c, f, facts)
+        val (input, plan) = ChallengeWeek.plan(c, f, facts, c.clock.now())
         val today = Week.localDate(input.now, input.zone)
         val contract = ContractBuilder.build(def, c.params, f.state, plan, AppContainer.CHANGEOVER_MIN)
         val injury = f.state.mode == Modes.INJURY
@@ -175,6 +175,9 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val nowSlot = if (now.kind == "challenge" && now.reasons == listOf("train_now")) now.slot else null
         return base.copy(nowSlot = nowSlot, nowName = nowSlot?.let { name(it).substringBefore(':') })
     }
+
+    /** Today by the app's clock, as the rest of the screen reads it. */
+    private fun today(): LocalDate = Week.localDate(c.clock.now(), ChallengeWeek.ZONE)
 
     /** C49: a calendar event matched to this slot today sets the time budget (its length minus the changeover). */
     private fun eventMinutes(enrollmentId: String, slot: String, today: LocalDate): Int? {
@@ -265,7 +268,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
                 withContext(Dispatchers.Default) {
                     val f = c.challenges.folded(u.enrollmentId)
                     val elbowRequired = "elbow" in Materializer.templateFor(f.def, f.state, slot)?.requiresReadiness.orEmpty()
-                    val plan = c.challengeSessions.materialize(u.enrollmentId, slot, LocalDate.now(ChallengeWeek.ZONE))
+                    val plan = c.challengeSessions.materialize(u.enrollmentId, slot, today())
                     val prompts = PromptPlans.plan(c, home = false, plannedFs = PreSession.plannedFs(c, f.def, plan), elbowRequired = elbowRequired)
                     PreSheet(prompts, elbowRequired, System.currentTimeMillis(), slot, visit)
                 }
@@ -314,7 +317,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
             refresh()
             return null
         }
-        val eventMin = eventMinutes(u.enrollmentId, slot, java.time.LocalDate.now(ChallengeWeek.ZONE))
+        val eventMin = eventMinutes(u.enrollmentId, slot, today())
         val id = runCatching { withContext(Dispatchers.Default) { c.challengeSessions.start(u.enrollmentId, slot, eventMin) } }
             .onFailure { _notice.value = "warn" to (it.message ?: "The session could not start.") }.getOrNull()
         val planned = id != null && visit != null && withContext(Dispatchers.Default) { runCatching { VisitStart.challenge(c, visit.visit, id) }.getOrDefault(false) }

@@ -418,7 +418,9 @@ fun TodayRoute(
     TodayContent(
         view,
         TodayActions(
-            main = ::start, change = { sheet = TodaySheet.CHANGE }, visit = { day?.let { onOpenVisit(it.visit.id) } },
+            // Not `::start`: references to a local function are equal whatever they captured, so the button would keep an old one
+            // and start the session from before an elbow answer.
+            main = { start() }, change = { sheet = TodaySheet.CHANGE }, visit = { day?.let { onOpenVisit(it.visit.id) } },
             instead = { challenge?.nowSlot?.let { startSlot(it) } }, summary = { finished?.let { onOpenPast(it.id) } },
             retry = { planTick++ }, openDay = onOpenWeek, setTimes = { sheet = TodaySheet.TIMES }, weighIn = { weighIn = true }, history = onHistory,
             habitDone = { id, on -> if (on) vm.quickDone(id) else if (pendingHabit == id) vm.undoQuick() },

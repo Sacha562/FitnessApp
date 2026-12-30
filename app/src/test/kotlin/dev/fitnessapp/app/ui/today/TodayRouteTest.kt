@@ -177,7 +177,9 @@ class TodayRouteTest {
             await("the kinds of pain") { shows(kind) }
             press(hasText(kind))
         }
-        press(hasText("Start"))
+        // The last one is the sheet's; a home exercise of that day has a Start on the page behind it.
+        val starts = compose.onAllNodes(hasText("Start") and hasClickAction())
+        starts[starts.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @Test

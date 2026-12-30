@@ -261,13 +261,13 @@ private fun MainNav(
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
                             onSignIn = { openSignIn() }, onOpenChallenges = { push(AppKey.Challenges) },
                             syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove, signedOut = signedOut,
-                            onInvite = ::invite, onOpenVisit = { push(AppKey.Visit(it)) }, startVisit = startVisit, onStartUsed = { startVisit = null },
+                            onInvite = { invite(it) }, onOpenVisit = { push(AppKey.Visit(it)) }, startVisit = startVisit, onStartUsed = { startVisit = null },
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })
                         Tab.PLAN -> dev.fitnessapp.app.ui.week.PlanRoute(
                             c, m, onOpenCalendars = { push(AppKey.Calendars) },
                             onOpenToday = { tab = Tab.TODAY }, focus = weekFocus, onFocusUsed = { weekFocus = null },
-                            onInvite = ::invite, onOpenVisit = { push(AppKey.Visit(it)) },
+                            onInvite = { invite(it) }, onOpenVisit = { push(AppKey.Visit(it)) },
                         )
                         Tab.EXERCISES -> ExercisesRoute(c, m, onOpen = { push(AppKey.ExerciseDetail(it, "list")) }, onCreate = { push(AppKey.CustomExercise(it)) })
                         Tab.SETTINGS -> YouRoute(

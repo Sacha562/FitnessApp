@@ -158,10 +158,29 @@ class LiveFriendRouteTest {
         press("Skip it too")
         await("the skip") { rowsNow().single { it.id == b.id }.status == "skipped" }
         await("the answer") { runBlocking { phone.sanne.gym(visit)!!.visit_changes.map { it.answer } } == listOf("keep", "same") }
+        await("${name(b)} skipped")
         // Going along is no news for Sanne.
         phone.now += 60_000
         beside { c.visitSync.refresh() }
         beside { phone.sanne.gym(visit)!!.visit_changes.filter { it.user_id != SANNE } }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `what the user skips along with the friend comes back with one Undo`() {
+        open()
+        val (a, b, d) = rows()
+        beside { phone.sanne.sendChanges(visit, listOf(b, d).map { GymChange(FakeVisitServer.uuid(), ChangeKind.SKIP, slug(it)) }) }
+        // Both are for later: the question waits for the rest.
+        await("the friend's news") { runBlocking { c.db.events().exportAll() }.isNotEmpty() && phone.mine.calls.count { it == "gym" } > 1 }
+        shows("Skip them too") shouldBe false
+        log(a)
+        press("Skip them too")
+        await("2 exercises skipped")
+        rowsNow().filter { it.status == "skipped" }.map { it.id }.toSet() shouldBe setOf(b.id, d.id)
+        press("Undo")
+        await("the exercises") { rowsNow().none { it.status == "skipped" } }
+        // The card stays on the exercise the user was on.
+        shows(name(a)) shouldBe true
     }
 
     @Test

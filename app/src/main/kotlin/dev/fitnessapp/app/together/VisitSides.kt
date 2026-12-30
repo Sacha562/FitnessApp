@@ -70,8 +70,10 @@ object VisitSides {
             val req = (if (visit.slot == null) SessionBuild.request(facts, type, visit.minutes.toDouble()) else SessionBuild.addOnRequest(c, facts, type, visit.minutes.toDouble())) ?: return@mapNotNull null
             val why = SessionBuild.allocate(c, req).dropped.associate { it.group to it.reason }
             val codes = Groups.FAMILIES.getValue(part).filter { g -> goals[g]?.let { it.status != "skip" } == true }.map { g ->
-                // After a challenge session the allocation does not even look at the groups that session keeps for itself.
-                why[g] ?: if (req.addOn == null || g !in req.forbiddenGroups) null else if (goals.getValue(g).status == "covered") COVERED else "PROTECT_REST"
+                // After a challenge session the allocation does not even look at the groups that the challenge keeps for itself,
+                // or for which it allows no exercise.
+                val kept = req.addOn?.let { g in req.forbiddenGroups || g !in it.allowedGroups } == true
+                why[g] ?: if (!kept) null else if (goals.getValue(g).status == "covered") COVERED else "PROTECT_REST"
             }
             codes.firstOrNull()?.takeIf { codes.all { it in CLOSED } }?.let { part to it }
         }.toMap()

@@ -143,4 +143,13 @@ class VisitChallengeTest {
         wednesday.slot shouldBe "C"
         (VisitDays.minutes(c, wednesday)!! in 30..90) shouldBe true
     }
+
+    @Test
+    fun `the user hears why their half has none of a part, only when it is closed to them`(): Unit = runBlocking {
+        enroll()
+        phone.agreed(phone.time("2026-12-02T18:30", minutes = 100), OwnPart(days = mapOf("2026-12-02" to choice("2026-12-02"))))
+        // The challenge has done the pulling for that day; for the other parts the two only found no room.
+        VisitSides.closed(c, c.visitSync.agreed().single(), listOf("LEGS", "PUSH", "PULL", "CORE")) shouldBe mapOf("PULL" to "COVERED_BY_CHALLENGE")
+        VisitSides.closed(c, c.visitSync.agreed().single(), emptyList()) shouldBe emptyMap()
+    }
 }

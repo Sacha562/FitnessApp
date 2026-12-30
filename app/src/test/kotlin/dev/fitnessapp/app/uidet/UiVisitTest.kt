@@ -1,5 +1,6 @@
 package dev.fitnessapp.app.uidet
 
+import dev.fitnessapp.app.together.DayBlock
 import dev.fitnessapp.app.ui.together.VisitCases
 import dev.fitnessapp.app.ui.together.VisitCases.at
 import dev.fitnessapp.app.ui.together.VisitCases.day
@@ -238,6 +239,36 @@ class UiVisitTest {
         check("day_trained", VisitStage.OVER, null, listOf("You trained with Sanne today at 08:00."), emptyList(), "OK" to VisitAct.CLOSE)
         // A session that runs past midnight is still the one of the visit.
         VisitCases.case("day_running").facts.let { UiVisit.page(it.copy(now = at("2026-12-02T00:05"))).stage shouldBe VisitStage.AGREED }
+    }
+
+    @Test
+    fun `without a plan that counts the reason depends on who has begun`() {
+        val today = time("2026-12-01T18:00")
+        val agreed = visit(today).yes()
+        val plan = VisitCases.case("agreed_planned").facts.visit!!.plan!!
+        fun why(v: dev.fitnessapp.data.together.Visit, at: String = "2026-12-01T17:55", running: Boolean = false, working: Boolean = false, offline: Boolean = false) =
+            UiVisit.noPlan(v, "Sanne", at(at), running, working, offline)
+        why(agreed) shouldBe "The plan follows as soon as the phone of Sanne is online."
+        why(agreed, offline = true) shouldBe "No connection. The plan follows as soon as you are online."
+        why(agreed, working = true) shouldBe "Working out the best session for you two…"
+        why(agreed, at = "2026-12-01T19:20") shouldBe "There is no plan for you two."
+        // From then on nothing is planned any more.
+        why(agreed, running = true) shouldBe "There is no plan for you two."
+        val begun = agreed.copy(startedMs = 1)
+        why(begun, working = true) shouldBe "There is no plan for you two."
+        why(begun.copy(plan = plan)) shouldBe "The plan follows in a moment."
+        why(begun.copy(plan = plan, own = begun.own.copy(refused = plan.version))) shouldBe "The plan for you two does not suit you any more."
+        UiVisit.begun(agreed) shouldBe false
+        UiVisit.begun(begun) shouldBe true
+        UiVisit.begun(begun.copy(own = begun.own.copy(session = "mine"))) shouldBe false
+    }
+
+    @Test
+    fun `a visit that Today's card cannot be about has a line of its own`() {
+        fun aside(block: DayBlock?) = UiVisit.aside("Sanne", at("2026-12-01T18:00"), block, zone)
+        aside(null) shouldBe "You train with Sanne today at 18:00."
+        aside(DayBlock.Test) shouldBe "You train with Sanne today at 18:00, but it is your test day."
+        aside(DayBlock.RestBeforeTest) shouldBe "You train with Sanne today at 18:00, but it is the rest day before your test."
     }
 
     @Test
