@@ -70,3 +70,6 @@ fi
   cat "$ROOT/supabase/tests/fitness_db_tests.sql"
 } | psql_stack -v ON_ERROR_STOP=0 -q 2>&1 \
   | grep -E 'FITNESS_DB_TESTS_PASSED|FAILED|ERROR' || true
+# Friends and visits (migration 104): three signed-in accounts, one rolled-back transaction.
+psql_stack -At -q < "$ROOT/supabase/tests/fitness_together_tests.sql" 2>&1 \
+  | grep -E 'FITNESS_TOGETHER_TESTS_PASSED|FAILED|ERROR' || true

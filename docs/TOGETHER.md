@@ -42,9 +42,10 @@ a new version of the terms, made by one of the two. The proposer's yes is includ
 |---|---|
 | The friend accepts | The visit is agreed. Both apps make the plan and put the visit in the calendar. |
 | The friend wants another time or length | They send a new proposal. The inviter confirms it with one tap, or answers again. |
-| Someone wants a change after both agreed | The agreed terms stand until the other accepts the new ones. |
+| Someone wants a change after both agreed | The agreed terms stand until the other accepts the new ones. The other can also keep them as they are. |
+| The two ask each other for the same day | The first invite counts. The other person sees it and answers it. |
 | Both propose at the same moment | The server takes the first. The other app shows that proposal and asks again. |
-| The friend says no, or the start time passes without an answer | The invite closes. The inviter can keep the time as an own session. |
+| The friend says no, or half an hour after the start time there is no answer | The invite closes. The inviter can keep the time as an own session. |
 | Someone cancels after both agreed | The other gets a message and keeps the time as an ordinary session, planned for them alone. |
 
 **Wishes.** Each of the two ticks the parts they would like, separately from the terms, and can change that until the
@@ -215,22 +216,24 @@ ZXing core library.
 ### 8.1 Tables
 
 All in schema `fitness`, with row level security for the two people involved, nothing for `anon`, and no callable functions.
+The columns, steps and refusals are in `DATA_MODEL.md` 9.10.
 
 | Table | Content | Who can read | Kept |
 |---|---|---|---|
 | `friend_codes` | Your open code and when it expires | You | Until used or expired |
 | `friend_code_uses` | A code you entered and its result | You | One day |
 | `friends` | Who your friends are and the name they gave | You (each side has its own row) | Until removed |
-| `visits` | The two people, the state, the plan and its version | Both | Until the friendship or an account ends |
-| `visit_terms` | Every proposal with who said yes | Both | With the visit |
-| `visit_inputs` | What section 8.2 lists, per person | Both phones, never shown | Deleted when both are done, at the latest one day after |
-| `visit_progress` | Exercise, set and state per person | Both | Same |
+| `visits` | The two people, the agreed day, time and length, and the state | Both | Until the friendship or an account ends |
+| `visit_actions` | Every step: invite, other proposal, yes, no | Both | With the visit |
+| `visit_inputs` | What section 8.2 lists, per person | Both phones, never shown | Deleted when one of you starts, unreadable a day after the start time |
+| `visit_plans` | The plan and its version | Both | With the visit |
+| `visit_progress` | Exercise, set and state per person | Both | Deleted when both are done, or by the next step of anybody a day later |
 | `visit_changes` | Swaps and skips, and the answer | Both | Same |
-| `push_registrations` | Firebase id per phone | You and the Edge Function | Until sign-out or expiry |
+| `push_registrations` (build step 5) | Firebase id per phone | You and the Edge Function | Until sign-out or expiry |
 
-Entering a code is an insert into `friend_code_uses`. A trigger in `fitness_private` checks it, writes the result in the same
-row and makes the friendship. That keeps the rule that nothing in the exposed schemas can be called as a function, and it
-counts wrong codes.
+Everything a person does is one insert, and a trigger in `fitness_private` applies it or refuses it. Entering a code is an
+insert into `friend_code_uses`: the trigger checks the code, writes the result in the same row and makes the friendship. That
+keeps the rule that nothing in the exposed schemas can be called as a function, and it counts wrong codes.
 
 These tables are not part of the outbox sync. An invite only makes sense with a connection, and the rows belong to two
 people, while the sync is built on rows of one person. The phone keeps a copy of agreed visits and their plan in Room, so
@@ -238,22 +241,22 @@ the gym works without a connection.
 
 ### 8.2 What the phones exchange
 
-For one visit each phone sends what the plan needs: how much each muscle group still needs per kind of session, the list of
-exercises that are possible that day with a number for how well each suits, how long that person rests and takes to change
-over, the wish, the kinds of work the day rules out, and the challenge session with its exercises, sets and times when there is
-one. Each phone applies its own user's rules first. An exercise that is missing from the list for pain, for "never", for
-recovery or because it is too heavy is simply not there, without a reason. Weights, records, bodyweight and the history itself
-are not in it.
+For one visit each phone sends what the plan needs: the goal per muscle group (improve, maintain or skip) and how much each
+still needs per kind of session, the list of exercises that are possible that day with a number for how well each suits, how
+long that person rests and takes to change over, the wish, the kinds of work the day rules out, and the challenge session with
+its exercises, sets and times when there is one. Each phone applies its own user's rules first. An exercise that is missing
+from the list for pain, for "never", for recovery or because it is too heavy is simply not there, without a reason. Weights,
+records, bodyweight and the history itself are not in it.
 
 The app never shows any of this. Someone who takes their own phone apart could read it for the time it exists. That is the
-price of making the plan on the phones instead of on a server, and it is why the data is deleted after the visit.
+price of making the plan on the phones instead of on a server, and it is why the data is deleted as soon as one of you starts.
 
 ### 8.3 Who makes the plan
 
 Either phone can, because both have both inputs and the module gives the same result on both. The phone that sees that the
 plan is older than the inputs or the terms makes a new one and saves it with the next version number. When both do so at the
-same time, the server keeps the first and the second phone reloads it. With two different app versions, the newer one's plan
-stays.
+same time, the server keeps the first and the second phone reloads it. The server also refuses a plan that was made from
+something either of you has changed since.
 
 ### 8.4 The rest of the app
 
@@ -285,6 +288,7 @@ Each step ends with something that works and is tested on its own.
    command in `:sim`, and a timing on a phone. Done when the results of 4.5 hold and a plan is ready within two seconds on
    the older of the two phones. **Built on 2026-12-30, not yet timed on a phone.**
 2. **Server.** One migration with the tables of 8.1, and tests that a third account can read, change or guess nothing.
+   **Built and tested on a local server on 2026-12-30 (migrations 103 and 104), not yet on the two real projects.**
 3. **Friends.** Friends page, code, QR code, names. Done when two phones become friends on the real server.
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
    train together; news arrives when the app opens.
