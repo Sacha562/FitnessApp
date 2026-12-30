@@ -377,6 +377,7 @@ FitnessApp/
 │  ├─ src/main/AndroidManifest.xml
 │  ├─ src/main/kotlin/dev/fitnessapp/app/...   (section 27)
 │  ├─ src/main/res/            # strings (English), drawables, xml/data_extraction_rules.xml, xml/network_security_config.xml
+│  ├─ src/main/assets/exercise_guide/  # one animation per catalog exercise and their texts (D175)
 │  ├─ src/debug/               # debug menu, StrictMode, local test calendar
 │  ├─ src/test/                # JVM unit tests, Robolectric, Roborazzi
 │  └─ src/test/screenshots/    # Roborazzi baselines
@@ -403,6 +404,7 @@ FitnessApp/
 ├─ tools/
 │  ├─ screencap.sh             # Git Bash helper
 │  ├─ doze-test.ps1            # section 15.6 sequence, only run with the user's OK
+│  ├─ exercise-animations/     # Blender scripts that render the exercise animations (D175)
 │  └─ verify-env.ps1           # prints JDK/SDK/adb status (read-only)
 ├─ docs/                       # DECISIONS.md, ANDROID.md, other specs, research/
 └─ .github/workflows/ci.yml    # optional (section 22)

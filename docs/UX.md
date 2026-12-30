@@ -416,7 +416,8 @@ choices that carry meaning:
 | Set card -> rest card | crossfade + 16 dp vertical slide, effects default spring | expert-opinion |
 
 When the system setting "Remove animations" is on (`ANIMATOR_DURATION_SCALE == 0`), every
-transition is instant and the expressive moments are replaced by the haptic alone.
+transition is instant and the expressive moments are replaced by the haptic alone. The exercise
+animation (13.3, D175) then stays on its first frame until the user taps it.
 
 ### 4.7 Dark only
 
@@ -2719,6 +2720,13 @@ is loaded and what can replace it, and create custom exercises.
 | <  Leg press                        |
 |    Beenpers · machine · pattern:    |
 |    squat (machine)                  |
+|  +-------------------------------+  |
+|  |   looping animation, 4:3      |  |
+|  +-------------------------------+  |
+|  Set-up    Sit with your back ...   |
+|  Movement  Lower the plate ...      |
+|  Watch     Stop before your ...     |
+|                                     |
 |  +-------+  +-------+               |
 |  | front |  | back  |  muscle map   |
 |  |  ##   |  |  ##   |  shaded by    |
@@ -2745,6 +2753,7 @@ is loaded and what can replace it, and create custom exercises.
 | Section | Content | Source |
 |---|---|---|
 | Header | English name, Dutch name (only when the phone's language is Dutch, D12), equipment, pattern | `catalog` |
+| Animation and text (D175) | A looping animation of the movement (4:3, no sound, the working muscles lit), and underneath "Set-up", "Movement" and "Watch" with one or two sentences each. A tap pauses or resumes; "Remove animations" keeps the first frame until a tap. Not shown for an exercise the user made. | app assets `exercise_guide/` |
 | Muscle map | Front and back silhouettes drawn from the 18 groups (C9) as a custom Compose ImageVector (about 22 regions, including lats, side delts and forearm flexors that off-the-shelf maps lack). Shading: group coefficient 1.0 = full primary colour, 0.75 = 70 %, 0.5 = 45 %, 0.25 = 20 %. Tapping a group shows its regions and coefficients. | `catalog` (group coefficient = max over regions, CAT-1) |
 | Coefficients | Group list with values; "Show regions" expands the region-level table with evidence notes | `catalog` |
 | Preference | 5-state segmented control with helper text (13.4) | `pref` (C26) |
@@ -2754,7 +2763,6 @@ is loaded and what can replace it, and create custom exercises.
 | Sets and reps | The effective preference (global, class or exercise override) with "Change for this exercise" | rep preferences + `warnings` notes |
 | Flags | Unilateral (L/R), timed, stop flags the logger will offer | `catalog`, challenge definitions |
 | Alternatives | Up to 5 ranked substitutes with tags ("same muscles", "liked", "free equipment", "disliked") | `substitute` (SUB-1 ranking without "occupied" context) |
-| Instructions | Optional text from free-exercise-db (Unlicense) where cross-referenced | `catalog` |
 | Used by | Challenges that use this exercise | `challenge.cds` |
 
 ### 13.4 The 5-state preference (C26)
