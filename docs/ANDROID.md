@@ -443,6 +443,8 @@ ktor = "<same as supabase-kt build>"
 serialization = "<verify>"
 coroutines = "<verify>"
 vico = "<verify, research 3.3.1>"
+zxing = "3.5.4"
+codeScanner = "16.1.0"
 junit = "<verify>"
 kotest = "<verify, research 6.2.5>"
 turbine = "<verify>"
@@ -482,6 +484,8 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 vico-compose-m3 = { module = "com.patrykandpatrick.vico:compose-m3", version.ref = "vico" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-vintage = { module = "org.junit.vintage:junit-vintage-engine" }
@@ -508,7 +512,15 @@ roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 ```
 
 No Hilt, no kapt, no analytics or crash-reporting SDKs. Firebase Cloud Messaging and Google's code scanner are the only
-libraries that need Google Play services, for push messages and QR codes (D173; not built yet, so neither is in the catalog above).
+libraries that need Google Play services, for push messages and QR codes (D173).
+
+- **Code scanner (built, UX 28.2).** `GoogleCodeScanner` opens Google's own scan screen, so the app asks for no camera
+  permission. It reads QR codes only. This app is not installed from the Play Store, so Google Play services does not fetch
+  the scanner by itself: the page asks for it with `ModuleInstallClient.installModules` when it opens. Until it is there, or
+  on a phone without Play services, typing the code works.
+- **ZXing core (built)** calculates the squares of the QR code; the app draws them. `FriendScreensTest` reads the drawn
+  picture back with ZXing's reader.
+- **Firebase Cloud Messaging** is not built yet and therefore not in the catalog above.
 
 ### 5.2 SDK levels and JVM targets
 
@@ -1017,6 +1029,7 @@ this section applies.
 | `prompt_state` | `prompt PK`, `skip_streak`, `reduced_every`, `last_shown_session_id` | UI-07 adaptive prompt state; rebuildable from `session_events`. Not created in M4.2: the app folds the `prompt_*` events each time (they are few). |
 | `exercise_fts` | FTS4 over `name_en`, `name_nl`, `aliases` | Catalog search (D12: English and Dutch names). |
 | `device` | `id = 1`, `device_id TEXT`, `created_at_ms`, `last_client_updated_at_ms` | Random UUIDv4 created at first launch; LWW tie-break (C23). `last_client_updated_at_ms` makes `client_updated_at` strictly increasing on this device (`max(now, last + 1)`). |
+| `friend` | `friend_id PK`, `name`, `since_ms` (Room v14, D170) | The friends of the account with the name they gave, as the server last sent them (DATA_MODEL 9.10.1). Shown at once and without a connection; every answer of the server replaces the whole list. Not in the export, because these are names of other people. |
 | `crash_log` | `id`, `at_ms`, `exception_class`, `stack_sha256`, `top_frame`, `app_version` | Local crash record; summarised into a `session_events` row (`app_crash`, with `at_ms` as `crashed_at` and `app_version` as `crash_app_version`, 7.10) on next start. |
 
 No separate local tables are needed for the active-session pin (the pin is stored on the
@@ -1261,6 +1274,21 @@ a local-only phone queues nothing, a moved phone may still hold the old server's
 clears it, and a signed-out account's queue waits for its sign-in on purpose. The other background work does not depend on the account: the update check is about the app,
 and the calendar refresh, the reminder horizon and the challenge tick synthesis write with the stored
 user id, which a local-only phone has as well.
+
+### 9.10 Requests about friends and visits (D170-D173)
+
+The tables of DATA_MODEL 9.10 are not synced: a request is sent when somebody acts, and the page waits for the answer.
+`dev.fitnessapp.data.together` holds these requests. The rules:
+
+- `TogetherCalls` sends every request. It waits for the stored sign-in, refreshes it once after a 401, and turns every way a
+  request can fail into one `TogetherFailure`: `Refused` with the server's word (SQLSTATE `PTxxx`, DATA_MODEL 9.10.2),
+  `Offline`, `SignedOut`, `OldServer` (the server does not have the tables: `PGRST205`, `42P01`, `PGRST106`) or `Other`. An
+  expired sign-in that cannot be renewed for want of a connection counts as `Offline`.
+- Nothing is queued and nothing is repeated by itself. "Try again" sends the same request with the same id, so a step that did
+  arrive the first time does not count twice: the insert gives no row back, and the client reads the row of the first time.
+- The app calls the server only when `syncActive()` is true (9.9); the pages say why otherwise.
+- What the pages show comes from a local copy (8.3) where that makes sense. An answer is only stored while the same account
+  is still on the phone, also when the phone was erased during the request (D155).
 
 ---
 
@@ -2473,8 +2501,13 @@ manifest declares `<queries>` for the OEM security-centre packages of 15.3 only.
   `exported=false`. All PendingIntents are `FLAG_IMMUTABLE`.
 - Release logging: no personal data (titles, notes, emails) in logcat; verbose logging only in `debug` and
   `sandbox`.
-- No third-party SDKs that send data (no analytics, no crash reporting); crashes stay in `crash_log` and
-  sync as `app_crash` events with stack hashes only.
+- No analytics and no crash reporting; crashes stay in `crash_log` and sync as `app_crash` events with stack
+  hashes only.
+- One library sends data to its maker: Google's code scanner (5.1, D170). According to Google's page
+  ["Android data disclosure" of ML Kit](https://developers.google.com/ml-kit/android-data-disclosure) (read on
+  2026-12-30) it sends device and app information, an identifier per installation and usage and performance figures, for
+  diagnostics. The picture and the code that was read stay on the phone. The app only uses it when somebody opens "Add a
+  friend". It adds no permission and no exported component.
 
 ### 20.3 Local database encryption and backup
 
@@ -2611,7 +2644,8 @@ runs the same `SyncEngine` with the real `PostgrestSyncRemote`, the app's own Su
 (`SupabaseFactory`) and a file-backed Room database against the local stack `fitnessapp_test`
 (`supabase/tests/local/`), so Postgres, the triggers and PostgREST give the answers. One command starts and resets
 the stack with the repository's migrations, prepares it and runs the test (about two minutes; Docker Desktop must be
-running). From Git Bash:
+running). `TogetherEndToEndTest` runs with it: the requests about friends (9.10) by accounts that are signed in at the same
+time. From Git Bash:
 
 ```bash
 supabase/tests/run_sync_e2e.sh
@@ -2636,6 +2670,7 @@ with it.
 | Edited row with a dead letter | The edit uploads once and clears the dead letter. |
 | Refused rows | A check violation (`23514`, HTTP 400) and a trigger's `P0002` (HTTP 500) hold back only their own rows, in the push and in the daily retry. |
 | Set limits | A set whose typed and measured values are far out of range is stored at the limits of `ServerLimits` (D165) and the server accepts it. |
+| Friends (`TogetherEndToEndTest`) | A code makes two people friends once, under the names they gave; the same code from two phones at once gives one friend, and two people who enter each other's code at once both succeed; an attempt that is sent again gives the first result; ten wrong codes an hour is the limit, also for sixteen at once; a third account sees nothing; an expired sign-in is renewed. |
 | Same row twice in one request | `21000` (HTTP 500) is a permanent row error (9.5), not an unreachable server. |
 | Lost connection | With PostgREST paused, before the run or in the middle of it, the run ends as a retry and loses nothing; the next run uploads the rest. |
 
@@ -2923,6 +2958,14 @@ not restated here.
 | `timer.chipTickMs` | 1000 ms | 500–5000 | engineering-fact | OnePlus CPH2747 (OxygenOS, Android 16) draws the Live Update chip from the title / `shortCriticalText`, not the chronometer (2026-10-11 screenshot) | No: reposts only while the screen is on |
 | `timer.focusModeDefault` | off | — | expert-opinion | UX 19.8 `FOCUS_MODE_DEFAULT` | User setting |
 | `session.overrunLineMin` | 10 min | fixed | canonical | C63 (UX 11.3 overrun line) | No: a different margin needs a change of C63 first |
+
+### 25.6 Friends and visits (D170-D173)
+
+The limits of the server (codes, friends, visits, times) are in DATA_MODEL 9.10 and not repeated here.
+
+| Key | Default | Bounds | Grade | Source | Tunable? |
+|-----|---------|--------|-------|--------|----------|
+| `together.codePollS` | 3 s | 2–15 | assumption | UX 28.2: the two people stand next to each other and wait for it | No data needed |
 
 ---
 

@@ -44,6 +44,8 @@ data class PlatformConfig(
     val remindersPreLeadMin: Int = 15,
     /** D108: a wall-clock move larger than this during a session is a jump; the session clock stays anchored. */
     val clockJumpToleranceS: Int = 120,
+    /** D170: how often the phone that shows its friend code asks whether somebody used it. */
+    val togetherCodePollS: Int = 3,
     val sync: SyncConfig = SyncConfig(),
 ) {
     /** Every key of the register with its value, in key order (JCS sorts again). */
@@ -88,6 +90,7 @@ data class PlatformConfig(
             "sync.schemaDriftRetryMin" to JsonPrimitive(sync.schemaDriftRetryMin),
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),
+            "together.codePollS" to JsonPrimitive(togetherCodePollS),
         ),
     )
 

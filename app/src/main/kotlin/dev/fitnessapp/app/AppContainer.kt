@@ -247,6 +247,12 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
     val exports: ExportRepository by lazy {
         ExportRepository(db, outbox, telemetry, writeContext, syncScheduler, syncTables(db), { catalog.version }, { listOf(PARAMS_VERSION) })
     }
+    /** Friends (D170): the list, the own code and a friend's code. */
+    val friends: dev.fitnessapp.data.together.FriendsRepository by lazy {
+        dev.fitnessapp.data.together.FriendsRepository(
+            db, dev.fitnessapp.data.together.PostgrestFriendsRemote(supabase), telemetry, writeContext, syncScheduler,
+        )
+    }
     val settings: LocalSettings by lazy { LocalSettings(context) }
 
     /** D153: moves this phone's rows into the signed-in account on this build's server. */

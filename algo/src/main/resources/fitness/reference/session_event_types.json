@@ -2259,6 +2259,38 @@
       "description": "Emitted by UX 8.7 (D154: a bundled gym preset applied through the checklist save)",
       "active": true,
       "sort": 1680
+    },
+    {
+      "event_type": "friend_added",
+      "category": "system",
+      "payload_keys": [
+        "via"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.2 (D170: a friend was added)",
+      "active": true,
+      "sort": 1690
+    },
+    {
+      "event_type": "friend_code_refused",
+      "category": "system",
+      "payload_keys": [
+        "via",
+        "reason"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.2 (D170: an entered friend code did not add a friend)",
+      "active": true,
+      "sort": 1700
+    },
+    {
+      "event_type": "friend_removed",
+      "category": "system",
+      "payload_keys": [],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.2 (D170: a friend was removed)",
+      "active": true,
+      "sort": 1710
     }
   ]
 }

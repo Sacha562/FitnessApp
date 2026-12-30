@@ -1,16 +1,13 @@
 package dev.fitnessapp.data.sync
 
+import dev.fitnessapp.data.remote.AuthSession
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -76,26 +73,15 @@ interface SyncRemote {
 }
 
 class PostgrestSyncRemote(private val client: SupabaseClient) : SyncRemote {
-    override fun userId(): String? = client.auth.currentUserOrNull()?.id
+    private val session = AuthSession(client)
 
-    override suspend fun awaitAuthLoaded() {
-        withTimeoutOrNull(AUTH_LOAD_TIMEOUT_MS) { client.auth.sessionStatus.first { it !is SessionStatus.Initializing } }
-    }
+    override fun userId(): String? = session.userId()
 
-    override fun authRefreshPending(): Boolean = client.auth.sessionStatus.value.let {
-        it is SessionStatus.RefreshFailure || it is SessionStatus.Initializing
-    }
+    override suspend fun awaitAuthLoaded() = session.awaitLoaded()
 
-    override suspend fun refreshSession(): Boolean = try {
-        client.auth.refreshCurrentSession()
-        true
-    } catch (e: RestException) {
-        false
-    } catch (e: HttpRequestException) {
-        false
-    } catch (e: java.io.IOException) {
-        false
-    }
+    override fun authRefreshPending(): Boolean = session.refreshPending()
+
+    override suspend fun refreshSession(): Boolean = session.refresh()
 
     override suspend fun upsertMerge(table: String, rows: List<JsonObject>): List<JsonObject> = call {
         client.from(table).upsert(JsonArray(rows)) {
@@ -172,10 +158,5 @@ class PostgrestSyncRemote(private val client: SupabaseClient) : SyncRemote {
         throw SyncRemoteException(SyncFailure(null, null, network = true, message = e::class.simpleName), e)
     } catch (e: java.io.IOException) {
         throw SyncRemoteException(SyncFailure(null, null, network = true, message = e::class.simpleName), e)
-    }
-
-    private companion object {
-        /** Loading the session from storage took ~0.9 s on the phone; past this the run retries with backoff. */
-        const val AUTH_LOAD_TIMEOUT_MS = 10_000L
     }
 }

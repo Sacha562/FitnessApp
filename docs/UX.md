@@ -148,7 +148,7 @@ five destinations):
 | Goals | `goals` | "Am I hitting my weekly muscle targets?" | Muscle volume bars per group (done, planned, target), group sheet with contributions and the Why, week arrows (this and past weeks), link to the muscle goals |
 | Plan | `plan` | "What does my week look like?" | Calendar grid of recommended vs planned sessions, challenge / blocked / rest reasons, Plan it, app-written event markers, adopt, day sheet; a vertical pinch zooms the hours |
 | Exercises | `exercises` | "What have I done, and what else is there?" | Exercises the user has logged ("Done" chip, on by default; off shows the whole catalog), search and filters, exercise detail (muscle map, preference, history, loading, alternatives), custom exercise creation |
-| Settings | `settings` | "How am I progressing, and how is the app set up?" | Progress, History, Challenges (library, active dashboard, rules, history, tests, pause/resume/abandon), Preferences, Equipment, Calendars, Rest and alerts, Prompts, Data and sync, Account |
+| Settings | `settings` | "How am I progressing, and how is the app set up?" | Progress, History, Challenges (library, active dashboard, rules, history, tests, pause/resume/abandon), Friends (28.2), Preferences, Equipment, Calendars, Rest and alerts, Prompts, Data and sync, Account |
 
 D114 (2026-11-10) replaced the earlier Today, Week, Exercises, Challenges, You tabs: Week was split into Goals (its
 volume bars, 10.8) and Plan (the rest of section 10), You was renamed Settings, and the Challenges library (14.1)
@@ -279,7 +279,7 @@ match the Bento components. There is no dynamic colour.
 | `safetyContainer` | `#36292F` | Safety banners |
 | `friend` (mint) | `#6FDDB9` | Only the friend you train with: their initial, their exercises, their colour in the closeness mark (28) |
 | `onFriend` | `#06281E` | Text and icons on `friend` |
-| `friendContainer` | `#223437` | The line about the friend in the gym |
+| `friendContainer` | `#223437` | The line about the friend in the gym and the circle behind their initial |
 
 Containers are the role colour mixed over `tile` at 14 %.
 
@@ -3207,7 +3207,8 @@ their `you.*` ids.
 Each row shows one status line only when there is something to say (a warning, a version, a sync
 state). The Data and sync row reads "On this phone only" while the phone does not sync, that is for a
 local-only phone (D152) and a moved one (D153); it never claims "Everything uploaded" then. The
-Account tile changes with the account mode (15.12).
+Account tile changes with the account mode (15.12). The Friends row (28.2, D170) stands under
+Challenges and says how many friends there are, or "Add a friend".
 
 ### 15.2 Progress (`you.progress`)
 
@@ -4913,6 +4914,16 @@ earlier drafts of this document used and that the merge renamed:
 | `promoted_notification_state`, `reliability_test`, `alarm_capability` (ANDROID or the first registry draft) | `notification_promotion_state`, `timer_selftest`, `exact_alarm_status` | area or same content as the UX event |
 | `instance_key` as the first 16 hex characters of a hash | the full 64-hex `calendar_events.instance_key` | telemetry joins to stored events |
 
+### 20.14 Friends (`system`)
+
+Written by the friends pages (28.2, D170). No event holds a name, a code or the id of the other person.
+
+| event_type | Emitted when | Entity | Payload |
+|---|---|---|---|
+| `friend_added` | somebody became a friend, on each of the two phones | none | `via` (shown: the friend used the code on this phone, scan, typed) |
+| `friend_code_refused` | an entered code did not add a friend; not written when there was no answer | none | `via` (scan, typed), `reason` (wrong, own, too_many_codes, too_many_friends) |
+| `friend_removed` | "Remove" on the friends page, once the server has done it; the other phone writes nothing | none | (empty) |
+
 ---
 
 ## 21. Screen to module map
@@ -6160,21 +6171,42 @@ Layout chosen on 2026-12-30: draft A, "One sentence", of three. What the feature
    small gap (near each other) or a wide gap (apart). It always has a text or a content description beside it.
 6. Nothing about the friend goes beyond what D170 (5) allows. No screen shows the friend's loads, reps, needs or reasons.
 
-### 28.2 Friends (`you.friends`)
+### 28.2 Friends (`you.friends`, `you.friends.add`)
 
-Not built. A row in Settings, "Friends", with the number of friends or "Add a friend" as its line.
+Built. A row in Settings under Challenges, "Friends", with the number of friends or "Add a friend" as its line.
 
-* The page lists each friend with their initial and name, "Plan a visit", and a menu with "Remove". Removing asks once:
-  "Remove Sanne? Visits you planned together are cancelled. Your own sessions stay."
-* **Add a friend** first asks "What should your friend see as your name?" when the account has no name yet. Then it shows
-  the QR code, the code below it in two groups of four ("K7QM 2XRD"), and "Let your friend scan this or type the code. It
-  works once, until tomorrow 20:10." Below it: "Share" (the Android share sheet), "Scan their code" and "Type a code".
-* **Type a code** has eight boxes and a keyboard with only the characters a code can have, and "Paste". A wrong, used or
-  expired code gives one message: "This code does not work. Ask for a new one." After ten wrong ones: "Too many wrong
-  codes. Try again in an hour."
-* Once the code is accepted the page says "Sanne is now your friend", with "Plan a visit".
-* A local-only app (D152) shows "Friends need an account, because your phones have to find each other." with "Create an
-  account".
+* The page lists each friend with their initial and name and a menu with "Remove". Removing asks once: "Remove Sanne?
+  Visits you planned together are cancelled. Your own sessions stay." Without friends it says "Plan gym visits together.
+  Your friend needs this app too. You add each other with a code, once." Docked button: "Add a friend".
+* The list comes from the phone's own copy at once and is read from the server every time the page shows. Without a
+  connection it stays as it is, without a message; removing then says "No connection. Check your internet and try again."
+* **Add a friend** first asks "What should your friend see as your name?" when the account has no name, or one a friend
+  cannot get (30 characters at most). Then it shows:
+  * the QR code on a white card, dark on light with an empty border of four squares, because not every scanner reads it
+    otherwise,
+  * the code below it in two groups of four ("K7QM 2XRD") and "Let your friend scan this or type the code. It works once,
+    until tomorrow 20:10.",
+  * "Your friend sees you as Robin." with "Change", which goes back to the name. A new name makes a new code, because the
+    code carries the name. Friends from before keep the name they were given,
+  * "Share": the Android share sheet with a text that names the code, the way in the app and the date it ends, for somebody
+    who reads it later.
+* The code stays the same until it is used or has less than half an hour left, so a code that was sent keeps working when the
+  page is opened again. While it is on the screen the app looks every three seconds whether somebody used it, and then says
+  "Sanne is now your friend". A code that is gone without a new friend is replaced by a new one.
+* Docked: **"Scan a code"** opens Google's scanner. It reads only the app's own QR codes: any other gives "This QR code is
+  not a friend code. Scan the one on your friend's phone, under Add a friend." Until Google Play services has the scanner:
+  "The scanner is not ready yet. Try again in a minute, or type the code."
+* Docked: **"Type a code"** has eight boxes, a keyboard with only the 31 characters a code can have, and "Paste", which finds
+  the code in a whole message. The code is sent at the eighth character. A wrong, used or expired code gives one message,
+  because the server does not say which it was: "This code does not work. Check it, or ask for a new one." The next
+  character starts a new code. The person's own code gives "This is your own code. Enter the one on your friend's phone.",
+  and after ten wrong ones "Too many wrong codes. Try again in an hour."
+* A lost connection offers "Try again", which sends the same attempt: when the first one did arrive, the answer is still
+  "Sanne is now your friend" and not a used code.
+* Once somebody was added the page says "Sanne is now your friend" and "You can plan a gym visit together.", with "Done".
+* Friends need a signed-in account. A local-only or moved phone (D152, D153) shows "Friends need an account, because your
+  phones have to find each other." with "Create account or sign in", and a signed-out one (D155) "Sign in to see your friends
+  and to train with them." with "Sign in".
 
 ### 28.3 The invite (`together.invite`)
 

@@ -2024,6 +2024,9 @@ Event registry. This table is canonical (C39): it is the union of the event name
 | system | `progress_axis_toggled` | UX 20.9 | `axis` |
 | system | `progress_point_opened` | UX 20.9 | `set_id?`, `kind` |
 | system | `history_session_opened` | UX 20.9 | `days_ago` |
+| system | `friend_added` | UX 20.14, 28.2 (D170) | `via` (`shown`, `scan`, `typed`) |
+| system | `friend_code_refused` | UX 20.14, 28.2 (D170) | `via` (`scan`, `typed`), `reason` (`wrong`, `own`, `too_many_codes`, `too_many_friends`) |
+| system | `friend_removed` | UX 20.14, 28.2 (D170) | (empty) |
 | challenge | `challenge_setup_step` | UX 20.10 | `step`, `step_key`, `duration_ms`, `action` |
 | challenge | `challenge_cutover_confirmed` | UX 20.10 (D4) | `definition_id`, `version`, `sha256` |
 | challenge | `challenge_proposal_viewed` | UX 20.10 | `proposal_id` |
@@ -2131,7 +2134,9 @@ Ids are UUIDv7 from the phone. Sending the same id again does nothing (`0` rows)
 | `friend_code_uses` | `id`, `name`, `code` | `user_id`, `result`, `friend_id`, `created_at` | `result` is `friend`, `own` (the caller's own code, which stays open) or `wrong` (also for a used or expired code). The code is read in upper case without other characters and never stored. After ten wrong ones in an hour every further one is refused. |
 | `friends` | none; `delete` | `user_id`, `friend_id` (key), `name`, `created_at` | One row per side with the name the friend gave. Deleting one side deletes the other and every visit of the two. At most 50 friends. |
 
-`name` is 1 to 30 characters without line breaks or spaces at its ends. It is what the friend reads, and the only thing about a person that crosses over outside a visit.
+`name` is 1 to 30 characters without line breaks or spaces at its ends. It is what the friend reads, and the only thing about a person that crosses over outside a visit. The app takes it from `profiles.display_name`, or asks for it and stores it there; a name is in no telemetry event.
+
+The phone keeps a copy of its own `friends` rows in the local table `friend` (ANDROID 8.3) and replaces it as a whole with every answer of the server. The JSON export (15.5) leaves it out.
 
 #### 9.10.2 Agreeing on a visit
 
@@ -2170,7 +2175,7 @@ Every step on a visit that is over is refused with `visit_closed`, and one by so
 
 #### 9.10.4 How the app reads and when rows go
 
-The app reads its visits when it opens, when a push message arrives, while a friends or visit screen is open, and every five seconds during the visit while the screen is on. There is no scheduled job. Rows that are over cannot be read any more, and the next code, invite or other step of anybody deletes them (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time.
+The app reads its visits when it opens, when a push message arrives, while a friends or visit screen is open, and every five seconds during the visit while the screen is on. There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
 
 ---
 
@@ -2675,6 +2680,7 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 102 | `fitness_102_week_plan_own_sessions` (data; applied 2026-12-28, version 20261228160156 shared, 20261228160158 dedicated) | D168 | Registers `weekplan@1.4.0` and `today@1.8.0`, ENGINE_VERSION 1.43.0 (default params 1.0.10, constants_hash of both slices unchanged): the week planner scores every plan on the readiness and sets of its own earlier sessions. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash of both slices, two module rows for engine 1.43.0); advisors. |
 | 103 | `fitness_103_params_1_0_11_together_1_0_0` (data; pending) | D171, D172 | `algo_params` 1.0.11 = 1.0.10 with the 31 `together.*` keys (666 keys, hash `f879467e…06e1`; 1.0.10 superseded). Registers `together@1.0.0`, ENGINE_VERSION 1.44.0. No DDL. | Checks inside the migration (key count, no other key differs, hashes, one active version). Rollback: re-activate 1.0.10, delete 1.0.11 and `together@1.0.0`. |
 | 104 | `fitness_104_friends_and_visits` (schema; pending) | D170-D173 | The nine tables of 9.10 with their triggers, column grants and 20 policies; 11 functions in `fitness_private`, none callable. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `friends`, policy and function counts); 19.11. Rollback: drop the nine tables and the 11 functions. |
+| 105 | `fitness_105_friend_events` (data; pending) | D170 | Registers the three `system` events `friend_added`, `friend_code_refused` and `friend_removed` in `session_event_types` (9.8.1). No DDL. | Check inside the migration (the three rows with their payload keys). Rollback: `active = false` on the rows. |
 
 The user exposes the schema (F2, action 3) after 004 so the app can read reference data; the exposure can happen any time before the first app sync. Later migrations continue at 019 with the same process.
 
@@ -3822,7 +3828,7 @@ Restore scenarios:
 
 | Kind | Content | Free text | Trigger |
 |------|---------|-----------|---------|
-| `monthly_full` | Every synced table of the user, including tombstones, plus the local-only tables of ANDROID.md 8.3 except the auth session, the outbox internals, the derived search index `exercise_fts` and `calendar_instance` (busy and unclassified calendar events never leave the phone, 16.1; the cache is rebuilt from the calendar provider); outbox depth and dead-letter count as metadata | Included (it is the user's own backup) | Monthly reminder (`export.reminderDays`, 30 days) |
+| `monthly_full` | Every synced table of the user, including tombstones, plus the local-only tables of ANDROID.md 8.3 except the auth session, the outbox internals, the derived search index `exercise_fts` `friend` (names of other people; the server has the list, 9.10.1) and `calendar_instance` (busy and unclassified calendar events never leave the phone, 16.1; the cache is rebuilt from the calendar provider); outbox depth and dead-letter count as metadata | Included (it is the user's own backup) | Monthly reminder (`export.reminderDays`, 30 days) |
 | `manual_full` | Same as `monthly_full` | Included | "Export all data" |
 | `review_bundle` | For a chosen date range: `recommendations`, `session_events`, sessions, sets, metric observations, wellness and pain events, preferences, goals, equipment and calibration versions, `challenge_events`, `challenge_rule_events`, params snapshots and algorithm versions (UX.md 15.10) | Excluded unless the user ticks "Include notes" | "Export review bundle" (F19 trace export) |
 
@@ -4156,7 +4162,7 @@ Pass: the block ends with the exception message `FITNESS_DB_TESTS_PASSED <n> (<e
 
 - The `authenticator` role preloads `safeupdate` (section 2): an `UPDATE` or `DELETE` without a `WHERE` clause sent through PostgREST fails (SQLSTATE `21000`, "UPDATE requires a WHERE clause").
 - The app never sends `PATCH` or `DELETE`: every write is a `POST` upsert (`INSERT ... ON CONFLICT`), which safeupdate does not intercept (11.3). A unit test in `:data` (`NoUnfilteredWriteTest`, 21) asserts that the Postgrest client wrapper exposes only `upsert` and filtered `select`.
-- A `PATCH` or `DELETE` must carry a filter on the key. Friends and visits (9.10) have one of each, outside the sync: the answer to a change (`visit_changes`, `id=eq.`) and the end of a friendship (`friends`, `friend_id=eq.`). `TogetherEndToEndTest` sends both.
+- A `PATCH` or `DELETE` must carry a filter on the key. Friends and visits (9.10) have one of each, outside the sync: the answer to a change (`visit_changes`, `id=eq.`) and the end of a friendship (`friends`, `friend_id=eq.`). `TogetherEndToEndTest` sends the second; the first comes with the changes in the gym.
 - Sessions of `postgres` through the MCP (pruning 15.3, review writes to `user_algo_params`, erasure 16.6) are not affected by safeupdate, but by convention every maintenance `UPDATE`/`DELETE` still has a `WHERE user_id = ...` clause and runs inside an explicit transaction with a row-count check before `commit`.
 - A migration must never change `authenticator`'s `session_preload_libraries` (17.4 item X).
 

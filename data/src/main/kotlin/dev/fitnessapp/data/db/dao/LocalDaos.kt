@@ -4,10 +4,12 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import dev.fitnessapp.data.db.local.ChallengeLiveSessionEntity
 import dev.fitnessapp.data.db.local.CrashLogEntity
 import dev.fitnessapp.data.db.local.DeadLetterEntity
+import dev.fitnessapp.data.db.local.FriendEntity
 import dev.fitnessapp.data.db.local.OutboxEntity
 import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.db.local.ScheduledAlarmEntity
@@ -187,4 +189,29 @@ interface ChallengeLiveDao {
 
     @Query("SELECT * FROM challenge_live_session WHERE session_id = :sessionId")
     fun observe(sessionId: String): Flow<ChallengeLiveSessionEntity?>
+}
+
+@Dao
+interface FriendDao {
+    @Query("SELECT * FROM friend ORDER BY name COLLATE NOCASE, friend_id")
+    fun observe(): Flow<List<FriendEntity>>
+
+    @Query("SELECT * FROM friend ORDER BY name COLLATE NOCASE, friend_id")
+    suspend fun all(): List<FriendEntity>
+
+    @Upsert
+    suspend fun upsert(rows: List<FriendEntity>)
+
+    @Query("DELETE FROM friend WHERE friend_id = :friendId")
+    suspend fun delete(friendId: String)
+
+    @Query("DELETE FROM friend")
+    suspend fun clear()
+
+    /** The list as the server has it. */
+    @Transaction
+    suspend fun replaceAll(rows: List<FriendEntity>) {
+        clear()
+        upsert(rows)
+    }
 }

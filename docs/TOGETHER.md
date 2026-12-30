@@ -1,9 +1,10 @@
 # Train together: design
 
 Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10. The
-matching (section 4) is built in the engine and not yet used by the app. The screens were chosen from three drafts and are in
-`UX.md` section 28. When a part is built, its exact rules move to the document that owns them (`ALGORITHMS_PLANNING.md`,
-`DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file keeps the overview and the reasons.
+matching (section 4) is built in the engine and not yet used by the app; the friends page (section 2) is built. The
+screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact rules move to the
+document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file keeps the
+overview and the reasons.
 
 ## 1. What it does
 
@@ -22,7 +23,8 @@ ordinary session of your own.
 ## 2. Friends
 
 Settings gets a Friends page with your friends and "Add a friend". That shows a code of eight characters and the same code
-as a QR code. The other person types it, or scans it with the button next to it.
+as a QR code. The other person types it, or scans it with the button next to it. The page notices when the code is used
+and says who it was.
 
 - A code works once and expires after 24 hours. Making a new one ends the old one. The characters leave out look-alikes
   (0 and O, 1, I and L).
@@ -289,7 +291,9 @@ Each step ends with something that works and is tested on its own.
    the older of the two phones. **Built on 2026-12-30, not yet timed on a phone.**
 2. **Server.** One migration with the tables of 8.1, and tests that a third account can read, change or guess nothing.
    **Built and tested on a local server on 2026-12-30 (migrations 103 and 104), not yet on the two real projects.**
-3. **Friends.** Friends page, code, QR code, names. Done when two phones become friends on the real server.
+3. **Friends.** Friends page, code, QR code, names. Done when two phones become friends on the real server. **Built on
+   2026-12-30 and tested between accounts on the local server, not yet between two phones (the scanner only works on a real
+   one).**
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
    train together; news arrives when the app opens.
 5. **Push.** The Edge Function and Firebase. Needs section 7.3 from you.

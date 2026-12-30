@@ -21,6 +21,12 @@ sealed interface AppKey {
     /** You → Progress (UX 15.2, M4.7). */
     data object Progress : AppKey
     data object History : AppKey
+
+    /** Settings → Friends (UX 28.2, D170). */
+    data object Friends : AppKey
+
+    /** Friends → Add a friend: the own code, or typing or scanning theirs (UX 28.2). */
+    data object AddFriend : AppKey
     data class SessionDetail(val sessionId: String) : AppKey
     data class ExerciseDetail(val exerciseId: String, val from: String) : AppKey
 
@@ -56,6 +62,8 @@ sealed interface AppKey {
             Prompts -> "prompts"
             Progress -> "progress"
             History -> "history"
+            Friends -> "friends"
+            AddFriend -> "add_friend"
             is SessionDetail -> "session_detail:" + k.sessionId
             is ExerciseDetail -> "exercise:" + k.from + ":" + k.exerciseId
             is CustomExercise -> "custom_exercise:" + k.name
@@ -78,6 +86,8 @@ sealed interface AppKey {
             s == "prompts" -> Prompts
             s == "progress" -> Progress
             s == "history" -> History
+            s == "friends" -> Friends
+            s == "add_friend" -> AddFriend
             s.startsWith("session_detail:") -> SessionDetail(s.removePrefix("session_detail:"))
             s.startsWith("custom_exercise:") -> CustomExercise(s.removePrefix("custom_exercise:"))
             s.startsWith("exercise:") -> s.removePrefix("exercise:").split(':', limit = 2).takeIf { it.size == 2 }?.let { ExerciseDetail(it[1], it[0]) }

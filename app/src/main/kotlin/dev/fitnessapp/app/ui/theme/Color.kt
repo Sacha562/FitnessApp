@@ -31,6 +31,11 @@ object Fit {
     val Safety = Color(0xFFFF8A80)
     val SafetyContainer = Color(0xFF36292F)
 
+    /** The friend of a joint visit (D174, UX 28.1): theirs only, never good, bad or done. */
+    val Friend = Color(0xFF6FDDB9)
+    val OnFriend = Color(0xFF06281E)
+    val FriendContainer = Color(0xFF223437)
+
     /** Muscle map silhouettes (UX 4.1). */
     val MapBase = Color(0xFF262C3A)
     val MapIdle = Color(0xFF343B4C)

@@ -132,3 +132,15 @@ data class ChallengeLiveSessionEntity(
     val live_json: String,
     val updated_at_ms: Long,
 )
+
+/**
+ * A friend as the server last gave them (DATA_MODEL 9.10.1, D170), with the name they chose. The server's list is the
+ * truth; this copy shows it at once and without a connection.
+ */
+@Serializable
+@Entity(tableName = "friend")
+data class FriendEntity(
+    @PrimaryKey val friend_id: String,
+    val name: String,
+    val since_ms: Long,
+)

@@ -16,8 +16,8 @@
 --   visit_changes      a swap or skip, and whether the other did the same
 --
 -- A refused step raises SQLSTATE PT4xx, which PostgREST sends as that HTTP status, with a code as its message.
--- There is no scheduled job: rows that are over cannot be read any more, and the next step of anybody deletes them
--- (fitness_private.sweep_together).
+-- There is no scheduled job. A code that has expired does not work, what a plan is made from cannot be read any more a day
+-- after the start time, and the next step of anybody deletes what is over (fitness_private.sweep_together).
 -- No change to an existing table, function, policy or grant; no trigger on auth.users; nothing outside the fitness schemas.
 -- Manual rollback (only with explicit user approval), at the end of this file.
 

@@ -63,6 +63,9 @@ import dev.fitnessapp.app.ui.you.ReliabilityRoute
 import dev.fitnessapp.app.ui.you.YouRoute
 import dev.fitnessapp.app.ui.exercises.ExerciseDetailRoute
 import dev.fitnessapp.app.ui.exercises.ExercisesRoute
+import dev.fitnessapp.app.ui.friends.AddFriendRoute
+import dev.fitnessapp.app.ui.friends.FriendAccess
+import dev.fitnessapp.app.ui.friends.FriendsRoute
 import dev.fitnessapp.app.ui.history.HistoryRoute
 import dev.fitnessapp.app.ui.history.SessionDetailRoute
 import dev.fitnessapp.app.session.SessionService
@@ -253,6 +256,7 @@ private fun MainNav(
                             onReliability = { push(AppKey.Reliability) }, onHistory = { push(AppKey.History) }, onCalendars = { push(AppKey.Calendars) },
                             onPreferences = { push(AppKey.Preferences) }, onPrompts = { push(AppKey.Prompts) }, onProgress = { push(AppKey.Progress) },
                             onChallenges = { push(AppKey.Challenges) }, onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
+                            onFriends = { push(AppKey.Friends) },
                         )
                     }
                 }
@@ -318,6 +322,16 @@ private fun MainNav(
             entry<AppKey.Prompts> { dev.fitnessapp.app.ui.you.PromptsRoute(c, onBack = { pop() }) }
             entry<AppKey.Progress> { dev.fitnessapp.app.ui.you.ProgressRoute(c, onBack = { pop() }) }
             entry<AppKey.History> { HistoryRoute(c, onBack = { pop() }, onOpen = { push(AppKey.SessionDetail(it)) }) }
+            entry<AppKey.Friends> {
+                val access = when {
+                    mode == AccountMode.LOCAL || moved -> FriendAccess.NO_ACCOUNT
+                    signedOut -> FriendAccess.SIGNED_OUT
+                    !syncing -> FriendAccess.OFF
+                    else -> FriendAccess.OK
+                }
+                FriendsRoute(c, access, onBack = { pop() }, onAdd = { push(AppKey.AddFriend) }, onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() })
+            }
+            entry<AppKey.AddFriend> { AddFriendRoute(c, onClose = { pop() }) }
             entry<AppKey.SessionDetail> { k ->
                 SessionDetailRoute(
                     c, k.sessionId, onBack = { pop() },
@@ -386,6 +400,8 @@ private fun screenName(k: AppKey?, tab: Tab): String = when (k) {
     AppKey.Prompts -> "you.prompts"
     AppKey.Progress -> "you.progress"
     AppKey.History -> "you.history"
+    AppKey.Friends -> "you.friends"
+    AppKey.AddFriend -> "you.friends.add"
     is AppKey.SessionDetail -> "you.session_detail"
     is AppKey.ExerciseDetail -> "exercises.detail"
     is AppKey.CustomExercise -> "exercises.custom"
