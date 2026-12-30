@@ -53,6 +53,7 @@ the Open issues section.
 25. Golden fixtures and tests (the real week of 2026-10-05 to 2026-10-11, plus DST end 2026-10-25)
 26. Open issues
 27. Implementation notes for Claude Code
+28. Screens: Train together
 
 ---
 
@@ -276,6 +277,9 @@ match the Bento components. There is no dynamic colour.
 | `advisoryContainer` | `#342F2A` | Advisory banners |
 | `safety` (red) | `#FF8A80` | Pain, injury mode, enforced safety rules |
 | `safetyContainer` | `#36292F` | Safety banners |
+| `friend` (mint) | `#6FDDB9` | Only the friend you train with: their initial, their exercises, their colour in the closeness mark (28) |
+| `onFriend` | `#06281E` | Text and icons on `friend` |
+| `friendContainer` | `#223437` | The line about the friend in the gym |
 
 Containers are the role colour mixed over `tile` at 14 %.
 
@@ -289,9 +293,11 @@ Containers are the role colour mixed over `tile` at 14 %.
 | `accent` | 8.74 | 7.91 | 7.05 |
 | `advisory` | 11.01 | 9.96 | 8.89 |
 | `safety` | 8.51 | 7.70 | 6.87 |
+| `friend` | 11.77 | 10.65 | 9.50 |
 | `outline` (UI parts only) | 4.04 | 3.65 | 3.26 |
 
 `onAccent` on `accent` is 8.02; `advisory` on its container 7.50; `safety` on its container 6.07.
+`onFriend` on `friend` is 9.56, `friend` on its container 7.88 and `ink` on it 11.42.
 
 Tiles differ from the ground by only 1.11:1 and `raised` from `tile` by 1.12:1, so a surface change never
 carries meaning by itself: every control is identified by its text label or by an icon of at least 3:1, and
@@ -6133,3 +6139,124 @@ category is one of the 14 DATA_MODEL values, every payload key is allowed), `ui.
 8. Before M1 code, check that the channel ids (ANDROID section 13.1), event names and payload keys
    (DATA_MODEL section 9.8.1), params keys (C41) and route names (ANDROID section 7.4) used in code match
    their owners, because they are hard to change after the first install.
+
+---
+
+## 28. Screens: Train together
+
+Layout chosen on 2026-12-30: draft A, "One sentence", of three. What the feature does and why is in
+[`TOGETHER.md`](TOGETHER.md) (D170-D174); this section owns the screens. Each subsection says whether it is built.
+
+### 28.1 Rules for these screens
+
+1. **One sentence, one button.** A visit is a sentence of normal words. The words that can change are tappable, and one
+   docked button acts on the whole sentence. This is the rule of the Today card (9.1) carried over.
+2. **The friend is named only where it matters.** The plan is one list of the user's own exercises. A second line appears
+   only where the friend does something else.
+3. **The user's own set card does not change** in the gym. Everything about the friend is one line above it.
+4. **Two colours.** `accent` is the user and `friend` is the friend. `friend` is used for nothing else, and never means
+   good, bad or done.
+5. **The closeness mark** is two circles, one in each colour: overlapping (same exercise), touching (same equipment), a
+   small gap (near each other) or a wide gap (apart). It always has a text or a content description beside it.
+6. Nothing about the friend goes beyond what D170 (5) allows. No screen shows the friend's loads, reps, needs or reasons.
+
+### 28.2 Friends (`you.friends`)
+
+Not built. A row in Settings, "Friends", with the number of friends or "Add a friend" as its line.
+
+* The page lists each friend with their initial and name, "Plan a visit", and a menu with "Remove". Removing asks once:
+  "Remove Sanne? Visits you planned together are cancelled. Your own sessions stay."
+* **Add a friend** first asks "What should your friend see as your name?" when the account has no name yet. Then it shows
+  the QR code, the code below it in two groups of four ("K7QM 2XRD"), and "Let your friend scan this or type the code. It
+  works once, until tomorrow 20:10." Below it: "Share" (the Android share sheet), "Scan their code" and "Type a code".
+* **Type a code** has eight boxes and a keyboard with only the characters a code can have, and "Paste". A wrong, used or
+  expired code gives one message: "This code does not work. Ask for a new one." After ten wrong ones: "Too many wrong
+  codes. Try again in an hour."
+* Once the code is accepted the page says "Sanne is now your friend", with "Plan a visit".
+* A local-only app (D152) shows "Friends need an account, because your phones have to find each other." with "Create an
+  account".
+
+### 28.3 The invite (`together.invite`)
+
+Not built. Entered from "With a friend" in the Change sheet (9.5), from a day in the Plan tab (10.9) and from the friends
+page. Without a friend yet, it opens "Add a friend" first.
+
+> Train with **Sanne** on **Thursday** at **18:00** for **75 min**.
+> I would like **legs and push**.
+
+* The bold words are buttons. Tapping one opens its choices in a tile below the sentence: the friends, the days until the
+  end of next week, the start times around the user's usual time with "Other time", 45, 60, 75 and 90 minutes, and the
+  four parts. Any number of parts can be ticked; none reads "I would like anything".
+* It starts with the friend of the last visit, the day it was opened from, the time of that day's gym event or the usual
+  training time, and the default session length.
+* On a day with a challenge session a third sentence says "Session A stays." or "Session A moves to Saturday.", and its
+  bold word switches between the two (28.6).
+* Button: "Ask Sanne", with "Sanne can say yes or suggest something else." below it.
+* While the friend has not answered, the sentence reads "You asked Sanne to train on Thursday at 18:00 for 75 min.", with
+  the pill "Waiting for Sanne" and the buttons "Change the invite" and "Cancel the invite".
+
+### 28.4 The answer
+
+Not built. The same sentence from the other side: "Sanne wants to train on **Thursday** at **18:00** for **75 min**. Sanne
+would like legs. I would like **anything**."
+
+* Untouched, the button is "Yes, train together". As soon as the day, time or length differs from the invite, it becomes
+  "Suggest Saturday and 60 min". The wish is not part of the terms, so changing it does not change the button.
+* The other person then sees what changed: "Thursday at 18:00 for ~~75 min~~ **60 min**. The rest is fine for Sanne.", with
+  "60 min is fine", "Suggest something else" and "Cancel the invite".
+* "Not this time" closes the invite. The other person reads "Sanne can't make it" and can keep the time for themselves.
+
+### 28.5 On Today and in Plan
+
+Not built. An open invite is a line of the notices tile (9.2): "Sanne wants to train on Thursday at 18:00", with "Answer".
+
+On the day itself the card (9.3) carries the visit: the pill "Today 18:00", the session's name, "With Sanne · ~75 min", how
+much of it is together ("Together the whole session." or "Together for 17 of 59 min, close for 22 more."), the user's
+exercises, the chips "Change" and "See the plan", and the button "Start with Sanne". The Plan tab shows the visit as the
+gym event it is, with the friend's initial.
+
+### 28.6 The joint plan (`together.plan`)
+
+Not built. From top to bottom:
+
+1. The session's name, and "With Sanne · 18:00 · 75 min".
+2. On a day with a challenge session, a switch with "Session A" and "Another session". Only the person whose challenge it
+   is sees it. The line below says what the choice does: "Session A stays as it is, and Sanne trains along with it." or
+   "Session A moves to Saturday."
+3. Two lines, one in each colour, that run from the start to the end of the session. They touch while both do the same
+   exercise and drift apart by the levels of 28.1. Below them the start and end time, and the sentence of 28.5.
+4. What was left out: "You wished for pull. It is left out, because your back trained yesterday." The reason is only given
+   for the user's own side; for the friend's side it is "It did not fit the two of you this time."
+5. The user's exercises in order, each with the closeness mark and its sets. Where the friend does something else, a line
+   in `friend` names it: "Sanne: cable crunch, same cable station".
+
+### 28.7 In the gym
+
+Not built. The live session (11) gets one line above the set card, in `friendContainer`:
+
+| Situation | Line |
+|---|---|
+| Same exercise or same equipment, the user's turn | "Your turn" · "Sanne is resting after set 2" |
+| The friend is on a set | "Sanne is doing set 1 now" · "Cable crunch, set 1 of 3" |
+| No connection | "No connection to Sanne" · "Set 2 of bench press at 18:15. Your own session goes on." (on `tile`, not in `friend`) |
+| The friend has not started, or has finished | "Sanne has not started yet" · "Sanne is done" |
+
+The mark at its end shows the closeness of the two current exercises, and the line below the card ("Next: Bulgarian split
+squat") has the mark of the next pair.
+
+When the friend swaps or skips an exercise that both have, a sheet asks: "Sanne swapped bench press for the chest press
+machine. Do the same? It suits you as well.", with "Do the same" and "Keep bench press". It does not open while a set is
+being entered or a hold is timed; it waits for the next rest.
+
+### 28.8 Notifications
+
+Not built. Channel "Friends" (`friends`, HIGH). A message is written by the app itself, after it has read the visit with
+its own sign-in.
+
+| Id | When | Text | Tap opens |
+|---|---|---|---|
+| `N-INVITE` | A friend asks | "Sanne wants to train together" · "Thursday at 18:00 for 75 min" | The answer (28.4) |
+| `N-TERMS` | Another proposal comes back | "Sanne suggests 60 min" · "Thursday at 18:00. Tap to answer." | The answer (28.4) |
+| `N-AGREED` | The friend says yes | "You train with Sanne on Thursday at 18:00" · the session's name | The joint plan (28.6) |
+| `N-DECLINED` | The friend says no or cancels | "Sanne can't make it on Thursday" · "Your time stays free. Keep it as your own session?" | Today, or the day in Plan |
+| `N-SWAP` | A swap or skip while the screen is off | "Sanne swapped bench press" · "Chest press machine instead. Do the same?" | The live session |

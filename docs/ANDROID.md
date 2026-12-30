@@ -507,7 +507,8 @@ room = { id = "androidx.room", version.ref = "room" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 ```
 
-No Hilt, no kapt, no Firebase, no analytics or crash-reporting SDKs, no Google Play services.
+No Hilt, no kapt, no analytics or crash-reporting SDKs. Firebase Cloud Messaging and Google's code scanner are the only
+libraries that need Google Play services, for push messages and QR codes (D173; not built yet, so neither is in the catalog above).
 
 ### 5.2 SDK levels and JVM targets
 

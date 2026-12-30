@@ -51,10 +51,12 @@ work, and the problems I foresee. The details live in separate specs:
 | R16 | Purely deterministic, complex algorithms; no LLM in the app; periodic reviews by Claude Code | Engine contract, snapshots, replay, review loop (§10) |
 | R17 | Supabase project `nuvjdvpqibqeyafzgaye`, new schema | Schema `fitness` (+ `fitness_private`, `fitness_review`) |
 | R18 | Challenges tab; your one-arm pull-up challenge as a toggle, not hardcoded | Challenge engine + OAP definition |
+| R19 | Plan a gym visit with a friend who also has the app; the app finds the best session for the two of you | `together` + friends, invites and push messages ([`docs/TOGETHER.md`](docs/TOGETHER.md), D170-D174; not built yet) |
 
 ### 1.2 Out of scope for v1
 
-iOS, a web app, social features, Wear OS, home-screen widget, nutrition tracking, video. Health Connect
+iOS, a web app, social features beyond planning a visit with a friend (R19), Wear OS, home-screen
+widget, nutrition tracking, video. Health Connect
 (bodyweight, runs, sleep) is planned for a later milestone.
 
 ---
@@ -743,6 +745,12 @@ catalog 1.0.2 (OI-16).
 
 - Health Connect (bodyweight, runs, sleep), home-screen widget, GitHub Actions + Obtainium for
   installs away from the PC, Material 3 Expressive polish, onboarding polish for a friend.
+
+### M7 — Train together (D170-D174)
+
+- One plan for two people: engine module `together`, friends by code or QR, an invite with day, time and
+  length, push messages through Firebase, and each other's progress in the gym. The design, the
+  prototype's results and the build steps are in [`docs/TOGETHER.md`](docs/TOGETHER.md).
 
 ### Ordering rationale
 
