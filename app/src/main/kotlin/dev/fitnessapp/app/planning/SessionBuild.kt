@@ -22,6 +22,7 @@ import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.pref.PrefValue
 import dev.fitnessapp.algo.selection.time.WarmupKind
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.live.ChallengeConstraints
 import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.data.repo.BuiltItem
@@ -91,27 +92,34 @@ object SessionBuild {
         val planAddOn: SessionType? = null,
         /** The mesocycle (ROT-1, D86): anchors, consistency set and rotated-out exercises; null before it is known. */
         val meso: Mesocycles.Current? = null,
-    )
+    ) {
+        /** The same facts in a gym where only the stations [available] are there (a friend's, D171). */
+        fun inGym(available: Set<String>): Facts =
+            Facts(at, week, readiness, prefs, stations, busy, day, elig.copy(availableStations = available), laterTypes, planAddOn, meso)
+    }
 
     /**
      * The build facts at [at]; [weekPlan] is this week's current plan when the caller has one (D73), else it is planned here.
-     * [mesocycle] false leaves out the mesocycle (its own start reads these facts).
+     * [mesocycle] false leaves out the mesocycle (its own start reads these facts). [view] is for a visit with a friend that is
+     * being planned (D172): its own sets must not count as done.
      */
-    suspend fun facts(c: AppContainer, at: Instant = c.clock.now(), slot: String? = null, weekPlan: WeekPlan? = null, mesocycle: Boolean = true): Facts = withContext(Dispatchers.Default) {
+    suspend fun facts(
+        c: AppContainer, at: Instant = c.clock.now(), slot: String? = null, weekPlan: WeekPlan? = null, mesocycle: Boolean = true, view: VisitView? = null,
+    ): Facts = withContext(Dispatchers.Default) {
         val zone = PlanningFacts.ZONE
         val date = Week.localDate(at, zone)
-        val week = WeekVolume.compute(c, at)
+        val week = WeekVolume.compute(c, at, view)
         val doses = PlanningFacts.credited(c, at).filter { !it.set.ts.isAfter(at) }.map { Dose.of(it.credit, it.set.ts) }
         val readiness = Readiness.evaluate(doses, at, null, null, c.params.fork()).r
         val prefs = c.selection.prefs(date)
-        val day = ChallengeConstraints.day(c, at, date, slot)
+        val day = ChallengeConstraints.day(c, at, date, slot, view = view)
         val goals = week.targets.groups
         val base = ChallengeConstraints.eligContext(c, day, prefs)
         val elig = base.copy(
             skipGroups = goals.filterValues { it.status == "skip" }.keys,
             goalGroups = goals.filterValues { (it.status == "improve" || it.status == "maintain") && !it.coveredByChallenge }.keys,
         )
-        val plan = weekPlan ?: runCatching { WeekPlans.thisWeek(c, at).plan }.getOrNull()
+        val plan = weekPlan ?: runCatching { WeekPlans.thisWeek(c, at, view).plan }.getOrNull()
         val later = plan?.days.orEmpty().filter { it.date.isAfter(date) }.flatMap { d -> d.items.filter { it.kind == "recommended_general" } }
             .mapNotNull { it.type?.let { t -> runCatching { SessionType.of(t) }.getOrNull() } }
         val addOn = plan?.days?.firstOrNull { it.date == date }?.items?.firstOrNull { it.kind == "addon" && (slot == null || it.slot == slot) }?.type

@@ -144,3 +144,16 @@ data class FriendEntity(
     val name: String,
     val since_ms: Long,
 )
+
+/**
+ * A gym visit with a friend (DATA_MODEL 9.10, D171): the key columns and the whole of it as a document in the app's own form
+ * (`Visit`). Local only: the server's rows belong to two people and are read online.
+ */
+@Serializable
+@Entity(tableName = "visit")
+data class VisitEntity(
+    @PrimaryKey val visit_id: String,
+    val friend_id: String,
+    val starts_ms: Long,
+    val doc: String,
+)

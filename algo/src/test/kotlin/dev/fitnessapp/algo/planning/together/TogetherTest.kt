@@ -59,6 +59,7 @@ class TogetherTest {
                 needs?.only?.let { only -> own.all { it.slug in only } shouldBe true }
                 needs?.maxSets?.let { (own.sumOf { s -> s.sets } <= it) shouldBe true }
             }
+            withClue("the person's own phone accepts it") { TogetherUse.fits(lane, side, minutes, stations, catalog, params) shouldBe true }
         }
         for ((x, y) in listOf(p.a to p.b, p.b to p.a)) for (s in x.steps) {
             val other = s.with?.let { y.steps[it] } ?: continue

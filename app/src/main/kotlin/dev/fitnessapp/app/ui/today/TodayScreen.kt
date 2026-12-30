@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Schedule
@@ -67,6 +68,7 @@ import dev.fitnessapp.app.uidet.TodayKind
 import dev.fitnessapp.app.uidet.UiProgress
 import dev.fitnessapp.app.uidet.UiToday
 import dev.fitnessapp.app.uidet.UiTrim
+import dev.fitnessapp.app.uidet.UiVisit
 import dev.fitnessapp.data.db.Scaled
 import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
@@ -99,6 +101,7 @@ fun TodayRoute(
     onOpenReliability: () -> Unit = {}, onOpenEquipment: () -> Unit = {}, onSetGoals: () -> Unit = {},
     onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {}, onOpenChallenges: () -> Unit = {},
     syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {}, signedOut: Boolean = false,
+    onInvite: (LocalDate) -> Unit = {}, onOpenVisit: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,6 +120,8 @@ fun TodayRoute(
     val goals by remember { c.goals.observe() }.collectAsState(initial = null)
     val profile by remember { c.profiles.observe() }.collectAsState(initial = null)
     val calendar by c.calendar.snapshot.collectAsState()
+    val visits by remember { c.visits.observe() }.collectAsState(initial = emptyList())
+    val friends by remember { c.friends.observe() }.collectAsState(initial = emptyList())
 
     val vm: TodayChallengeViewModel = viewModel(key = "today_challenge", factory = viewModelFactory { initializer { TodayChallengeViewModel(c) } })
     val challenge by vm.ui.collectAsState()
@@ -143,7 +148,7 @@ fun TodayRoute(
     var planFailed by remember { mutableStateOf(false) }
     var planTick by remember { mutableIntStateOf(0) }
     var readAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, goals, profile?.availability, chipMin, planTick, today) {
+    LaunchedEffect(active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, calendar.visits, goals, profile?.availability, chipMin, planTick, today) {
         // Planning a week can take long, so it waits for the first read of the inputs instead of running twice.
         if (recentRows == null || goals == null) return@LaunchedEffect
         val r = runCatching {
@@ -165,7 +170,7 @@ fun TodayRoute(
             if (plan === p) plan = p.withNext(next)
         }
     }
-    LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, planTick, today) { vm.refresh() }
+    LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, calendar.visits, planTick, today) { vm.refresh() }
     // The clock on the card (minutes of a running session, "still open") and a new day; back in the app after a while
     // everything is read again, so a build never starts from old readiness.
     LaunchedEffect(Unit) {
@@ -209,7 +214,7 @@ fun TodayRoute(
             }
             OwnFacts(ownTitle(p, plan), ownBuilt?.let(builds::facts), UiToday.pickWarning(risk, families))
         },
-        trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names,
+        trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names, visits = calendar.visits,
     )
     val hero = UiToday.hero(inputs)
     val hard = if (hero.hard) UiToday.hardBanner(plan?.options) else null
@@ -323,6 +328,10 @@ fun TodayRoute(
         messages = listOfNotNull(
             challengeNotice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn", vm::dismissNotice) },
         ),
+        visits = visits.mapNotNull { v ->
+            val friend = friends.firstOrNull { it.friend_id == v.friendId }?.name ?: return@mapNotNull null
+            UiVisit.notice(v, friend, now, zone)?.let { (text, action) -> NoticeUi(text, Icons.Rounded.Group, action) { onOpenVisit(v.id) } }
+        },
         notices = statusNotices(c, syncing, signedOut, onOpenSync, onOpenReliability, onOpenEquipment, onSignIn) + listOfNotNull(
             // D153: a moved account is not backed up until its data moves into an account on the new server.
             if (moved) NoticeUi(MOVED_BANNER, Icons.Rounded.CloudOff, "Set up", alert = true, onAction = onSetUpAccount) else null,
@@ -396,7 +405,7 @@ fun TodayRoute(
                         log("select_alt", rank)
                     },
                     custom = { mix = (own as? OwnPick.Mix)?.families?.toList().orEmpty(); sheet = TodaySheet.CUSTOM }, chip = pickChip,
-                    instead = { sheet = TodaySheet.NONE; challenge?.nowSlot?.let(::startSlot) },
+                    instead = { sheet = TodaySheet.NONE; challenge?.nowSlot?.let(::startSlot) }, friend = { sheet = TodaySheet.NONE; onInvite(today) },
                     empty = { sheet = TodaySheet.NONE; begin(GeneralStart()) }, repeat = { sheet = TodaySheet.REPEAT },
                     plan = { item?.let { i -> plan?.let { p -> planIt(p, i) } } },
                     undo = { ownCode = null; sheet = TodaySheet.NONE; if (rest) log("rest_today") }, done = { sheet = TodaySheet.NONE },

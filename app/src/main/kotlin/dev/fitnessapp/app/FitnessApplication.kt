@@ -108,6 +108,8 @@ class FitnessApplication : Application(), Configuration.Provider {
                         runCatching { container.estimation.run() }.onFailure { Log.w("Estimation", "L8 run failed", it) }
                         // D93: a finished (or edited) session moves TIME-1's calibration.
                         runCatching { container.recalibrateTime() }.onFailure { Log.w("TimeCalibration", "calibration failed", it) }
+                        // D171: what was trained changes what the plan of a visit needs.
+                        container.visitSync.request()
                     }
                 }
             }
@@ -131,6 +133,7 @@ class FitnessApplication : Application(), Configuration.Provider {
             override fun onStart(owner: LifecycleOwner) {
                 foreground = true
                 container.calendar.requestRefresh("app_start", 0)
+                container.visitSync.request()
                 container.syncScheduler.request(trigger = "app_start", immediate = true)
                 runCatching { container.updates.checkIfDue() }
                 val cold = coldStart

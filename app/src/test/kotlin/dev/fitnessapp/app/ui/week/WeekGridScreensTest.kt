@@ -14,6 +14,8 @@ import dev.fitnessapp.algo.core.calendar.AnchorKind
 import dev.fitnessapp.algo.core.calendar.CalendarInstance
 import dev.fitnessapp.algo.core.calendar.MatchMethod
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.TogetherLane
 import dev.fitnessapp.algo.planning.weekplan.Band
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
 import dev.fitnessapp.algo.planning.weekplan.PlanDay
@@ -22,6 +24,8 @@ import dev.fitnessapp.algo.planning.weekplan.ReasonCode
 import dev.fitnessapp.algo.planning.weekplan.Visits
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitAnchors
 import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitnessTheme
 import dev.fitnessapp.app.uidet.UiWeekGrid
@@ -91,8 +95,14 @@ class WeekGridScreensTest {
         "b$i" to CalendarInstance("b$i", "b$i", i.toLong(), 1, "primary", true, at(d, t.first), at(d, t.second), false, title, null, null, "confirmed", false, false)
     }.toMap()
 
-    private fun shot(days: Int) {
-        val grid = UiWeekGrid.grid(plan, monday, anchors, instances, emptyList(), today, now, zone)
+    /** Session A stays in a visit with Sanne, and on Thursday the two train without it. */
+    private val visits = listOf(
+        PlannedVisit("v1", "Sanne", at("2026-11-05", "18:00"), 75, lane = TogetherLane(SessionType.PUSH_LEGS, null, "Legs + push", 0.7, emptyList())),
+        PlannedVisit("v2", "Sanne", at("2026-11-06", "19:45"), 90, "e", "A", TogetherLane(null, SessionType.LEGS, "Legs", 0.7, emptyList())),
+    )
+
+    private fun shot(name: String, plan: WeekPlan = this.plan, visits: List<PlannedVisit> = emptyList()) {
+        val grid = UiWeekGrid.grid(plan, monday, VisitAnchors.merge(anchors, visits, zone), instances, emptyList(), today, now, zone, visits)
         compose.setContent {
             FitnessTheme {
                 Surface(color = Fit.Ground) {
@@ -102,9 +112,12 @@ class WeekGridScreensTest {
                 }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/screenshots/week_grid_$days.png")
+        compose.onRoot().captureRoboImage("src/test/screenshots/week_grid_$name.png")
     }
 
     @Test
-    fun week() = shot(7)
+    fun week() = shot("7")
+
+    @Test
+    fun visits() = shot("visits", plan.copy(days = plan.days.map { d -> if (d.date.toString() == "2026-11-05") d.copy(items = emptyList()) else d }), visits)
 }

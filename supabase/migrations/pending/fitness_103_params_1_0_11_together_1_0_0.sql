@@ -3,11 +3,12 @@
 --
 -- D171: the new module `together` plans one gym visit for two people. Its 31 constants are the only change:
 -- algo_params 1.0.11 = 1.0.10 with the `together.*` keys (666 keys); params_hash from ParamsHashes (`sim params-hash`).
--- 1.0.10 becomes `superseded`. Registers together@1.0.0 (constants_hash = the new `together` slice). Every other module
--- keeps its version and constants_hash.
+-- 1.0.10 becomes `superseded`. Registers together@1.0.0 (constants_hash = the new `together` slice) and weekplan@1.5.0 (the
+-- planner knows a visit with a joint plan; constants_hash unchanged since weekplan@1.2.0). Every other module keeps its
+-- version and constants_hash.
 -- No DDL, grant, policy, function, trigger, role or extension. No user rows. Idempotent.
--- Manual rollback (only with explicit user approval): re-activate 1.0.10, delete 1.0.11 and together@1.0.0 before any
--- recommendation references them.
+-- Manual rollback (only with explicit user approval): re-activate 1.0.10, delete 1.0.11, together@1.0.0 and weekplan@1.5.0
+-- before any recommendation references them.
 
 insert into fitness.algo_params (params_version, status, engine_version_range, params, params_hash, notes)
 select '1.0.11', 'draft', engine_version_range,
@@ -86,6 +87,13 @@ values
    'D171: plans one gym visit for two people: the same exercises where both can do them, else the same equipment, else nearby.')
 on conflict (module_id, version) do nothing;
 
+insert into fitness.algorithm_versions (module_id, version, layer, engine_version, status, default_params_version, constants_hash, spec_ref, description)
+select a.module_id, '1.5.0', a.layer, '1.44.0', 'active', '1.0.11', a.constants_hash, 'docs/ALGORITHMS_PLANNING.md section 8',
+       'D171: a visit with a joint plan is a fixed gym visit; its sets count as committed volume and load.'
+  from fitness.algorithm_versions a
+ where a.module_id = 'weekplan' and a.version = '1.4.0'
+on conflict (module_id, version) do nothing;
+
 do $$
 begin
   if (select status from fitness.algo_params where params_version = '1.0.11') <> 'active' then
@@ -102,6 +110,11 @@ begin
                  and engine_version = '1.44.0' and default_params_version = '1.0.11'
                  and constants_hash = '3c29d530ddb596a74c9db6a64a2c564e837ab17831726ef31b407daff637e4b8') then
     raise exception '103: together@1.0.0 row';
+  end if;
+  if (select constants_hash from fitness.algorithm_versions where module_id = 'weekplan' and version = '1.5.0'
+         and engine_version = '1.44.0' and default_params_version = '1.0.11')
+     is distinct from 'dfb5c143d1c34403ca3d5ad20933ee8f1a669eb49bdae7178658dcdaf10aadb6' then
+    raise exception '103: weekplan@1.5.0 missing or with another constants_hash';
   end if;
 end;
 $$;

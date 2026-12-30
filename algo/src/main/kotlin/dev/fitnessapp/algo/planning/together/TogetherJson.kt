@@ -44,6 +44,13 @@ object TogetherJson {
         )
     }
 
+    fun encode(i: VisitInput): JsonObject = obj("v" to int(VERSION), "stations" to i.stations?.let(::strings), "side" to encode(i.side))
+
+    fun input(o: JsonObject): VisitInput {
+        version(o)
+        return VisitInput(side(o.getValue("side").jsonObject), if ("stations" in o) o.set("stations") else null)
+    }
+
     fun encode(p: TogetherPlan): JsonObject = obj(
         "v" to int(VERSION), "score" to num(p.score), "minutes" to seconds(p.minutes),
         "seconds" to JsonObject(p.seconds.entries.sortedBy { it.key }.associate { it.key.code to seconds(it.value) }),

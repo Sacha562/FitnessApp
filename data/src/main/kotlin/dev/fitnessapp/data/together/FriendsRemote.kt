@@ -44,7 +44,7 @@ interface FriendsRemote {
     suspend fun useCode(id: String, name: String, code: String): CodeUseRow
 }
 
-class PostgrestFriendsRemote(client: SupabaseClient) : FriendsRemote {
+class PostgrestFriendsRemote(client: () -> SupabaseClient) : FriendsRemote {
     private val calls = TogetherCalls(client)
 
     override fun userId(): String? = calls.userId()

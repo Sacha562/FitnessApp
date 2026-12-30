@@ -1,5 +1,6 @@
 package dev.fitnessapp.app.ui.challenges
 
+import dev.fitnessapp.algo.challenge.enrollment.EnrollmentFold
 import dev.fitnessapp.algo.challenge.fitexpr.EngineFacts
 import dev.fitnessapp.algo.challenge.materialize.Materializer
 import dev.fitnessapp.algo.challenge.plan.ChallengeWeekPlan
@@ -13,6 +14,7 @@ import dev.fitnessapp.algo.challenge.plan.WeekPlanner
 import dev.fitnessapp.algo.core.calendar.AnchorKind
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import java.time.Instant
 import java.time.LocalDate
@@ -27,7 +29,8 @@ import java.time.ZoneId
 object ChallengeWeek {
     val ZONE: ZoneId = ZoneId.of("Europe/Amsterdam")
 
-    suspend fun input(c: AppContainer, f: FoldedEnrollment, facts: EngineFacts, now: Instant = Instant.now(), weekOffset: Int = 0): PlanInput {
+    /** [view] plans the week with a visit with a friend changed (D172). */
+    suspend fun input(c: AppContainer, f: FoldedEnrollment, facts: EngineFacts, now: Instant = Instant.now(), weekOffset: Int = 0, view: VisitView? = null): PlanInput {
         val today = Week.localDate(now, ZONE)
         val monday = Week.isoWeekStart(today).plusWeeks(weekOffset.toLong())
         val sessions = if (weekOffset == 0) c.db.sessions().finishedInIsoWeek(Week.isoWeek(today)) else emptyList()
@@ -42,7 +45,7 @@ object ChallengeWeek {
             GymAnchor(LocalDate.parse(p.local_date), interval(p.started_at, p.finished_at), tags)
         }
         val week = Week.isoWeek(monday)
-        val anchors = c.calendar.snapshot.value.anchors.filter { Week.isoWeek(it.localDate) == week }
+        val anchors = c.calendar.anchors(view).filter { Week.isoWeek(it.localDate) == week }
         val matched = anchors.filter { it.kind == AnchorKind.CHALLENGE_SESSION && it.enrollmentId == f.enrollment.id && it.slot != null }.map {
             SlotAnchor(it.slot!!, Interval(it.beginUtc, it.endUtc), if (it.marker != null) "calendar_marked" else "calendar_unmarked", it.instanceKey, it.attention != null)
         }
@@ -57,9 +60,20 @@ object ChallengeWeek {
         )
     }
 
-    suspend fun plan(c: AppContainer, f: FoldedEnrollment, facts: EngineFacts, now: Instant = Instant.now(), weekOffset: Int = 0): Pair<PlanInput, ChallengeWeekPlan> {
-        val input = input(c, f, facts, now, weekOffset)
+    suspend fun plan(
+        c: AppContainer, f: FoldedEnrollment, facts: EngineFacts, now: Instant = Instant.now(), weekOffset: Int = 0, view: VisitView? = null,
+    ): Pair<PlanInput, ChallengeWeekPlan> {
+        val input = input(c, f, facts, now, weekOffset, view)
         return input to WeekPlanner.plan(f.def, c.params, input)
+    }
+
+    /** The enrollment as it will stand on the Monday [weeks] ahead: the due ticks folded in a dry run (nothing stored); as it is now for this week. */
+    fun project(c: AppContainer, f: FoldedEnrollment, now: Instant, weeks: Int): FoldedEnrollment {
+        if (weeks <= 0) return f
+        val monday = Week.isoWeekStart(Week.localDate(now, ZONE)).plusWeeks(weeks.toLong())
+        val at = Week.atLocal(monday, LocalTime.of(PROJECT_HOUR, 0), ZONE)
+        val state = runCatching { EnrollmentFold.catchUp(f.def, c.params, f.state, at, ZONE).second.lastOrNull()?.state }.getOrNull() ?: f.state
+        return FoldedEnrollment.projected(f, state)
     }
 
     /**
@@ -78,6 +92,8 @@ object ChallengeWeek {
         val expected = runCatching { TestProjection.expected(f.def, c.params, s, facts, Week.localDate(now, ZONE)) }.getOrNull()
         return expected?.let { "Next test: expected ${ChallengeTexts.date(it.date)}" }
     }
+
+    private const val PROJECT_HOUR = 5
 
     private fun interval(start: Long?, end: Long?): Interval? =
         if (start != null && end != null && end > start) Interval(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end)) else null

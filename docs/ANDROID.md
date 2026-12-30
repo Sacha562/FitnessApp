@@ -1030,6 +1030,7 @@ this section applies.
 | `exercise_fts` | FTS4 over `name_en`, `name_nl`, `aliases` | Catalog search (D12: English and Dutch names). |
 | `device` | `id = 1`, `device_id TEXT`, `created_at_ms`, `last_client_updated_at_ms` | Random UUIDv4 created at first launch; LWW tie-break (C23). `last_client_updated_at_ms` makes `client_updated_at` strictly increasing on this device (`max(now, last + 1)`). |
 | `friend` | `friend_id PK`, `name`, `since_ms` (Room v14, D170) | The friends of the account with the name they gave, as the server last sent them (DATA_MODEL 9.10.1). Shown at once and without a connection; every answer of the server replaces the whole list. Not in the export, because these are names of other people. |
+| `visit` | `visit_id PK`, `friend_id`, `starts_ms`, `doc` (Room v14, D171) | The account's visits with friends from two days ago on: the terms, the joint plan, and what only this phone keeps, which are the user's wish and challenge choice per day, the plan version it checked and uses, and what it last wrote into the calendar (DATA_MODEL 9.10.2). Not in the export. |
 | `crash_log` | `id`, `at_ms`, `exception_class`, `stack_sha256`, `top_frame`, `app_version` | Local crash record; summarised into a `session_events` row (`app_crash`, with `at_ms` as `crashed_at` and `app_version` as `crash_app_version`, 7.10) on next start. |
 
 No separate local tables are needed for the active-session pin (the pin is stored on the
@@ -1289,6 +1290,22 @@ The tables of DATA_MODEL 9.10 are not synced: a request is sent when somebody ac
 - The app calls the server only when `syncActive()` is true (9.9); the pages say why otherwise.
 - What the pages show comes from a local copy (8.3) where that makes sense. An answer is only stored while the same account
   is still on the phone, also when the phone was erased during the request (D155).
+
+**Visits** need more than requests, and `dev.fitnessapp.app.together.VisitSync` does it in one run at a time:
+
+1. It reads the account's visits, and asks for the friends again when one of them is new.
+2. It looks for each agreed or asked day whether the challenge session is still what the user chose about (D171), and gives
+   the agreed visits to the week planner and the calendar (16.7).
+3. It makes the user's input for the terms that user asked for or said yes to, and sends it when it differs from what the
+   server has.
+4. When both inputs are there it checks the plan (ALGORITHMS_PLANNING 27.9), or makes one and sends it with the next version
+   number. When the other phone was faster (`plan_changed`, `inputs_changed`, `terms_changed`), it reads again, at most three
+   times.
+5. It writes what was agreed into the calendar.
+
+A run is asked for when the app opens, after a finished session, after a sync that brought something, after every step the
+user takes, and by the pages (DATA_MODEL 9.10.4); requests within `together.refreshDelayMs` become one. Without a connection
+steps 2 and 5 still work from the phone's copy. The page of a visit repeats the run every `together.visitPollS` seconds.
 
 ---
 
@@ -2234,7 +2251,8 @@ definition's `writeBack`:
 - `<slotKey>` (C37): matches `[A-Za-z0-9_./-]{1,64}` (upper-case letters allowed, because slot ids such as
   `C` and `TEST` are upper-case). Challenge: `<definitionSlug>/<slot>/<isoYear>-W<ww>` (for example
   `oap/C/2026-W42`, `oap/TEST/2026-W46`). General: `gen/<isoYear>-W<ww>/<isoDow>` with ISO day of week
-  1–7 (for example `gen/2026-W42/5`).
+  1–7 (for example `gen/2026-W42/5`). The event of a visit with a friend has the same key, and as its `<uuid>` a name-based
+  UUID of the visit's id and the user's id, so that every phone of the account finds the same event (D172).
 - Parse regex, applied to the last non-empty line of the description after trimming (anchored; apart
   from the capture groups it is the same pattern as the DATA_MODEL §9.7.3 `calendar_events.marker`
   CHECK, the ALGORITHMS_PLANNING `calendar.classify` marker grammar and the CHALLENGE_ENGINE marker row):
@@ -2294,6 +2312,21 @@ unmodified future events; user deletions are respected.
 | `DESCRIPTION` body | app until the user edits it | Same rule via `last_written_desc_sha256`. The marker line is always kept; if the user deletes the marker the link becomes `released` and the app never touches the event again. |
 | Existence | app for unmodified future events | Delete only if: marker present, `DTSTART > now`, and the link is `active` (unmodified). Otherwise the app shows a one-tap prompt "Remove 'Gym — sessie B' from your calendar?". Past events are never deleted. |
 | User deletion | user | If a linked event disappears, the link becomes `user_deleted` and the app does not re-create that slot for that week unless the user taps "Add to calendar". |
+
+**Visits with friends (D172).** The planners read the agreed visits as anchors of their own, whether or not there is a
+calendar; the calendar's other gym events of that day step aside. What is written, once per agreement:
+
+| The user's session | What the app writes |
+|---|---|
+| A general session | One general event at exactly the agreed time and length, titled by the session ("Gym — Legs + push") and beginning with "With Sanne". The app's own planned session of that day goes, unless the user edited its text. Its title and exercises follow the joint plan as those of a "Plan it" event do. |
+| The day's challenge session stays | No second event: the challenge's own event moves to the agreed time, with "With Sanne" as its first line. |
+| Another session instead of the challenge session | The general event, and the challenge's planner puts its session on another day or leaves it out. |
+
+A new agreed time moves the event, also when the user had moved it before, because both people have just agreed on it; a
+title or text the user edited stays as it is. An event the user deleted is not written again for the same agreement. When the
+user cancels, the app deletes its event if it was not edited. When the friend cancels, the event stays as an ordinary
+planned session. Until the write succeeds it is tried again with the next run (9.10). The causes in telemetry are `visit` and
+`visit_closed`.
 
 Guards enforced by `CalendarWriteExecutor` regardless of what the write plan says:
 
@@ -2966,6 +2999,8 @@ The limits of the server (codes, friends, visits, times) are in DATA_MODEL 9.10 
 | Key | Default | Bounds | Grade | Source | Tunable? |
 |-----|---------|--------|-------|--------|----------|
 | `together.codePollS` | 3 s | 2–15 | assumption | UX 28.2: the two people stand next to each other and wait for it | No data needed |
+| `together.refreshDelayMs` | 2000 ms | 500–10000 | assumption | 9.10: a finished session or a sync causes several requests at once, and a plan takes up to a second | No data needed |
+| `together.visitPollS` | 10 s | 5–60 | assumption | 9.10: the friend may be answering at this moment; push messages do most of the work once they are built | No data needed |
 
 ---
 

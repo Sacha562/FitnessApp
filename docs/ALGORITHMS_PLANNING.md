@@ -1452,7 +1452,8 @@ globally optimal for the model and fully explainable; it is deterministic and fa
 | Input | Description |
 |---|---|
 | `isoWeek`, `now`, `today` | From `core:clock` (Europe/Amsterdam, ISO Monday-Sunday, F18) |
-| `anchors` | `calendar.classify` output for the week (§1) |
+| `anchors` | `calendar.classify` output for the week (§1), with each agreed visit with a friend in place of the gym events of its day (D172). The app adds the visits itself, so they are there without a calendar too. |
+| `visits` | The user's half of each joint plan of the week that this phone has checked (27.9), as a fixed item of kind `visit`; its planned sets are in `account` as committed volume and in the readiness doses. A visit without such a plan is only an anchor: a planned gym event without a type, or the challenge session that stays in it. |
 | `doneSessions` | Logged sessions of the week (past days are locked) |
 | `priorGeneral` | Logged general sessions of the previous ISO week, with their heavy-lower FS and session tags (D74). Only H1's pairwise check and H6 read them: they are no visits, add no volume (the week's targets start on Monday) and lock no day; readiness already sees them through the doses. |
 | `contracts` | One ChallengeContract per active enrollment (§0.5): reserved sessions (calendar-matched or suggested by `challenge.plan`), hard rules, protected windows, add-on slots, session tag rules, owned muscles, coverage |
@@ -1467,7 +1468,7 @@ globally optimal for the model and fully explainable; it is deterministic and fa
 WeekPlan {
   isoWeek, planId, provisional: Bool,              // next week's plan is provisional (D11 shows it; general items only after "Plan it")
   days[]: { date, status ∈ {past, fixed, free, blocked, no_slot},
-            items[]: { kind ∈ {challenge_session, test, planned_gym, recommended_general, addon, run, done},
+            items[]: { kind ∈ {challenge_session, test, planned_gym, visit, recommended_general, addon, run, done},
                        slot?/type, label, start, end, estMinutes, direct?, credit?, rirOffset?,
                        writePolicy ∈ {auto, on_plan_it, in_parent_description, never}, source,
                        reason?: {code, params} },    // a planned_gym event without a session (§8.5, D167)
@@ -1488,7 +1489,7 @@ Snapshot `weekplan.plan` (scope `week:<iso_week>`, DATA_MODEL 10.2 keys `days[]:
 ```
 for date d in isoWeek (Monday..Sunday):
   if d < today:                        status = past (locked); items = done sessions; restReason = PAST_DAY
-  elif gym anchors or done sessions on d (challenge session, test, planned_gym, logged session):
+  elif gym anchors, visits or done sessions on d (challenge session, test, planned_gym, visit, logged session):
                                        status = fixed            // one gym visit per day (C50)
   elif d is a restDayBefore day of a contract (scope all_gym):   status = blocked; restReason = REST_BEFORE
   else:
@@ -1504,6 +1505,11 @@ A day with a user-planned gym event is `fixed`; its budget is the event duration
 calendar gym events are training time (travel happens before them). The day before session A is an ordinary gap day:
 a general legs/push session may be planned on it (D15, C50); only the hard 24 h window before A restricts which muscles
 it may train.
+
+**A visit with a friend (D172).** An item of kind `visit` is what the joint plan gives this user: the whole session, or, with
+a `slot`, what comes after the challenge session that stays. The planner chooses nothing for it. It is a general session for
+H1 (its session tags), H5 (one visit, together with the challenge session it follows) and H6 (its heavy-lower sets), and it
+takes the place of the add-on of that challenge session. Its volume and doses are in the input already.
 
 ### 8.5 Hard constraints
 
@@ -1689,6 +1695,7 @@ T-WEEK (§20.1).
 | `PlannerOwnStateTest` | every plan of 40 generated weeks and of the no-challenge week at 2 and 3 visits has the `J` of the same plan simulated alone; the plan with the highest `J` follows from the allocator and readiness applied to its own earlier sessions (D168) |
 | `evalGuard` | 7 free days, max visits 7 → kMax reduced to fit `MAX_EVALS`, logged |
 | `untrainableEvent` | a planned core event with the core volume done → the event without sets, `NOTHING_TO_TRAIN`, the other days planned as usual; a 10-min event → `TIME_SHORT`; heavy legs planned on Tue and Wed → Tue trains, Wed `HEAVY_LOWER_GAP`; on Mon, Tue and Wed → only Tue is left out (D167) |
+| `VisitItemTest` | a visit's day gets no second session and counts as one visit; its volume lowers what the rest of the week trains; its load is still recovering when a later session is chosen; heavy legs in it keep heavy legs off the days beside it; its session tags count for H1 (D172) |
 | `generatedWeeks` | 120 generated weeks give the recorded plans and Today options (`fixtures/golden/planner`); no generated week fails |
 
 ---
@@ -4329,6 +4336,9 @@ minutes, and the seconds at each closeness.
 `decode(encode(x)) = x`. Another version is refused. Exercises the reading phone does not know are ignored in the other
 person's pool. A person can never get an exercise their own phone does not know, because their own phone made the pool.
 
+What a phone sends for a visit is a `VisitInput`: `{v, side, stations?}`. `stations` are the stations of the gym they train
+in, so only the inviter sends them (TOGETHER 9).
+
 ### 27.8 Limits and tests
 
 Constants: 23.21. Not in the joint plan: supersets (F13), REASON-1's busy stations, ORD-1's rule against two demanding grips
@@ -4340,3 +4350,24 @@ outside a person's own pool, limits per pattern, set caps and session tags; and 
 files with training data stay outside the repository). Results: TOGETHER 4.5.
 
 A plan takes 0.1 to 0.8 seconds on the development PC. It has not been timed on a phone.
+
+### 27.9 What a phone does with a plan
+
+Either of the two phones can make the plan, so each phone looks after its own user (`TogetherUse`).
+
+**The check.** `fits` says whether the user's half is a session that their own side, as it is now, allows:
+
+- the items of a challenge session that stays are all there, unchanged and in the same order,
+- every other exercise is in the person's pool for that session type or add-on type, with a number of sets that is allowed
+  there, and the limits per pattern, per session and on session tags hold (27.4),
+- the exercises do not overlap, and the last one ends within the agreed length and within what the challenge session leaves
+  for an add-on.
+
+It does not judge how good the plan is. The app only uses a plan that passes, and makes one itself when the other phone's
+plan does not. When that one is replaced as well, from the same two inputs, it uses none.
+
+**In the week.** `plannedSets` gives the sets of the user's half to SetCredit, each at the allocator's effort, and a hold as
+long and near its limit, as SEL-1 counts one. They are committed volume and doses for the rest of the week (8.2). The items
+of a challenge session that stays are left out, because the challenge's coverage counts those.
+
+`TogetherUseTest` checks each reason for a refusal, and that the planned sets give the volume the plan was made for.

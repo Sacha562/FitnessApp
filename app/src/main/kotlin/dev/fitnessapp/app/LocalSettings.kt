@@ -126,6 +126,11 @@ class LocalSettings(context: Context) {
         get() = prefs.getFloat(KEY_PLAN_HOUR, dev.fitnessapp.app.ui.week.DEFAULT_HOUR_DP)
         set(v) = prefs.edit().putFloat(KEY_PLAN_HOUR, v).apply()
 
+    /** The friend of the last invite (D170): a new one starts with them. */
+    var lastVisitFriend: String?
+        get() = prefs.getString(KEY_VISIT_FRIEND, null)
+        set(v) = prefs.edit().putString(KEY_VISIT_FRIEND, v).apply()
+
     /**
      * D155 (sign-out erases the phone): forgets every key that belongs to the person (calendar choices and consent,
      * habit reminders, mesocycles, week plan state, telemetry marks, the platform config last logged for the account)
@@ -144,6 +149,7 @@ class LocalSettings(context: Context) {
     }
 
     private companion object {
+        const val KEY_VISIT_FRIEND = "visit_friend"
         const val KEY_PLAN_HOUR = "plan_hour_dp"
         const val KEY_UPDATE_CHECK = "update_check_ms"
         const val KEY_UPDATE_NOTIFIED = "update_notified_code"

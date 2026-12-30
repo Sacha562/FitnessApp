@@ -18,6 +18,7 @@ import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.elig.HardWindow
 import dev.fitnessapp.algo.selection.elig.LightPullRule
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.challenges.HabitDays
 import dev.fitnessapp.data.challenge.HabitExercise
@@ -100,12 +101,12 @@ object ChallengeConstraints {
 
     private fun action(payload: String): String? = runCatching { Json.parseToJsonElement(payload).jsonObject["action"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
-    /** [day] for a session that does not exist yet (the New session sheet, D62): its start [at], [date] and [slot]. */
-    suspend fun day(c: AppContainer, at: Instant, date: LocalDate, slot: String?, habitId: String? = null): Day? {
+    /** [day] for a session that does not exist yet (the New session sheet, D62): its start [at], [date] and [slot]; [view] for a visit being planned (D172). */
+    suspend fun day(c: AppContainer, at: Instant, date: LocalDate, slot: String?, habitId: String? = null, view: VisitView? = null): Day? {
         val enrollment = c.challenges.open().firstOrNull() ?: return null
         val f = c.challenges.folded(enrollment.id)
         if (f.state.status != EnrollmentState.ACTIVE) return null
-        val (input, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), at)
+        val (input, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), at, view = view)
         val contract = ContractBuilder.build(f.def, c.params, f.state, plan, AppContainer.CHANGEOVER_MIN)
         val habits = if (slot == null && habitId == null) {
             runCatching { c.challengeSessions.habitExercises(HabitDays.of(c, f, date, input, plan)) }.getOrDefault(emptyList())

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fitnessapp.app.ui.friends.FriendInitial
 import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.uidet.BlockLook
 import dev.fitnessapp.app.uidet.GridBlock
@@ -320,5 +321,7 @@ private fun Block(b: GridBlock, modifier: Modifier, onClick: () -> Unit, showTim
             }
             if (showTime) Text(b.time, color = ink.copy(alpha = 0.8f), fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
         }
+        // A visit with a friend; their name is in the block's description.
+        b.friend?.let { FriendInitial(it, Modifier.align(Alignment.BottomEnd), 18.dp, MaterialTheme.typography.labelSmall) }
     }
 }

@@ -2291,6 +2291,41 @@
       "description": "Emitted by UX 28.2 (D170: a friend was removed)",
       "active": true,
       "sort": 1710
+    },
+    {
+      "event_type": "visit_step",
+      "category": "system",
+      "payload_keys": [
+        "step",
+        "result",
+        "days_ahead",
+        "minutes",
+        "challenge",
+        "wish"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.3, 28.4 (D171: a step to agree on a visit with a friend, or its refusal)",
+      "active": true,
+      "sort": 1720
+    },
+    {
+      "event_type": "visit_planned",
+      "category": "system",
+      "payload_keys": [
+        "version",
+        "made_here",
+        "minutes",
+        "value",
+        "same",
+        "station",
+        "near",
+        "apart",
+        "left_out"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.6 (D171: the week counts with a new joint plan)",
+      "active": true,
+      "sort": 1730
     }
   ]
 }

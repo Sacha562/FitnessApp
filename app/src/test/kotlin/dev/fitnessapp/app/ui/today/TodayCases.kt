@@ -59,6 +59,7 @@ internal object TodayCases {
     private fun test(day: Int) = day to item(FixedItem.KIND_TEST, day, "11:00", "Test day", "TEST", min = 120)
     private fun gym(day: Int, t: String, type: String) = day to item(FixedItem.KIND_PLANNED_GYM, day, t, "Planned gym", type = type)
     private fun suggested(day: Int, label: String, type: String, t: String = "19:45") = day to item(WeeklyPlanner.KIND_RECOMMENDED, day, t, label, type = type)
+    fun visit(day: Int, t: String, label: String, slot: String? = null, type: String? = null, id: String = "v") = day to item(FixedItem.KIND_VISIT, day, t, label, slot, type).copy(key = "visit:$id")
     private fun done(day: Int, label: String = "Gym session", slot: String? = null) = day to item(if (slot != null) FixedItem.KIND_DONE else FixedItem.KIND_DONE_GENERAL, day, "18:00", label, slot, min = 60)
 
     fun week(vararg items: Pair<Int, PlanItem>, blocked: Int? = null): WeekPlan = WeekPlan(

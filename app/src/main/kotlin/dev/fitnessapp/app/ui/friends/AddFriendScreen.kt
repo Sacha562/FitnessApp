@@ -217,7 +217,7 @@ private fun DonePage(name: String) {
         Modifier.fillMaxWidth().padding(top = 96.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (name.isNotEmpty()) FriendInitial(name, 96.dp, MaterialTheme.typography.displaySmall)
+        if (name.isNotEmpty()) FriendInitial(name, size = 96.dp, style = MaterialTheme.typography.displaySmall)
         Text(FriendTexts.added(name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text("You can plan a gym visit together.", style = MaterialTheme.typography.bodyLarge, color = Fit.Muted, textAlign = TextAlign.Center)
     }

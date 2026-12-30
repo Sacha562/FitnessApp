@@ -1,6 +1,7 @@
 package dev.fitnessapp.app.uidet
 
 import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.app.together.PlannedVisit
 
 /** The app's one set of names for general sessions (UX 9.5, D166): Today, the custom session, the plan and the add-on use it. */
 object SessionNames {
@@ -38,6 +39,12 @@ object SessionNames {
         "Push + pull" -> "Upper body"
         else -> engine
     }
+
+    /** The user's own session of a visit with a friend: "Legs + push", "Session A", or "Gym" until there is a plan. */
+    fun ofVisit(v: PlannedVisit): String = v.slot?.let { logged(it, emptyList()) } ?: v.type?.let(::type) ?: "Gym"
+
+    /** "Legs + push with Sanne". */
+    fun visit(v: PlannedVisit): String = "${ofVisit(v)} with ${v.friend}"
 
     /** "legs + push" inside a sentence or after "Start". */
     fun inline(title: String): String = title.replaceFirstChar(Char::lowercase)

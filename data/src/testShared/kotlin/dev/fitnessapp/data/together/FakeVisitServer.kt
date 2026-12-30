@@ -1,0 +1,187 @@
+package dev.fitnessapp.data.together
+
+import kotlinx.serialization.json.JsonObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.UUID
+
+/**
+ * The server's side of visits in memory: the rules of migration 104 as far as an app can see them, for tests without a server.
+ * [VisitScenarios] run against this and against the real one, so that the two stay the same.
+ */
+class FakeVisitServer(private val now: () -> Long) {
+    private data class Input(var rev: Int, var data: JsonObject)
+
+    private class V(val id: String, val inviter: String, val invitee: String, var time: VisitTime) {
+        var state = "open"
+        var terms = 1
+        var askedBy = inviter
+        var askOpen = true
+        var agreed: Int? = null
+        var startedAt: Long? = null
+        var closedBy: String? = null
+        val asked = sortedMapOf(1 to time)
+        val inputs = mutableMapOf<Pair<Int, String>, Input>()
+        var plan: VisitPlanRow? = null
+
+        fun isOf(user: String) = user == inviter || user == invitee
+        fun pair() = setOf(inviter, invitee)
+    }
+
+    private val friends = mutableSetOf<Pair<String, String>>()
+    private val visits = linkedMapOf<String, V>()
+    private val steps = mutableSetOf<Pair<String, String>>()
+
+    @Synchronized
+    fun befriend(x: String, y: String) {
+        friends += x to y
+        friends += y to x
+    }
+
+    /** What removing a friend does to the visits of the two. */
+    @Synchronized
+    fun part(x: String, y: String) {
+        friends -= setOf(x to y, y to x)
+        visits.values.removeAll { it.pair() == setOf(x, y) }
+    }
+
+    /** The first progress of either person: the visit starts and what the plan was made from is gone. */
+    @Synchronized
+    fun start(visitId: String) = visits.getValue(visitId).let { it.startedAt = now(); it.inputs.clear() }
+
+    /** Changes what [user]'s phone sent, as another version of the app would. */
+    @Synchronized
+    fun tamper(visitId: String, user: String, change: (JsonObject) -> JsonObject) =
+        visits.getValue(visitId).inputs.filterKeys { it.second == user }.values.forEach { it.data = change(it.data); it.rev++ }
+
+    fun phone(user: String): Phone = Phone(user)
+
+    private fun refuse(word: String): Nothing = throw TogetherException(TogetherFailure.Refused(word))
+
+    private fun visit(id: String, user: String): V = visits[id]?.takeIf { it.isOf(user) } ?: refuse("no_visit")
+
+    private fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atOffset(ZoneOffset.UTC).toLocalDate()
+
+    @Synchronized
+    private fun step(user: String, s: VisitStep) {
+        if (user to s.id in steps) return
+        s.time?.let { if (it.startsMs < now() - HOUR || it.startsMs > now() + 15 * 24 * HOUR) refuse("outside_two_weeks") }
+        when (s.kind) {
+            StepKind.INVITE -> {
+                val friend = s.friendId!!
+                if (user to friend !in friends) refuse("not_friends")
+                val between = visits.values.filter { it.pair() == setOf(user, friend) }
+                between.filter { it.state == "open" && it.time.startsMs < now() - HOUR / 2 }.forEach { it.state = "closed"; it.askOpen = false }
+                if (between.any { it.state in LIVE && it.time.day == s.time!!.day }) refuse("visit_exists")
+                visits[s.visitId] = V(s.visitId, user, friend, s.time!!)
+            }
+            else -> {
+                val v = visit(s.visitId, user)
+                if (v.state !in LIVE) refuse("visit_closed")
+                if (s.kind != StepKind.CLOSE && s.kind != StepKind.KEEP && v.startedAt != null) refuse("visit_started")
+                when (s.kind) {
+                    StepKind.PROPOSE -> {
+                        if (s.terms != v.terms + 1) refuse("terms_changed")
+                        if (visits.values.any { it !== v && v.state == "open" && it.state in LIVE && it.pair() == v.pair() && it.time.day == s.time!!.day }) refuse("visit_exists")
+                        v.terms = s.terms!!
+                        v.askedBy = user
+                        v.askOpen = true
+                        v.asked[v.terms] = s.time!!
+                        if (v.state == "open") v.time = s.time!!
+                        v.inputs.keys.removeAll { it.first != v.terms && it.first != v.agreed }
+                    }
+                    StepKind.ACCEPT -> {
+                        if (!v.askOpen || s.terms != v.terms || v.askedBy == user) refuse("terms_changed")
+                        val t = v.asked.getValue(v.terms)
+                        if (t.startsMs < now() - HOUR / 2) refuse("visit_passed")
+                        if (visits.values.any { it !== v && it.state in LIVE && it.pair() == v.pair() && it.time.day == t.day }) refuse("visit_exists")
+                        v.state = "agreed"
+                        v.agreed = v.terms
+                        v.askOpen = false
+                        v.time = t
+                        v.inputs.keys.removeAll { it.first != v.terms }
+                    }
+                    StepKind.KEEP -> {
+                        if (v.state != "agreed" || !v.askOpen || s.terms != v.terms) refuse("terms_changed")
+                        v.askOpen = false
+                        v.inputs.keys.removeAll { it.first != v.agreed }
+                    }
+                    else -> {
+                        v.state = "closed"
+                        v.closedBy = user
+                        v.askOpen = false
+                        v.inputs.clear()
+                    }
+                }
+            }
+        }
+        steps += user to s.id
+    }
+
+    @Synchronized
+    private fun input(user: String, visitId: String, terms: Int, data: JsonObject): Int {
+        val v = visits[visitId]?.takeIf { it.isOf(user) && it.state in LIVE && it.startedAt == null && it.time.startsMs > now() - 24 * HOUR && terms in listOf(it.terms, it.agreed) } ?: refuse("visit_fixed")
+        val old = v.inputs[terms to user]
+        when {
+            old == null -> v.inputs[terms to user] = Input(1, data)
+            old.data != data -> { old.data = data; old.rev++ }
+        }
+        return v.inputs.getValue(terms to user).rev
+    }
+
+    @Synchronized
+    private fun plan(user: String, visitId: String, p: VisitPlanRow) {
+        val v = visit(visitId, user)
+        if (v.state != "agreed" || v.startedAt != null) refuse("visit_fixed")
+        if (p.version != (v.plan?.version ?: 0) + 1) refuse("plan_changed")
+        if (p.terms != v.agreed || v.inputs[p.terms to v.inviter]?.rev != p.inviter_rev || v.inputs[p.terms to v.invitee]?.rev != p.invitee_rev) refuse("inputs_changed")
+        v.plan = p.copy(user_id = user)
+    }
+
+    @Synchronized
+    private fun read(user: String, sinceMs: Long): List<VisitRow> = visits.values.filter { it.isOf(user) && it.time.startsMs > sinceMs }.map { v ->
+        VisitRow(
+            v.id, v.inviter, v.invitee, v.state, v.terms, v.askedBy, v.askOpen, v.agreed, v.time.day, v.time.startsMs, v.time.minutes, v.startedAt, v.closedBy,
+            v.asked.map { (no, t) -> VisitActionRow(if (no == 1) "invite" else "propose", no, t.day, t.startsMs, t.minutes) },
+            if (v.time.startsMs > now() - 24 * HOUR) v.inputs.map { (k, i) -> VisitInputRow(k.first, k.second, i.rev, i.data) } else emptyList(), listOfNotNull(v.plan),
+        )
+    }
+
+    /**
+     * The requests of one account's phone. Set [failure] to make them all fail, as without a connection, and [answersLost] for a
+     * connection that breaks after the server has done what was asked.
+     */
+    inner class Phone(val user: String) : VisitsRemote {
+        var failure: TogetherFailure? = null
+        var answersLost = false
+        var signedIn: String? = user
+
+        /** The names of the requests, in order. */
+        val calls = mutableListOf<String>()
+
+        private fun <T> answer(name: String, value: () -> T): T {
+            calls += name
+            failure?.let { throw TogetherException(it) }
+            return value().also { if (answersLost) throw TogetherException(TogetherFailure.Offline) }
+        }
+
+        override fun userId(): String? = signedIn
+        override suspend fun visits(sinceMs: Long): List<VisitRow> = answer("visits") { read(user, sinceMs) }
+        override suspend fun step(step: VisitStep) = answer(step.kind.code) { this@FakeVisitServer.step(user, step) }
+        override suspend fun sendInput(visitId: String, terms: Int, engineVersion: String, data: JsonObject): Int = answer("input") { input(user, visitId, terms, data) }
+        override suspend fun sendPlan(visitId: String, engineVersion: String, plan: VisitPlanRow) = answer("plan") { plan(user, visitId, plan) }
+    }
+
+    companion object {
+        private const val HOUR = 3_600_000L
+        private val LIVE = setOf("open", "agreed")
+
+        /** [days] days after [nowMs] at that same time of day, on whole minutes. */
+        fun time(nowMs: Long, days: Int, minutes: Int = 75): VisitTime = (nowMs / 60_000 * 60_000 + days * 24 * HOUR).let {
+            VisitTime(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate().toString(), it, minutes)
+        }
+
+        fun uuid(): String = UUID.randomUUID().toString()
+    }
+}

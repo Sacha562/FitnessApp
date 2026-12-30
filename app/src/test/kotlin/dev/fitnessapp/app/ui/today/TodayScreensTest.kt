@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -97,6 +98,16 @@ class TodayScreensTest {
     @Test fun everything() = shot("everything")
     @Test fun loading() = shot("loading")
     @Test fun error() = shot("error")
+    /** Two friends wait: one asks, one cannot come. */
+    @Test fun visits() = shot(
+        "visits",
+        TodayCases.case("open").view.copy(
+            visits = listOf(
+                NoticeUi("Sanne wants to train on Thursday at 18:00", Icons.Rounded.Group, "Answer", onAction = {}),
+                NoticeUi("Tim can't make it on Friday at 19:45", Icons.Rounded.Group, "Open", onAction = {}),
+            ),
+        ),
+    )
     @Test fun challengeLarge() = shot("challenge", large = true)
     @Test fun everythingLarge() = shot("everything", large = true)
     @Test fun plannedHardLarge() = shot("planned-hard", large = true)

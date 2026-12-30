@@ -1,8 +1,8 @@
 # Train together: design
 
-Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10. The
-matching (section 4) is built in the engine and not yet used by the app; the friends page (section 2) is built. The
-screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact rules move to the
+Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10. Built
+are the matching (section 4), the friends page (section 2), and agreeing on a visit with its place in the calendar and the
+week (section 3). The joint plan is made and counted, but not shown yet. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact rules move to the
 document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file keeps the
 overview and the reasons.
 
@@ -48,7 +48,7 @@ a new version of the terms, made by one of the two. The proposer's yes is includ
 | The two ask each other for the same day | The first invite counts. The other person sees it and answers it. |
 | Both propose at the same moment | The server takes the first. The other app shows that proposal and asks again. |
 | The friend says no, or half an hour after the start time there is no answer | The invite closes. The inviter can keep the time as an own session. |
-| Someone cancels after both agreed | The other gets a message and keeps the time as an ordinary session, planned for them alone. |
+| Someone cancels after both agreed | The other gets a message and keeps the time as an ordinary session, planned for them alone. It leaves the calendar of the one who cancelled. |
 
 **Wishes.** Each of the two ticks the parts they would like, separately from the terms, and can change that until the
 start. A wish is a vote, not a condition. When a part is left out, the plan says so. The reason is only given for your own
@@ -57,6 +57,12 @@ the real reason is private.
 
 **A person with a challenge session that day** cannot agree to less time than that session takes. The app says how long it
 takes and offers another session instead (section 5).
+
+**Days that cannot be chosen** are a test day, the rest day before a test, and a day with another joint visit. The app gives
+the reason. A gym session the app had planned for that day makes room for the visit; an event you wrote yourself stays.
+
+**What a phone sends** for the plan (section 8.2) goes out only for terms its own user asked for or said yes to, and never
+because an invite arrived.
 
 ## 4. How the app picks the exercises
 
@@ -262,9 +268,12 @@ something either of you has changed since.
 
 ### 8.4 The rest of the app
 
-- The visit is written to each calendar as the app's own event, with that person's exercises.
+- The visit is written to each calendar as the app's own event, at exactly the agreed time and with that person's exercises.
+  A challenge session that stays moves its own event there instead (`ANDROID.md` 16.7).
 - The week planner treats an agreed visit as a fixed event, also when no calendar is connected, and counts the sets of the
-  joint plan on that day.
+  joint plan on that day (`ALGORITHMS_PLANNING.md` 8.4).
+- Each phone checks its own user's half of a plan before it uses it, because the other phone may have made it
+  (`ALGORITHMS_PLANNING.md` 27.9).
 - Starting it makes an ordinary session. The recommendation snapshot also stores the joint plan and its version, so a review
   can see what was planned. It cannot compute the plan again, because the friend's needs and likes are deleted.
 - Entry points: "Change" on Today, a day in the Plan tab, and Friends in Settings.
@@ -295,6 +304,7 @@ Each step ends with something that works and is tested on its own.
    2026-12-30 and tested between accounts on the local server, not yet between two phones (the scanner only works on a real
    one).**
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
-   train together; news arrives when the app opens.
+   train together; news arrives when the app opens. **Built on 2026-12-30 up to the week and the calendar, and tested between
+   two accounts on the local server; the screen of the joint plan and the card of the day follow.**
 5. **Push.** The Edge Function and Firebase. Needs section 7.3 from you.
 6. **In the gym.** Progress, swaps and skips.

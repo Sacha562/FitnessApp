@@ -112,6 +112,8 @@ data class TodayView(
     val strips: List<List<StripDay>> = emptyList(),
     val safety: Pair<String, String>? = null,
     val messages: List<MessageUi> = emptyList(),
+    /** Visits with friends that wait for an answer or were called off: never folded, because somebody waits (UX 28.5). */
+    val visits: List<NoticeUi> = emptyList(),
     val notices: List<NoticeUi> = emptyList(),
     val habits: List<HabitRowUi> = emptyList(),
     /** A habit whose checkbox was tapped and that can still be undone. */
@@ -155,6 +157,7 @@ fun TodayContent(v: TodayView, a: TodayActions, modifier: Modifier = Modifier, s
                 if (v.strips.isNotEmpty()) WeekStrip(v.strips, pager, a.openDay)
                 v.safety?.let { (title, line) -> SafetyBanner(title, line) }
                 v.messages.forEach { m -> Banner(m.text, if (m.safety) BannerKind.SAFETY else BannerKind.ADVISORY, action = "OK", onAction = m.onDismiss) }
+                if (v.visits.isNotEmpty()) RowsTile { v.visits.forEachIndexed { i, n -> if (i > 0) TileDivider(); NoticeRow(n) } }
                 if (v.notices.isNotEmpty()) Notices(v.notices)
                 Hero(v, a, Modifier.layoutId(GROW))
                 if (v.hero.kind == TodayKind.SETUP) SetupRows(v, a) else if (dueHabits(v).isNotEmpty()) Habits(v, a)
@@ -310,7 +313,7 @@ private fun Hero(v: TodayView, a: TodayActions, modifier: Modifier) {
             h.facts?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             h.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted) }
             h.progress?.let { ProgressBar(it, Modifier.padding(top = 8.dp)) }
-            val due = dueHabits(v).size + v.notices.size + (if (v.safety != null) 1 else 0)
+            val due = dueHabits(v).size + v.visits.size + v.notices.size + (if (v.safety != null) 1 else 0)
             Coming(h, max = if (due > 1) 1 else 3)
             // The names fill the room a quiet day leaves; a busy day folds them behind a chip.
             val live = h.kind == TodayKind.LIVE

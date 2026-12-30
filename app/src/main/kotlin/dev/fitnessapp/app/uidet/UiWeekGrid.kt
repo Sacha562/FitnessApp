@@ -11,6 +11,7 @@ import dev.fitnessapp.algo.planning.weekplan.PlanIt
 import dev.fitnessapp.algo.planning.weekplan.PlanItem
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
+import dev.fitnessapp.app.together.PlannedVisit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,6 +46,8 @@ data class GridBlock(
     /** The block's real times (the minutes above are clamped to its day). */
     val start: Instant? = null,
     val end: Instant? = null,
+    /** Who the user trains with (D172). Such a block has no [marker]: its time is changed with the friend and not by dragging it. */
+    val friend: String? = null,
 ) {
     /** A long press may lift it (D84 (2)): a future app gym event, or a future suggestion. */
     val movable: Boolean get() = (look == BlockLook.GYM && !done && marker != null) || (look == BlockLook.SUGGESTED && planIt != null)
@@ -58,7 +61,8 @@ data class WeekGrid(val days: List<GridDay>, val startHour: Int, val endHour: In
 /**
  * `ui.weekgrid`: the Week tab's calendar grid (D83) from the week plan, the classified calendar and, for a past week,
  * the logged sessions. Gym sessions come from the plan (with the calendar's times); a gym event the plan does not cover
- * is still shown as gym; every other event (busy time, runs) is an [BlockLook.OTHER] block. Pure.
+ * is still shown as gym; every other event (busy time, runs) is an [BlockLook.OTHER] block. A visit with a friend is one block
+ * from its start to its end, whatever of it the plan lists. Pure.
  */
 object UiWeekGrid {
     private const val MIN_START_HOUR = 8
@@ -75,18 +79,20 @@ object UiWeekGrid {
         today: LocalDate,
         now: Instant,
         zone: ZoneId,
+        visits: List<PlannedVisit> = emptyList(),
     ): WeekGrid {
         val days = (0L..6L).map { i ->
             val date = monday.plusDays(i)
             val day = plan?.days?.firstOrNull { it.date == date }
-            val items = day?.items.orEmpty()
+            val visit = visits.firstOrNull { it.date(zone) == date }
+            val items = day?.items.orEmpty().filterNot { visit?.has(it) == true }
             val blocks = ArrayList<GridBlock>()
-            fun add(key: String, start: Instant, end: Instant, look: BlockLook, title: String, short: String, done: Boolean, sub: String? = null, planIt: PlanItem? = null, marker: Marker? = null) {
+            fun add(key: String, start: Instant, end: Instant, look: BlockLook, title: String, short: String, done: Boolean, sub: String? = null, planIt: PlanItem? = null, marker: Marker? = null, friend: String? = null) {
                 val s = minuteOf(start, date, zone)
                 val e = minOf(DAY_MIN, maxOf(minuteOf(end, date, zone), s + MIN_BLOCK_MIN))
                 if (s >= DAY_MIN) return
                 val movableMarker = marker?.takeIf { start.isAfter(now) }
-                blocks += GridBlock(key, date, maxOf(0, s), e, look, title, short, hhmm(start, zone), done, sub, planIt, marker = movableMarker, start = start, end = end)
+                blocks += GridBlock(key, date, maxOf(0, s), e, look, title, short, hhmm(start, zone), done, sub, planIt, marker = movableMarker, start = start, end = end, friend = friend)
             }
             val dayAnchors = anchors.filter { it.localDate == date }
             fun challengeMarker(slot: String?): Marker? =
@@ -112,6 +118,7 @@ object UiWeekGrid {
                     planIt = it.takeIf { it.start.isAfter(now) },
                 )
             }
+            visit?.let { v -> add(v.key, v.start, v.end, BlockLook.GYM, SessionNames.visit(v), v.slot ?: typeShort(v.type?.code) ?: "Gym", false, friend = v.friend) }
             if (plan == null) {
                 logged.filter { it.date == date }.forEachIndexed { k, l ->
                     val start = l.start ?: Week.atLocal(date, java.time.LocalTime.of(MIN_START_HOUR, 0), zone)

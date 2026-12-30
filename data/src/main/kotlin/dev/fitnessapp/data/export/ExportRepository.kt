@@ -46,7 +46,8 @@ class BuiltExport(
  * The full export (ANDROID.md 20.4, DATA_MODEL 15.5, F4): one JSON document in canonical JCS form, gzip-compressed.
  * Every synced table of the user (including tombstones, rows by id, each row exactly as its sync DTO) and the
  * local-only tables except the outbox internals (`outbox`, `sync_cursor`), the auth session, `calendar_instance`,
- * `exercise_fts` and `friend` (names of other people, and the server has the list). The same database always gives the same JSON bytes; the gzip header carries no timestamp.
+ * `exercise_fts`, `friend` and `visit` (names of other people and their sessions, and the server has both). The same database
+ * always gives the same JSON bytes; the gzip header carries no timestamp.
  */
 class ExportRepository(
     private val db: FitnessDatabase,

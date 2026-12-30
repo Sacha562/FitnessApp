@@ -2027,6 +2027,8 @@ Event registry. This table is canonical (C39): it is the union of the event name
 | system | `friend_added` | UX 20.14, 28.2 (D170) | `via` (`shown`, `scan`, `typed`) |
 | system | `friend_code_refused` | UX 20.14, 28.2 (D170) | `via` (`scan`, `typed`), `reason` (`wrong`, `own`, `too_many_codes`, `too_many_friends`) |
 | system | `friend_removed` | UX 20.14, 28.2 (D170) | (empty) |
+| system | `visit_step` | UX 20.14, 28.3, 28.4 (D171) | `step` (`invite`, `propose`, `accept`, `keep`, `close`), `result` (`ok` or the refusal of 9.10.2), `days_ahead`, `minutes`, `challenge` (`none`, `stays`, `other`), `wish` (the user's own parts) |
+| system | `visit_planned` | UX 20.14, 28.6 (D171: the week counts with a new joint plan) | `version`, `made_here`, `minutes`, `value`, `left_out`, and the share of the time in percent `same`, `station`, `near`, `apart` |
 | challenge | `challenge_setup_step` | UX 20.10 | `step`, `step_key`, `duration_ms`, `action` |
 | challenge | `challenge_cutover_confirmed` | UX 20.10 (D4) | `definition_id`, `version`, `sha256` |
 | challenge | `challenge_proposal_viewed` | UX 20.10 | `proposal_id` |
@@ -2162,11 +2164,13 @@ The phone keeps a copy of its own `friends` rows in the local table `friend` (AN
 
 Every step on a visit that is over is refused with `visit_closed`, and one by somebody else with `no_visit`. A refusal is SQLSTATE `PT4xx`, which PostgREST sends as that HTTP status (404, 409, 422 or 429) with the word as its message. The phone then reads the visit again and shows what is true now.
 
+The phone keeps the account's visits in the local table `visit` (ANDROID 8.3), from two days before today on, so that an agreed visit and its plan are there without a connection. Each answer of the server replaces them, except for what only this phone knows: the user's own choices, which plan it checked and used, and what it wrote into the calendar. The friend's input (9.10.3) is never kept, only their wish, which the screens show.
+
 #### 9.10.3 The plan and the visit itself
 
 | Table | Key | Content | Rules |
 |-------|-----|---------|-------|
-| `visit_inputs` | `(visit_id, terms, user_id)` | `data`: the person's side as `TogetherJson` (ALGORITHMS_PLANNING 27.7) with the inviter's stations; `engine_version`; `rev`, which counts changes of `data` | Per terms, so that the agreed plan can still follow changes while other terms are open. Deleted when one of the two starts or the visit closes. |
+| `visit_inputs` | `(visit_id, terms, user_id)` | `data`: the person's side as `TogetherJson` (ALGORITHMS_PLANNING 27.7), the inviter's with the stations of the gym; `engine_version`; `rev`, which counts changes of `data` | Per terms, so that the agreed plan can still follow changes while other terms are open. Deleted when one of the two starts or the visit closes. |
 | `visit_plans` | `(visit_id, version)` | `plan` (`TogetherJson`), the `terms`, `inviter_rev` and `invitee_rev` it was made from, whose phone made it | `version` is the last + 1, and both `rev` must be the current ones; otherwise `plan_changed` or `inputs_changed`. Only the latest version is kept. |
 | `visit_progress` | `(visit_id, user_id)` | `state` (`warmup`, `set`, `rest`, `done`), `exercise` (catalog slug), `set_no`, `set_count` | The first row sets `visits.started_at`. When both are `done`, the visit is `done` and the rows are deleted. |
 | `visit_changes` | `id` | `kind` (`swap`, `skip`), `from_exercise`, `to_exercise`, `answer` (`same`, `keep`) | Only the other person answers, once. Never a reason. |
@@ -2175,7 +2179,7 @@ Every step on a visit that is over is refused with `visit_closed`, and one by so
 
 #### 9.10.4 How the app reads and when rows go
 
-The app reads its visits when it opens, when a push message arrives, while a friends or visit screen is open, and every five seconds during the visit while the screen is on. There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, and every ten seconds while the page of a visit is open. A push message and the visit itself, every five seconds while the screen is on, follow with the later build steps (TOGETHER 10). One request reads a visit with all that belongs to it. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
 
 ---
 
@@ -2678,9 +2682,9 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 100 | `fitness_100_allocator_1_2_0_own_mix` (data; applied 2026-12-28, version 20261228132151 shared, 20261228132154 dedicated) | D166 | Registers `allocator@1.2.0` and `elig@1.2.0`, ENGINE_VERSION 1.41.0 (default params 1.0.10, constants_hash of both slices unchanged): a session of families the user picks trains every one of them, and a ban on one-arm pulls also covers the general catalog. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash equal to 1.1.0 for both, two module rows for engine 1.41.0); advisors. |
 | 101 | `fitness_101_weekplan_1_3_0_untrainable_event` (data; applied 2026-12-28, version 20261228160136 shared, 20261228160138 dedicated) | D167 | Registers `weekplan@1.3.0` and `today@1.7.0`, ENGINE_VERSION 1.42.0 (default params 1.0.10, constants_hash of both slices unchanged): a planned gym event that cannot be trained stays on its day without sets, with its reason. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash equal to `weekplan@1.2.0` and `today@1.6.0`, two module rows for engine 1.42.0); advisors. |
 | 102 | `fitness_102_week_plan_own_sessions` (data; applied 2026-12-28, version 20261228160156 shared, 20261228160158 dedicated) | D168 | Registers `weekplan@1.4.0` and `today@1.8.0`, ENGINE_VERSION 1.43.0 (default params 1.0.10, constants_hash of both slices unchanged): the week planner scores every plan on the readiness and sets of its own earlier sessions. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash of both slices, two module rows for engine 1.43.0); advisors. |
-| 103 | `fitness_103_params_1_0_11_together_1_0_0` (data; pending) | D171, D172 | `algo_params` 1.0.11 = 1.0.10 with the 31 `together.*` keys (666 keys, hash `f879467e…06e1`; 1.0.10 superseded). Registers `together@1.0.0`, ENGINE_VERSION 1.44.0. No DDL. | Checks inside the migration (key count, no other key differs, hashes, one active version). Rollback: re-activate 1.0.10, delete 1.0.11 and `together@1.0.0`. |
+| 103 | `fitness_103_params_1_0_11_together_1_0_0` (data; pending) | D171, D172 | `algo_params` 1.0.11 = 1.0.10 with the 31 `together.*` keys (666 keys, hash `f879467e…06e1`; 1.0.10 superseded). Registers `together@1.0.0` and `weekplan@1.5.0` (the kind `visit`, 8.2 of ALGORITHMS_PLANNING; its constants_hash is unchanged), ENGINE_VERSION 1.44.0. No DDL. | Checks inside the migration (key count, no other key differs, hashes, one active version). Rollback: re-activate 1.0.10, delete 1.0.11, `together@1.0.0` and `weekplan@1.5.0`. |
 | 104 | `fitness_104_friends_and_visits` (schema; pending) | D170-D173 | The nine tables of 9.10 with their triggers, column grants and 20 policies; 11 functions in `fitness_private`, none callable. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `friends`, policy and function counts); 19.11. Rollback: drop the nine tables and the 11 functions. |
-| 105 | `fitness_105_friend_events` (data; pending) | D170 | Registers the three `system` events `friend_added`, `friend_code_refused` and `friend_removed` in `session_event_types` (9.8.1). No DDL. | Check inside the migration (the three rows with their payload keys). Rollback: `active = false` on the rows. |
+| 105 | `fitness_105_friend_events` (data; pending) | D170, D171 | Registers the five `system` events `friend_added`, `friend_code_refused`, `friend_removed`, `visit_step` and `visit_planned` in `session_event_types` (9.8.1). No DDL. | Check inside the migration (the five rows with their payload keys). Rollback: `active = false` on the rows. |
 
 The user exposes the schema (F2, action 3) after 004 so the app can read reference data; the exposure can happen any time before the first app sync. Later migrations continue at 019 with the same process.
 
@@ -3828,7 +3832,7 @@ Restore scenarios:
 
 | Kind | Content | Free text | Trigger |
 |------|---------|-----------|---------|
-| `monthly_full` | Every synced table of the user, including tombstones, plus the local-only tables of ANDROID.md 8.3 except the auth session, the outbox internals, the derived search index `exercise_fts` `friend` (names of other people; the server has the list, 9.10.1) and `calendar_instance` (busy and unclassified calendar events never leave the phone, 16.1; the cache is rebuilt from the calendar provider); outbox depth and dead-letter count as metadata | Included (it is the user's own backup) | Monthly reminder (`export.reminderDays`, 30 days) |
+| `monthly_full` | Every synced table of the user, including tombstones, plus the local-only tables of ANDROID.md 8.3 except the auth session, the outbox internals, the derived search index `exercise_fts`, `friend` and `visit` (names of other people and sessions of theirs; the server has both, 9.10) and `calendar_instance` (busy and unclassified calendar events never leave the phone, 16.1; the cache is rebuilt from the calendar provider); outbox depth and dead-letter count as metadata | Included (it is the user's own backup) | Monthly reminder (`export.reminderDays`, 30 days) |
 | `manual_full` | Same as `monthly_full` | Included | "Export all data" |
 | `review_bundle` | For a chosen date range: `recommendations`, `session_events`, sessions, sets, metric observations, wellness and pain events, preferences, goals, equipment and calibration versions, `challenge_events`, `challenge_rule_events`, params snapshots and algorithm versions (UX.md 15.10) | Excluded unless the user ticks "Include notes" | "Export review bundle" (F19 trace export) |
 
@@ -3877,7 +3881,7 @@ Training logs, bodyweight, pain reports and calendar data are health-related per
 | Identity | email, auth tokens | auth session (supabase-kt storage) | **never** (only `auth.users`, owned by Supabase Auth) | never | never | never | never | never |
 | Device | `device_id` (random UUID per install), app version | yes | yes (S-MUT/S-APP columns) | yes | no | yes | yes | yes |
 | Shared with a friend (9.10, D170) | the name a person gives, day, time and length of a visit, exercises and sets of the joint plan, progress | yes | yes (both people) | ids and codes only | the plan | no | yes | yes |
-| Exchanged for a plan (9.10.3) | need per muscle group, possible exercises and how well each suits, pace, wish | own side only | yes (both people), until one of them starts | **never** | **never** the friend's | **never** | **never** the friend's | **never** the friend's |
+| Exchanged for a plan (9.10.3) | need per muscle group, possible exercises and how well each suits, pace, wish | the two wishes only | yes (both people), until one of them starts | **never** (the user's own wish as codes) | **never** the friend's | **never** | **never** | **never** the friend's |
 
 ### 16.2 Calendar (D11, C20)
 
@@ -3886,7 +3890,7 @@ Training logs, bodyweight, pain reports and calendar data are health-related per
 3. `instance_key` and `series_key` are SHA-256 hashes computed on the device; the provider's row ids and the account name never leave the phone in readable form. Selected calendars are stored as hashed keys (`profiles.calendar_selected_keys`).
 4. Classifier `features` are codes from a fixed vocabulary owned by `calendar.classify` (for example `title_pattern:sessie_c`, `location:gym_keyword`, `all_day`); they never contain substrings of a title. The client validator enforces `^[a-z0-9_.:]{1,60}$`; DQ17 (14.20) detects violations on the server (a database CHECK is open issue 16).
 5. The `calendar_classified` telemetry event carries `instance_key`, `kind`, `slot`, `score`, `features`, `classifier_version` and `method` for every event, including busy and ignored ones, and never a title (C20).
-6. App-written events contain the title (the challenge definition's title template for challenge events, an English label for general sessions, F25), the gym location, English exercise lines with their planned loads, a human-readable line and, as the last line, the C37 marker `[fitapp:v1 <uuid> <slotKey>]` (9.7.3; ANDROID.md 16.5, 16.7). No pain, wellness, bodyweight or note data is written into the user's calendar.
+6. App-written events contain the title (the challenge definition's title template for challenge events, an English label for general sessions, F25), the gym location, English exercise lines with their planned loads, a human-readable line and, as the last line, the C37 marker `[fitapp:v1 <uuid> <slotKey>]` (9.7.3; ANDROID.md 16.5, 16.7). No pain, wellness, bodyweight or note data is written into the user's calendar. The event of a visit with a friend (D172) begins with "With Sanne", the name the friend gave; the friend's exercises are not in it.
 
 ### 16.3 Telemetry and snapshot payloads
 

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 14,
-    "identityHash": "e8d2b9a031f290d84b174892fdcb2863",
+    "identityHash": "fcf9671bad810eeb831a269e13946bc6",
     "entities": [
       {
         "tableName": "profiles",
@@ -4983,11 +4983,47 @@
             "friend_id"
           ]
         }
+      },
+      {
+        "tableName": "visit",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visit_id` TEXT NOT NULL, `friend_id` TEXT NOT NULL, `starts_ms` INTEGER NOT NULL, `doc` TEXT NOT NULL, PRIMARY KEY(`visit_id`))",
+        "fields": [
+          {
+            "fieldPath": "visit_id",
+            "columnName": "visit_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "friend_id",
+            "columnName": "friend_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "starts_ms",
+            "columnName": "starts_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "doc",
+            "columnName": "doc",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "visit_id"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e8d2b9a031f290d84b174892fdcb2863')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fcf9671bad810eeb831a269e13946bc6')"
     ]
   }
 }

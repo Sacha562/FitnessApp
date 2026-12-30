@@ -1,0 +1,130 @@
+package dev.fitnessapp.app.ui.together
+
+import dev.fitnessapp.app.together.DayBlock
+import dev.fitnessapp.app.together.VisitDay
+import dev.fitnessapp.app.uidet.SessionMove
+import dev.fitnessapp.app.uidet.UiVisit
+import dev.fitnessapp.app.uidet.VisitDraft
+import dev.fitnessapp.app.uidet.VisitFacts
+import dev.fitnessapp.data.together.DayChoice
+import dev.fitnessapp.data.together.JointPlan
+import dev.fitnessapp.data.together.OwnPart
+import dev.fitnessapp.data.together.Visit
+import dev.fitnessapp.data.together.VisitState
+import dev.fitnessapp.data.together.VisitTime
+import dev.fitnessapp.data.together.Who
+import kotlinx.serialization.json.JsonObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * Every state of the page of a visit (UX 28.3, 28.4) on Tuesday 1 December 2026, 10:00. The user usually trains on Tuesday and
+ * Thursday at 18:00, has challenge sessions C on Wednesday and A on Friday at 19:45, a test on Sunday with a rest day before it,
+ * a visit with Tim on Monday 7 and a gym session of their own on Tuesday 8 at 17:30. Made-up names.
+ */
+internal object VisitCases {
+    val zone: ZoneId = ZoneId.of("Europe/Amsterdam")
+    val today: LocalDate = LocalDate.parse("2026-12-01")
+    val now: Instant = at("2026-12-01T10:00")
+    const val SANNE = "22222222-2222-4222-8222-222222222222"
+    const val TIM = "33333333-3333-4333-8333-333333333333"
+    private const val OAP = "01a1644f-082d-7558-9faa-e8ad8f69ce30"
+
+    fun at(local: String): Instant = LocalDateTime.parse(local).atZone(zone).toInstant()
+
+    fun time(local: String, minutes: Int = 75) = VisitTime(local.substringBefore('T'), at(local).toEpochMilli(), minutes)
+
+    val days: List<VisitDay> = (0L..12L).map { today.plusDays(it) }.map { d ->
+        val usual = LocalTime.of(18, 0).takeIf { d.dayOfWeek.value == 2 || d.dayOfWeek.value == 4 }
+        when (d.toString()) {
+            "2026-12-02" -> VisitDay(d, enrollmentId = OAP, slot = "C", gymAt = LocalTime.of(19, 45))
+            "2026-12-04" -> VisitDay(d, enrollmentId = OAP, slot = "A", gymAt = LocalTime.of(19, 45))
+            "2026-12-05" -> VisitDay(d, DayBlock.RestBeforeTest)
+            "2026-12-06" -> VisitDay(d, DayBlock.Test)
+            "2026-12-07" -> VisitDay(d, DayBlock.Taken("Tim"))
+            "2026-12-08" -> VisitDay(d, gymAt = LocalTime.of(17, 30), usual = usual)
+            else -> VisitDay(d, usual = usual)
+        }
+    }
+    val needs = mapOf(LocalDate.parse("2026-12-02") to 80, LocalDate.parse("2026-12-04") to 82)
+
+    fun day(date: String): VisitDay = days.single { it.date.toString() == date }
+
+    fun draft(local: String, minutes: Int = 75, wish: Set<String> = emptySet(), other: Boolean = false): VisitDraft = LocalDateTime.parse(local).let {
+        UiVisit.fit(VisitDraft(it.toLocalDate(), it.toLocalTime(), minutes, wish, other), days.firstOrNull { d -> d.date == it.toLocalDate() }, needs)
+    }
+
+    /** A visit that this user ([invited]) or Sanne started, for the terms [time]. */
+    fun visit(time: VisitTime, invited: Boolean = true, own: OwnPart = OwnPart(), friendWish: Set<String> = emptySet()) =
+        Visit("v", SANNE, invited, VisitState.OPEN, 1, time, asked = time, askedBy = if (invited) Who.ME else Who.FRIEND, own = own, friendWish = friendWish)
+
+    /** The visit after somebody suggested [time] instead. */
+    fun Visit.suggested(time: VisitTime, by: Who) = copy(terms = terms + 1, time = if (stands) this.time else time, asked = time, askedBy = by, before = if (stands) this.time else asked)
+
+    fun Visit.yes() = copy(state = VisitState.AGREED, agreedTerms = terms, time = asked!!, asked = null, before = null)
+
+    fun Visit.closed(by: Who?) = copy(state = VisitState.CLOSED, asked = null, closedBy = by)
+
+    fun Visit.planned() = copy(plan = JointPlan(1, terms, 1, 1, true, JsonObject(emptyMap())), own = own.copy(used = 1))
+
+    /** What the page reads for [v]; what the user may choose is what is on the table unless [draft] says otherwise. */
+    fun facts(v: Visit?, draft: VisitDraft? = v?.let { UiVisit.of(it, days, needs, zone) }, now: Instant = this.now, more: VisitFacts.() -> VisitFacts = { this }) =
+        VisitFacts(now, zone, "Sanne", v, draft = draft, days = days, needs = needs).more()
+
+    /** One state: its name, and what the page reads. */
+    class Case(val id: String, val facts: VisitFacts)
+
+    private val thursday = time("2026-12-03T18:00")
+    private val legsPush = OwnPart(setOf("LEGS", "PUSH"))
+    private val staysC = OwnPart(days = mapOf("2026-12-02" to DayChoice(OAP, "C")))
+    private val otherC = OwnPart(setOf("LEGS"), days = mapOf("2026-12-02" to DayChoice(OAP, "C", other = true)))
+
+    val all: List<Case> = listOf(
+        Case("no_friend", facts(null) { copy(friend = null) }),
+        Case("make", facts(null, draft("2026-12-03T18:00"))),
+        Case("make_challenge", facts(null, draft("2026-12-02T19:45", wish = setOf("LEGS")))),
+        Case("make_challenge_other", facts(null, draft("2026-12-02T19:45", wish = setOf("LEGS", "PUSH"), other = true)) { copy(move = SessionMove.To(LocalDate.parse("2026-12-03"))) }),
+        Case("make_challenge_left_out", facts(null, draft("2026-12-04T19:45", other = true)) { copy(move = SessionMove.LeftOut) }),
+        Case("make_own_session", facts(null, draft("2026-12-08T17:30", 60))),
+        Case("wait", facts(visit(thursday, own = legsPush))),
+        Case("wait_change", facts(visit(thursday).yes().suggested(time("2026-12-03T18:30", 60), Who.ME))),
+        Case("answer", facts(visit(thursday, invited = false, friendWish = setOf("LEGS", "CORE")))),
+        Case("answer_anything", facts(visit(time("2026-12-01T18:00", 45), invited = false))),
+        Case("answer_other_day", facts(visit(thursday, invited = false), draft("2026-12-10T18:00", 60))),
+        Case("answer_challenge_longer", facts(visit(time("2026-12-02T19:45", 60), invited = false))),
+        Case("answer_challenge_other", facts(visit(time("2026-12-02T19:45", 60), invited = false), draft("2026-12-02T19:45", 60, other = true))),
+        Case("answer_test", facts(visit(time("2026-12-06T11:00"), invited = false))),
+        Case("answer_rest", facts(visit(time("2026-12-05T11:00"), invited = false))),
+        Case("answer_taken", facts(visit(time("2026-12-07T18:00"), invited = false))),
+        Case("changed_length", facts(visit(thursday).suggested(time("2026-12-03T18:00", 60), Who.FRIEND))),
+        Case("changed_time", facts(visit(thursday).suggested(time("2026-12-03T19:00"), Who.FRIEND))),
+        Case("changed_all", facts(visit(thursday).suggested(time("2026-12-10T19:00", 90), Who.FRIEND))),
+        Case("changed_to_test", facts(visit(thursday).suggested(time("2026-12-06T11:00"), Who.FRIEND))),
+        Case("changed_agreed", facts(visit(thursday).yes().suggested(time("2026-12-03T18:00", 60), Who.FRIEND))),
+        Case("edit_same", facts(visit(thursday, own = legsPush).yes()) { copy(editing = true) }),
+        Case("edit_agreed", facts(visit(thursday).yes(), draft("2026-12-03T18:00", 60)) { copy(editing = true) }),
+        Case("edit_open", facts(visit(thursday), draft("2026-12-04T19:45", 90)) { copy(editing = true) }),
+        Case("agreed_waiting", facts(visit(thursday, own = legsPush).yes())),
+        Case("agreed_working", facts(visit(thursday).yes()) { copy(working = true) }),
+        Case("agreed_planned", facts(visit(thursday, own = legsPush).yes().planned())),
+        Case("agreed_no_plan", facts(visit(thursday, own = legsPush.copy(noPlan = true)).yes())),
+        Case("agreed_update", facts(visit(thursday).yes().copy(needsUpdate = true))),
+        Case("agreed_challenge", facts(visit(time("2026-12-02T19:45", 90), own = staysC).yes().planned())),
+        Case("agreed_challenge_other", facts(visit(time("2026-12-02T19:45", 90), own = otherC).yes().planned()) { copy(move = SessionMove.To(LocalDate.parse("2026-12-03"))) }),
+        Case("agreed_on_test", facts(visit(time("2026-12-06T11:00")).yes().planned())),
+        Case("cancelled_by_friend", facts(visit(thursday).yes().closed(Who.FRIEND)) { copy(canKeep = true) }),
+        Case("cancelled_by_friend_kept", facts(visit(thursday).yes().closed(Who.FRIEND)) { copy(canKeep = true, kept = true) }),
+        Case("cancelled_by_friend_event", facts(visit(thursday, own = OwnPart(event = "1:")).yes().closed(Who.FRIEND))),
+        Case("cancelled_by_me", facts(visit(thursday).yes().closed(Who.ME))),
+        Case("declined_by_me", facts(visit(thursday, invited = false).closed(Who.ME))),
+        Case("not_answered", facts(visit(time("2026-12-01T09:00")))),
+        Case("not_answered_by_me", facts(visit(time("2026-12-01T09:00"), invited = false))),
+        Case("missed", facts(visit(time("2026-12-01T08:00")).yes())),
+        Case("gone", facts(null) { copy(gone = true) }),
+    )
+
+    fun case(id: String): Case = all.single { it.id == id }
+}

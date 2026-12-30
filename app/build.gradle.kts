@@ -91,6 +91,9 @@ android {
         }
     }
 
+    // The made-up server of the visits with friends, which the tests of :data prove against the real one.
+    sourceSets { named("test") { kotlin.directories.add("$rootDir/data/src/testShared/kotlin") } }
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/io.netty.versions.properties")
     }

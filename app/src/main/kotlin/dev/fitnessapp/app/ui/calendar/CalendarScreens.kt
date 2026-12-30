@@ -260,7 +260,7 @@ private fun AppEventsTile(snap: CalendarSnapshot) {
 private fun WeekTile(snap: CalendarSnapshot, onOpen: (String) -> Unit) {
     val today = LocalDate.now(ChallengeWeek.ZONE)
     val week = Week.isoWeek(today)
-    val rows = snap.anchors.filter { Week.isoWeek(it.localDate) == week && it.ignoredReason != "todoist" && it.ignoredReason != "all_day" }
+    val rows = snap.events.filter { Week.isoWeek(it.localDate) == week && it.ignoredReason != "todoist" && it.ignoredReason != "all_day" }
     Tile(spacing = 4.dp) {
         TileLabel("This week as the app sees it")
         if (rows.isEmpty()) Text("No events this week.", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)
@@ -270,7 +270,7 @@ private fun WeekTile(snap: CalendarSnapshot, onOpen: (String) -> Unit) {
 
 @Composable
 private fun OverridesTile(snap: CalendarSnapshot, onOpen: (String) -> Unit) {
-    val rows = snap.anchors.filter { it.method?.code == "manual" }
+    val rows = snap.events.filter { it.method?.code == "manual" }
     if (rows.isEmpty()) return
     Tile(spacing = 4.dp) {
         TileLabel("Your corrections")
@@ -297,7 +297,7 @@ private fun AnchorRow(snap: CalendarSnapshot, a: Anchor, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventSheet(c: AppContainer, snap: CalendarSnapshot, instanceKey: String, onDismiss: () -> Unit, onMessage: (String) -> Unit) {
-    val a = snap.anchors.firstOrNull { it.instanceKey == instanceKey } ?: return
+    val a = snap.events.firstOrNull { it.instanceKey == instanceKey } ?: return
     val inst = snap.instances[instanceKey]
     val scope = rememberCoroutineScope()
     var series by remember { mutableStateOf(a.seriesKey in c.settings.calendarSeriesOverrides) }

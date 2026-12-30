@@ -1,0 +1,202 @@
+package dev.fitnessapp.data.together
+
+import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.Closeness
+import dev.fitnessapp.algo.planning.together.TogetherLane
+import dev.fitnessapp.algo.planning.together.TogetherPlan
+import dev.fitnessapp.algo.planning.together.TogetherSide
+import dev.fitnessapp.algo.planning.together.TogetherStep
+import dev.fitnessapp.algo.planning.together.VisitInput
+import dev.fitnessapp.data.together.FakeVisitServer.Companion.time
+import dev.fitnessapp.data.together.FakeVisitServer.Companion.uuid
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+
+/**
+ * What two friends do to agree on a visit, through the app's own repository. The same steps run against [FakeVisitServer] in
+ * every build and against the real server in `supabase/tests/run_sync_e2e.sh`. [a], [b] and [c] are the phones of three people;
+ * the first two are friends.
+ */
+class VisitScenarios(private val a: Person, private val b: Person, private val c: Person, private val now: () -> Long) {
+    class Person(val id: String, val visits: VisitsRepository)
+
+    private suspend fun Person.see(id: String): LiveVisit = visits.refresh().single { it.visit.id == id }
+
+    private suspend fun Person.take(kind: StepKind, id: String, terms: Int? = null, time: VisitTime? = null, friend: Person? = null, own: OwnPart? = null, step: String = uuid()): LiveVisit =
+        visits.step(VisitStep(step, id, kind, terms, time, friend?.id), own).single { it.visit.id == id }
+
+    private suspend fun refused(block: suspend () -> Unit): String = (shouldThrow<TogetherException> { block() }.failure as TogetherFailure.Refused).code
+
+    private suspend fun agreed(days: Int, minutes: Int = 75): String = uuid().also { id ->
+        a.take(StepKind.INVITE, id, time = time(now(), days, minutes), friend = b)
+        b.take(StepKind.ACCEPT, id, terms = 1)
+    }
+
+    suspend fun invitedAcceptedAndPlanned() {
+        val id = uuid()
+        val asked = time(now(), 1)
+        a.take(StepKind.INVITE, id, time = asked, friend = b, own = OwnPart(wish = setOf("LEGS"))).visit.let {
+            it.invited shouldBe true
+            it.state shouldBe VisitState.OPEN
+            it.time shouldBe asked
+            it.asked shouldBe asked
+            it.askedBy shouldBe Who.ME
+            it.friendId shouldBe b.id
+            it.own.wish shouldBe setOf("LEGS")
+        }
+        a.visits.sendInput(a.see(id), 1, input("LEGS"))
+        b.see(id).visit.let {
+            it.invited shouldBe false
+            it.askedBy shouldBe Who.FRIEND
+            it.friendWish shouldBe setOf("LEGS")
+            it.before.shouldBeNull()
+            it.answerable(now()) shouldBe true
+        }
+        c.visits.refresh().shouldBeEmpty()
+
+        var live = b.take(StepKind.ACCEPT, id, terms = 1, own = OwnPart(wish = setOf("PULL", "CORE")))
+        live.visit.state shouldBe VisitState.AGREED
+        live.visit.agreedTerms shouldBe 1
+        live.visit.asked.shouldBeNull()
+        live = b.visits.sendInput(live, 1, input("PULL", "CORE"))
+        live.inputs.mine(1)!!.rev shouldBe 1
+        val made = b.visits.sendPlan(live.visit, 1, live.inputs.theirs(1)!!.rev, live.inputs.mine(1)!!.rev, PLAN)
+        made.current.shouldNotBeNull().madeHere shouldBe true
+
+        val seen = a.see(id).visit
+        seen.friendWish shouldBe setOf("PULL", "CORE")
+        seen.current.shouldNotBeNull().let {
+            it.version shouldBe 1
+            it.madeHere shouldBe false
+            it.read() shouldBe PLAN
+            seen.lanes(it.read()!!).first shouldBe PLAN.a
+        }
+        b.visits.all().single { it.id == id }.let { v -> v.lanes(v.current!!.read()!!).first shouldBe PLAN.b }
+    }
+
+    suspend fun anotherLengthIsConfirmed() {
+        val id = uuid()
+        val asked = time(now(), 2)
+        a.take(StepKind.INVITE, id, time = asked, friend = b)
+        b.take(StepKind.PROPOSE, id, terms = 2, time = asked.copy(minutes = 60)).visit.askedBy shouldBe Who.ME
+        a.see(id).visit.let {
+            it.terms shouldBe 2
+            it.askedBy shouldBe Who.FRIEND
+            it.asked!!.minutes shouldBe 60
+            it.before shouldBe asked
+        }
+        // The one who asked cannot answer, and an answer to the first terms comes too late.
+        refused { b.take(StepKind.ACCEPT, id, terms = 2) } shouldBe "terms_changed"
+        refused { a.take(StepKind.ACCEPT, id, terms = 1) } shouldBe "terms_changed"
+        a.take(StepKind.ACCEPT, id, terms = 2).visit.time.minutes shouldBe 60
+        a.take(StepKind.CLOSE, id)
+    }
+
+    suspend fun aChangeAfterAgreeing() {
+        val id = agreed(3)
+        val first = a.see(id).visit.time
+        val next = time(now(), 4, 90)
+        var live = a.visits.sendInput(a.see(id), 1, input())
+        val theirs = b.visits.sendInput(b.see(id), 1, input()).inputs.mine(1)!!.rev
+        a.visits.sendPlan(live.visit, 1, live.inputs.mine(1)!!.rev, theirs, PLAN)
+
+        b.take(StepKind.PROPOSE, id, terms = 2, time = next).visit.time shouldBe first
+        live = a.see(id)
+        live.visit.let {
+            it.state shouldBe VisitState.AGREED
+            it.time shouldBe first
+            it.asked shouldBe next
+            it.before shouldBe first
+            it.current.shouldNotBeNull()
+        }
+        // What the agreed plan was made from stays while the other terms are open.
+        live.inputs.theirs(1).shouldNotBeNull()
+        a.take(StepKind.KEEP, id, terms = 2).visit.let {
+            it.asked.shouldBeNull()
+            it.time shouldBe first
+        }
+        b.take(StepKind.PROPOSE, id, terms = 3, time = next)
+        a.take(StepKind.ACCEPT, id, terms = 3).visit.let {
+            it.time shouldBe next
+            it.agreedTerms shouldBe 3
+            it.plan!!.version shouldBe 1
+            it.current.shouldBeNull() // made for other terms
+        }
+        b.take(StepKind.CLOSE, id)
+        a.see(id).visit.let {
+            it.state shouldBe VisitState.CLOSED
+            it.closedBy shouldBe Who.FRIEND
+            it.agreedTerms shouldBe 3
+        }
+        refused { a.take(StepKind.PROPOSE, id, terms = 4, time = next) } shouldBe "visit_closed"
+    }
+
+    suspend fun twoAtOnce() {
+        val id = uuid()
+        val asked = time(now(), 5)
+        a.take(StepKind.INVITE, id, time = asked, friend = b)
+        // The other person's invite for that day, sent before this one was seen.
+        refused { b.take(StepKind.INVITE, uuid(), time = asked, friend = a) } shouldBe "visit_exists"
+        b.visits.all().single { it.time.day == asked.day }.id shouldBe id
+        // Both suggest something else: the first counts, and the second phone then shows it.
+        b.take(StepKind.PROPOSE, id, terms = 2, time = asked.copy(minutes = 45))
+        refused { a.take(StepKind.PROPOSE, id, terms = 2, time = asked.copy(minutes = 90)) } shouldBe "terms_changed"
+        a.visits.all().single { it.id == id }.let {
+            it.asked!!.minutes shouldBe 45
+            it.askedBy shouldBe Who.FRIEND
+        }
+        b.take(StepKind.CLOSE, id)
+    }
+
+    suspend fun sentAgainAfterALostAnswer() {
+        val id = uuid()
+        val step = uuid()
+        val asked = time(now(), 6)
+        repeat(2) { a.take(StepKind.INVITE, id, time = asked, friend = b, step = step).visit.terms shouldBe 1 }
+        val yes = uuid()
+        repeat(2) { b.take(StepKind.ACCEPT, id, terms = 1, step = yes).visit.state shouldBe VisitState.AGREED }
+        b.take(StepKind.CLOSE, id)
+    }
+
+    suspend fun aPlanFromSomethingOlderIsRefused() {
+        val id = agreed(7)
+        val mine = a.visits.sendInput(a.see(id), 1, input())
+        val theirs = b.visits.sendInput(b.see(id), 1, input())
+        val old = theirs.inputs.mine(1)!!.rev
+        b.visits.sendInput(theirs, 1, input()).inputs.mine(1)!!.rev shouldBe old // the same again is no change
+        val newer = b.visits.sendInput(theirs, 1, input("LEGS")).inputs.mine(1)!!.rev
+        newer shouldBe old + 1
+        refused { a.visits.sendPlan(mine.visit, 1, mine.inputs.mine(1)!!.rev, old, PLAN) } shouldBe "inputs_changed"
+        a.visits.sendPlan(mine.visit, 1, mine.inputs.mine(1)!!.rev, newer, PLAN).current!!.version shouldBe 1
+        // The other phone made one from the same inputs in the meantime.
+        refused { b.visits.sendPlan(theirs.visit, 1, mine.inputs.mine(1)!!.rev, newer, PLAN) } shouldBe "plan_changed"
+        b.visits.sendPlan(b.see(id).visit, 1, mine.inputs.mine(1)!!.rev, newer, PLAN).current!!.version shouldBe 2
+        a.see(id).visit.current!!.version shouldBe 2
+        a.take(StepKind.CLOSE, id)
+        a.see(id).inputs.theirs(1).shouldBeNull()
+        refused { a.visits.sendInput(a.see(id), 1, input()) } shouldBe "visit_fixed"
+    }
+
+    suspend fun onlyFriendsAndOnlyTwoWeeks() {
+        refused { a.take(StepKind.INVITE, uuid(), time = time(now(), 1), friend = c) } shouldBe "not_friends"
+        refused { a.take(StepKind.INVITE, uuid(), time = time(now(), 16), friend = b) } shouldBe "outside_two_weeks"
+        val id = agreed(8)
+        refused { c.take(StepKind.CLOSE, id) } shouldBe "no_visit"
+        a.take(StepKind.CLOSE, id)
+    }
+
+    companion object {
+        fun input(vararg wish: String) = VisitInput(
+            TogetherSide("1.0.10", mapOf("quads" to "improve"), mapOf("quads" to 6.0), setOf("leg_press_45"), 4.0, 5.0, 1.0, 60.0, wish = wish.toSortedSet()), setOf("cable_station"),
+        )
+
+        private fun lane(type: SessionType, slug: String) = TogetherLane(type, null, "Legs", 0.8, listOf(TogetherStep(slug, 3, 300.0, 900.0, Closeness.SAME, 0)))
+        val PLAN = TogetherPlan(
+            lane(SessionType.LEGS, "leg_press_45"), lane(SessionType.PULL_LEGS, "leg_press_45"), 3.2, 60.0,
+            sortedMapOf(Closeness.SAME to 600.0, Closeness.STATION to 0.0, Closeness.NEAR to 0.0, Closeness.APART to 0.0),
+        )
+    }
+}

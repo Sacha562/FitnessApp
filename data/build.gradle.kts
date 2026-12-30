@@ -6,7 +6,8 @@ plugins {
 android {
     namespace = "dev.fitnessapp.data"
     // MigrationTestHelper reads the exported schemas as assets (ANDROID.md 8.5).
-    sourceSets { named("test") { assets.directories.add("$projectDir/schemas") } }
+    // src/testShared is also compiled into the tests of :app (its build file).
+    sourceSets { named("test") { assets.directories.add("$projectDir/schemas"); kotlin.directories.add("$projectDir/src/testShared/kotlin") } }
 }
 
 dependencies {

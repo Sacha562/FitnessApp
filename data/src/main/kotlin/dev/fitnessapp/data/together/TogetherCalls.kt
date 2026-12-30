@@ -28,10 +28,12 @@ class TogetherException(val failure: TogetherFailure, cause: Throwable? = null) 
 
 /**
  * One request to the tables of two people (class PAIR, DATA_MODEL 6.1): it needs a sign-in, is never queued, and every
- * way it can fail becomes a [TogetherFailure].
+ * way it can fail becomes a [TogetherFailure]. The client is made by the first request: a phone that only reads its own copy,
+ * or that has no account at all, never needs one.
  */
-internal class TogetherCalls(private val client: SupabaseClient) {
-    private val session = AuthSession(client)
+internal class TogetherCalls(client: () -> SupabaseClient) {
+    private val client by lazy(client)
+    private val session by lazy { AuthSession(this.client) }
 
     fun userId(): String? = session.userId()
 

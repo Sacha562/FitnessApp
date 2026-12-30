@@ -150,6 +150,8 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
                     // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
                     appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
                 }
+                // What another phone of this account did can change what a visit's plan needs (D171).
+                visitSync.request()
             },
             // D153: rows a late writer wrote with the id of a finished move upload under the new id.
             beforePush = { accountAdoption.sweep(account) },
@@ -250,9 +252,18 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
     /** Friends (D170): the list, the own code and a friend's code. */
     val friends: dev.fitnessapp.data.together.FriendsRepository by lazy {
         dev.fitnessapp.data.together.FriendsRepository(
-            db, dev.fitnessapp.data.together.PostgrestFriendsRemote(supabase), telemetry, writeContext, syncScheduler,
+            db, dev.fitnessapp.data.together.PostgrestFriendsRemote { supabase }, telemetry, writeContext, syncScheduler,
         )
     }
+    /** The server's side of the visits; a test sets its own before anything uses [visits]. */
+    @androidx.annotation.VisibleForTesting
+    internal var visitsRemote: () -> dev.fitnessapp.data.together.VisitsRemote = { dev.fitnessapp.data.together.PostgrestVisitsRemote { supabase } }
+    /** Visits with friends (D171): the steps to agree on one, and the phone's copy. */
+    val visits: dev.fitnessapp.data.together.VisitsRepository by lazy {
+        dev.fitnessapp.data.together.VisitsRepository(db, visitsRemote(), telemetry, writeContext, syncScheduler)
+    }
+    /** What follows from the visits: the joint plan, the week and the calendar (D171, D172). */
+    val visitSync: dev.fitnessapp.app.together.VisitSync by lazy { dev.fitnessapp.app.together.VisitSync(this) }
     val settings: LocalSettings by lazy { LocalSettings(context) }
 
     /** D153: moves this phone's rows into the signed-in account on this build's server. */

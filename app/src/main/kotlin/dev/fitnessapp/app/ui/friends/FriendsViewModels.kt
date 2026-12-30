@@ -13,7 +13,9 @@ import dev.fitnessapp.data.together.OpenCode
 import dev.fitnessapp.data.together.ShownCode
 import dev.fitnessapp.data.together.TogetherException
 import dev.fitnessapp.data.together.TogetherFailure
+import dev.fitnessapp.data.together.Visit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,13 +24,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The friends page: [friends] is null until the phone's own copy is read, [message] says why the server did not answer. */
-data class FriendsUi(val friends: List<FriendEntity>? = null, val message: String? = null)
+/** A visit or invite in the list: "Thursday at 18:00", "Waiting for Sanne". */
+data class VisitLine(val id: String, val friend: String, val title: String, val status: String)
 
-/** Settings → Friends (UX 28.2). */
-class FriendsViewModel(private val friends: FriendsRepository) : ViewModel() {
+/** The friends page: [friends] is null until the phone's own copy is read, [message] says why the server did not answer. */
+data class FriendsUi(val friends: List<FriendEntity>? = null, val message: String? = null, val visits: List<VisitLine> = emptyList())
+
+/** Settings → Friends (UX 28.2): the friends, and what the user has planned with them ([line] is null for a visit that is over). */
+class FriendsViewModel(private val friends: FriendsRepository, visits: Flow<List<Visit>>, line: (Visit, String) -> Pair<String, String>?) : ViewModel() {
     private val message = MutableStateFlow<String?>(null)
-    val ui: StateFlow<FriendsUi> = combine(friends.observe(), message, ::FriendsUi).stateIn(viewModelScope, SharingStarted.Eagerly, FriendsUi())
+    val ui: StateFlow<FriendsUi> = combine(friends.observe(), message, visits) { people, m, all ->
+        val names = people.associate { it.friend_id to it.name }
+        FriendsUi(people, m, all.mapNotNull { v -> names[v.friendId]?.let { n -> line(v, n)?.let { (title, status) -> VisitLine(v.id, n, title, status) } } })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, FriendsUi())
 
     /** Every time the page shows. Without a connection the phone's own copy is good enough and nothing is said. */
     fun refresh() = ask(quietOffline = true) { friends.refresh() }

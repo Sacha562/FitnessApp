@@ -11,16 +11,14 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ApplicationProvider
 import com.russhwolf.settings.SettingsInitializer
-import dev.fitnessapp.algo.challenge.enrollment.ImportBlock
-import dev.fitnessapp.algo.challenge.fitexpr.Value
-import dev.fitnessapp.algo.challenge.fitexpr.Values
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.planning.PlanningFacts
 import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.platform.AppClock
@@ -30,6 +28,7 @@ import dev.fitnessapp.app.ui.theme.FitnessTheme
 import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.data.repo.Setting
 import io.kotest.matchers.shouldBe
+import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -38,8 +37,6 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.time.LocalDateTime
-import java.util.TreeMap
 
 /**
  * Today end to end on a real container (Room, planner, session builder; UX 9, D166): from the card or the user's own mix
@@ -115,20 +112,7 @@ class TodayRouteTest {
     /** The names of the started session's exercises. */
     private fun started(): List<String> = runBlocking { c.sessionRepository.exercises(opened!!).map { c.catalog.byId(it.exercise_id)!!.nameEn } }
 
-    private fun enroll() = runBlocking {
-        c.challenges.ensureBundled()
-        val row = c.db.challengeDefinitions().all().filter { it.slug == "oap" }.maxBy { dev.fitnessapp.algo.core.registry.SemVer.parse(it.version) }
-        val onboard = TreeMap<String, Value>(
-            mapOf(
-                "bw" to Values.mass("70.7"), "wpu3rmAdded" to Values.mass("32.5"), "bwMaxReps" to Values.int(18), "anchorLoad" to Values.mass("20"),
-                "pinA" to Values.pin("40"), "pinC" to Values.pin("50"), "pinHold90" to Values.pin("35"),
-            ),
-        )
-        c.challenges.create(
-            row.id, sortedMapOf(), onboard, ImportBlock(blockWeek = 2, mode = "normal", weekOrdinal = 7),
-            c.challenges.definition(row.id).doc.proposals.associate { it.id to "approved" },
-        )
-    }
+    private fun enroll() = runBlocking { c.enrollInOap() }
 
     /** The card's button and the questions before a session (UX 16.3), skipped. */
     private fun start(button: SemanticsMatcher) {

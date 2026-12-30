@@ -46,6 +46,9 @@ data class PlatformConfig(
     val clockJumpToleranceS: Int = 120,
     /** D170: how often the phone that shows its friend code asks whether somebody used it. */
     val togetherCodePollS: Int = 3,
+    /** D171: quiet time before the visits are read again, and how often while a visit is on the screen. */
+    val togetherRefreshDelayMs: Long = 2000,
+    val togetherVisitPollS: Int = 10,
     val sync: SyncConfig = SyncConfig(),
 ) {
     /** Every key of the register with its value, in key order (JCS sorts again). */
@@ -91,6 +94,8 @@ data class PlatformConfig(
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),
             "together.codePollS" to JsonPrimitive(togetherCodePollS),
+            "together.refreshDelayMs" to JsonPrimitive(togetherRefreshDelayMs),
+            "together.visitPollS" to JsonPrimitive(togetherVisitPollS),
         ),
     )
 

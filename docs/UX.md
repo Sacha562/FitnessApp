@@ -1341,14 +1341,15 @@ codes or lists of alternatives.
 3. Safety banner, only while a safety protocol is active: its name with the day ("Elbow protocol · day 3 of 14") and
    what it means today ("No one-arm pulls, only light two-arm ones.").
 4. Messages that need an "OK": the result of an elbow check, or why a challenge session could not start.
-5. Notices, in one tile: missing permissions, the sync line, a paused challenge, equipment that is not confirmed,
+5. Visits with friends that wait for somebody, each on a line of its own tile (28.5). They never fold away.
+6. Notices, in one tile: missing permissions, the sync line, a paused challenge, equipment that is not confirmed,
    missing goals or training times. One notice is one line with its action. Two or more fold into "3 things need
    attention", which opens to one line per notice and "Show less". A problem is amber, an unfinished set-up step is not.
-6. The card (9.3). It takes the height the other tiles leave, so the button never moves.
-7. Home exercises that are due today or done (9.6), in one tile.
-8. Two small tiles: the bodyweight (opens the weigh-in; "23 days ago" in amber below it once it is older than
+7. The card (9.3). It takes the height the other tiles leave, so the button never moves.
+8. Home exercises that are due today or done (9.6), in one tile.
+9. Two small tiles: the bodyweight (opens the weigh-in; "23 days ago" in amber below it once it is older than
    `bodyweight.stale_days`, C32) and "Past sessions" (opens the history).
-9. The main button, docked above the navigation bar (P3).
+10. The main button, docked above the navigation bar (P3).
 
 **The weight of the button** says how strong the advice is:
 
@@ -1410,7 +1411,7 @@ tile below the card also offers "Usual training times" and "Bodyweight" while th
   protected window before the next challenge session, the next fixed session) have none.
 * **Volume** counts whole sets: what is done rounds down and the target rounds up, so an open group never reads as met.
 * **Coming sessions** are the challenge, planned and suggested sessions of the next six days, at most three, with
-  "Tomorrow 19:45" or the weekday.
+  "Tomorrow 19:45" or the weekday. A visit with a friend reads "Legs + push with Sanne" (28.5).
 * While the planner runs for the first time the card holds a loading indicator (D73): a dumbbell that lifts and settles
   over its shadow, with "Warming up the planner…", "Counting this week's sets…" and "Weighing today's options…" fading
   one into the next every two seconds, announced once as "Loading". A rerun (another time, a new session) keeps the card
@@ -1495,12 +1496,12 @@ family and chosen or skipped only on the session's add-on header ("ADD-ON · LEG
    the chosen tile is filled. On a challenge day the only suggestion is that session.
 3. "Not today: pull (session C tomorrow)": the parts the suggestions leave out and why, at most two.
 4. "Time you have" (9.4).
-5. "Something else": "Do session C today" when the challenge allows it, "Empty session", and "Repeat past session", which
-   opens the list of past sessions.
+5. "Something else": "Do session C today" when the challenge allows it, "With a friend", which opens an invite for today
+   (28.3), "Empty session", and "Repeat past session", which opens the list of past sessions.
 6. "Add to calendar" for the engine's own suggestion (D82 (3)), with Undo.
 
 Tapping a tile or a time changes the card behind the sheet at once; "Done" closes the sheet and the main button starts the
-session. The three choices of "Something else" start directly. After a choice on a rest day or a finished day, the sheet
+session. The choices of "Something else" start directly. After a choice on a rest day or a finished day, the sheet
 also offers the way back: "Rest after all" or "Never mind". The choice holds until the session starts or the day ends,
 also when Android closes the app in between.
 The card then says "Your choice" (or keeps the time of the planned gym event), and next to an open challenge session
@@ -1668,7 +1669,8 @@ As built (D83, replacing D82's stacked rows), the days are a calendar time grid:
 sessions as accent blocks (done ones with a check), the planner's suggested sessions as outlined blocks, and every
 other event as a muted block in the background colour, always 7 days on the screen (D84). Tapping a day header or a
 block opens the day sheet (10.9); tapping an empty spot plans a session there and a long press drags a gym session
-(10.4). The sketch above shows the content, not the layout.
+(10.4). The sketch above shows the content, not the layout. A visit with a friend is one block for its whole length, with
+the friend's initial in the corner. It cannot be dragged, and its day takes no other session of the user's own (28.5).
 
 `[E]` = an event from the user's calendar without the app's marker; an app-written event shows
 `[App]` with the `edit_calendar` icon. In the real fixture week the C, A and test events were created
@@ -1696,6 +1698,7 @@ Each row has three parts: the day, RECOMMENDED (from `weekplan`, including chall
 |---|---|---|---|
 | Done | `v` + session name + "(done)" | linked event title, if any | Tap: session summary |
 | Challenge, matched | `*` slot name | event title + time; `[App]`, or `[E]` + Adopt | Tap: day sheet |
+| Visit with a friend (28.5) | `*` the user's session + "with Sanne" | the day's other gym events | Tap: day sheet |
 | Challenge, not in calendar | `*` slot name | "Adding..." until written | The app writes it automatically for the current and the next ISO week (D11) |
 | Recommended general, not planned | `o` type + est. minutes | "-" + `[Plan it]` | Plan it (10.4) |
 | Recommended general, planned | `o` type | event title + time | Tap: day sheet |
@@ -1798,7 +1801,9 @@ exercises first, then committed challenge exercises and each planned general ses
 Opens from any day row: the date, the recommended session (exercise list preview, est. minutes,
 reasons), the calendar event (title, time, marker status, classification and "Correct"), a readiness
 preview for the families involved ("legs 100 % recovered"), and actions: Start (today only), Plan
-it, Adopt, Remove app event (with undo), Change (D92), Correct classification.
+it, Adopt, Remove app event (with undo), Change (D92), Correct classification. A visit with a friend shows the pill "With
+Sanne", the user's exercises and "Open the visit". A day from today on that can have one offers "Train with a friend"
+(28.5).
 
 Change appears on a planned general session the app wrote that still lies ahead (link `active`, `user_moved` or
 `user_edited`; not on challenge sessions, test days or the user's own events). It opens the New gym session sheet as
@@ -4724,7 +4729,7 @@ sent as null.
 | `why_opened` | today | Why sheet opened on any screen | recommendation | `subject_kind` (today_card, option, prescription, rest, warning, rule, gate, volume_row, calendar_event, preference), `subject_id`?, `codes[]` |
 | `trace_exported` | today | Copy trace / Export trace in the Why sheet | recommendation | `via` (clipboard, share) |
 | `weekplan_shown` | week | Week tab rendered for a week (once per local date and ISO week) | recommendation | `iso_week`, `iso_week_offset`, `days[{date, kind, type}]`, `volume_rows[{group, done, planned, target, state, marker}]` |
-| `week_day_opened` | week | Day sheet opened | none | `date`, `row_kind` |
+| `week_day_opened` | week | Day sheet opened | none | `date`, `row_kind` (done, visit, challenge, test, planned, recommended, blocked, rest, past) |
 | `plan_it_tapped` | week | Plan it (10.4) | recommendation | `date`, `type`, `recommendation_id` |
 | `volume_row_opened` | week | a volume row is tapped | none | `group`, `state` |
 
@@ -4914,15 +4919,18 @@ earlier drafts of this document used and that the merge renamed:
 | `promoted_notification_state`, `reliability_test`, `alarm_capability` (ANDROID or the first registry draft) | `notification_promotion_state`, `timer_selftest`, `exact_alarm_status` | area or same content as the UX event |
 | `instance_key` as the first 16 hex characters of a hash | the full 64-hex `calendar_events.instance_key` | telemetry joins to stored events |
 
-### 20.14 Friends (`system`)
+### 20.14 Friends and visits (`system`)
 
-Written by the friends pages (28.2, D170). No event holds a name, a code or the id of the other person.
+Written by the friends pages (28.2, D170) and for visits (28.3-28.6, D171). No event holds a name, a code or the id of the
+other person or of a visit.
 
 | event_type | Emitted when | Entity | Payload |
 |---|---|---|---|
 | `friend_added` | somebody became a friend, on each of the two phones | none | `via` (shown: the friend used the code on this phone, scan, typed) |
 | `friend_code_refused` | an entered code did not add a friend; not written when there was no answer | none | `via` (scan, typed), `reason` (wrong, own, too_many_codes, too_many_friends) |
 | `friend_removed` | "Remove" on the friends page, once the server has done it; the other phone writes nothing | none | (empty) |
+| `visit_step` | the user took a step to agree on a visit and the server did it or refused it; not written when there was no answer | none | `step` (invite, propose, accept, keep, close), `result` (ok, or the refusal of DATA_MODEL 9.10.2), `days_ahead`, `minutes`, `challenge` (none, stays, other), `wish[]` (the user's own parts) |
+| `visit_planned` | the week starts to count with a new joint plan | none | `version`, `made_here`, `minutes`, `value` (the share of the user's own best session), `left_out[]`, and the percent of the time `same`, `station`, `near`, `apart` |
 
 ---
 
@@ -4967,6 +4975,8 @@ screen sections and in section 20.
 | `you.progress` | `sse` (states and per-set logged e1RM), `rcm`, `hold`, `metric_observations`, `bodyweight` (EWMA series), `setcredit` + `targets` (weekly volume history), `challenge.eca` (gate line) | ui.progress, ui.volumebars | none | L3, L4 |
 | `you.history`, `you.session_detail` | session store, `recommendations` (Why per exercise), `challenge_events` | ui.prefill (edit steppers), ui.reasonchips | set edits, added sets, deletes, reopen, calendar link, quick-check edits, `session.amended` | L8 rebuild |
 | `you.preferences` | `targets`, `warnings`, `bodyweight` | ui.warndisplay | goals, rep preferences, settings | L4 |
+| `you.friends`, `you.friends.add` | none (requests of ANDROID 9.10) | | friends and codes on the server | none |
+| `together.invite` | `challenge.plan` and `challenge.materialize` (the days that can be chosen, how long a session takes, where it goes), `today` (the usual training time) | | steps on the server; from the yes on: `together` (the joint plan), `weekplan`, `challenge.calendar` | L2, L5 |
 | `you.equipment` | `load` | | gym profile versions, calibration changes | L0 |
 | `you.calendars` | `calendar.classify` (preview with features and scores), `challenge.calendar` (app-written events, adopt list) | | selection, overrides, removals | L0, L2 |
 | `you.rest` | rest-alarm latency statistics (`session_events`) | RestTimerController (self-test) | settings | none |
@@ -6178,6 +6188,9 @@ Built. A row in Settings under Challenges, "Friends", with the number of friends
 * The page lists each friend with their initial and name and a menu with "Remove". Removing asks once: "Remove Sanne?
   Visits you planned together are cancelled. Your own sessions stay." Without friends it says "Plan gym visits together.
   Your friend needs this app too. You add each other with a code, once." Docked button: "Add a friend".
+* Above the friends stand the open and agreed visits: "Thursday at 18:00" with "With Sanne, 75 min", "Waiting for Sanne" or
+  "Sanne waits for your answer". A tap opens the visit. With friends the docked buttons are "Plan a visit" (28.3) and, below
+  it, "Add a friend".
 * The list comes from the phone's own copy at once and is read from the server every time the page shows. Without a
   connection it stays as it is, without a message; removing then says "No connection. Check your internet and try again."
 * **Add a friend** first asks "What should your friend see as your name?" when the account has no name, or one a friend
@@ -6210,42 +6223,92 @@ Built. A row in Settings under Challenges, "Friends", with the number of friends
 
 ### 28.3 The invite (`together.invite`)
 
-Not built. Entered from "With a friend" in the Change sheet (9.5), from a day in the Plan tab (10.9) and from the friends
-page. Without a friend yet, it opens "Add a friend" first.
+Built. Entered from "With a friend" in the Change sheet (9.5), "Train with a friend" on a day in the Plan tab (10.9) and "Plan
+a visit" on the friends page. Somebody without a friend yet gets "Add a friend" first; somebody without an account reads why
+they need one (28.2). One page carries a visit from the invite until it is over; `UiVisit` decides what it says, and
+`UiVisitTest` and `VisitScreensTest` hold every state below.
 
 > Train with **Sanne** on **Thursday** at **18:00** for **75 min**.
 > I would like **legs and push**.
 
-* The bold words are buttons. Tapping one opens its choices in a tile below the sentence: the friends, the days until the
-  end of next week, the start times around the user's usual time with "Other time", 45, 60, 75 and 90 minutes, and the
-  four parts. Any number of parts can be ticked; none reads "I would like anything".
-* It starts with the friend of the last visit, the day it was opened from, the time of that day's gym event or the usual
-  training time, and the default session length.
-* On a day with a challenge session a third sentence says "Session A stays." or "Session A moves to Saturday.", and its
-  bold word switches between the two (28.6).
+* The bold words are buttons. Tapping one opens its choices in a tile below the sentence, and a choice changes the sentence:
+  * the friends, and "Add a friend",
+  * the days until the end of next week,
+  * six start times, half an hour apart, around the user's usual time, and "Other time" in steps of a quarter of an hour,
+  * 45, 60, 75 and 90 minutes,
+  * the four parts. Any number can be ticked; none reads "I would like anything". "The app weighs this for both of you and
+    tells you what it leaves out."
+* It starts with the friend of the last visit, the day it was opened from (else the first day that can be chosen), the time of
+  that day's gym event or the usual training time, and the length nearest to the default session length.
+* **Days that cannot be chosen** are grey, with their reason below the days: "Sunday is your test day.", "Saturday is the rest
+  day before your test." and "You already train with Tim on Monday."
+* **On a day with a challenge session** a third sentence says "Session A stays.", "Session A moves to Saturday." or, when its
+  week has no other day for it, "Session A is left out this week." Its bold word switches between staying and another
+  session. The line below says what that means: "It stays as it is, and Sanne trains along with it." or "You do another
+  session with Sanne." The visit cannot be shorter than a session that stays: shorter lengths are grey, "Session C takes 80
+  min.", and the length in the sentence grows to the first one that fits.
+* On a day with a gym session of the user's own: "It takes the place of your own session on Thursday."
 * Button: "Ask Sanne", with "Sanne can say yes or suggest something else." below it.
 * While the friend has not answered, the sentence reads "You asked Sanne to train on Thursday at 18:00 for 75 min.", with
   the pill "Waiting for Sanne" and the buttons "Change the invite" and "Cancel the invite".
+* The page looks every ten seconds whether something has changed. A button that got no answer from the server sends the same
+  step again, so an invite never goes out twice. What the server refuses is said in words, for example "You two already have a
+  visit or an invite on that day." or "Sanne changed it in the meantime. Look again."
 
-### 28.4 The answer
+### 28.4 The answer, and changing a visit
 
-Not built. The same sentence from the other side: "Sanne wants to train on **Thursday** at **18:00** for **75 min**. Sanne
+Built. The same sentence from the other side: "Sanne wants to train on **Thursday** at **18:00** for **75 min**. Sanne
 would like legs. I would like **anything**."
 
 * Untouched, the button is "Yes, train together". As soon as the day, time or length differs from the invite, it becomes
   "Suggest Saturday and 60 min". The wish is not part of the terms, so changing it does not change the button.
+* When the invite is shorter than the user's challenge session, the sentence shows the longer length at once with "Session C
+  takes 80 min, and Sanne asked for 60.", so the button is "Suggest 90 min". On a day the user cannot train, the page gives the
+  reason of 28.3 and the button "Suggest another day", which opens the days.
 * The other person then sees what changed: "Thursday at 18:00 for ~~75 min~~ **60 min**. The rest is fine for Sanne.", with
   "60 min is fine", "Suggest something else" and "Cancel the invite".
-* "Not this time" closes the invite. The other person reads "Sanne can't make it" and can keep the time for themselves.
+* "Not this time" closes the invite. The other person reads "Sanne can't make it on Thursday at 18:00." When their day and
+  calendar have room, "Keep the time for me" plans a session of their own at that time.
+
+**Agreed.** The page then says "You train with Sanne on Thursday at 18:00 for 75 min.", the user's wish, what happens to a
+challenge session, and until there is a plan why: "Working out the best session for you two…", "The plan follows as soon as the
+phone of Sanne is online.", "Nothing suits you both in 45 min. Suggest a longer visit, or change what you would like." or
+"The app of Sanne is newer than yours. Update your app to see the plan." Buttons: "Change" and "Cancel the visit", which asks
+once: "Sanne sees that you can't make it, and the session leaves your calendar."
+
+* **Change** opens the sentence again. The wish and the choice about the challenge session are the user's own, so "Save" is
+  enough. Another day, time or length is a suggestion, and the agreed visit stands until the other says yes: "Until Sanne says
+  yes, you train on Thursday at 18:00 for 75 min."
+* While it waits, the one who asked has "Change it" and "Take it back". The other person has "60 min is fine", "Suggest
+  something else" and "Keep it as it was".
+* When the friend cancels an agreed visit, the page says so and "Your own session stays in your calendar."
+* A visit that is over keeps one sentence about how it ended, and "OK".
 
 ### 28.5 On Today and in Plan
 
-Not built. An open invite is a line of the notices tile (9.2): "Sanne wants to train on Thursday at 18:00", with "Answer".
+Built, except for the card of the day itself, which comes with the joint plan (28.6).
 
-On the day itself the card (9.3) carries the visit: the pill "Today 18:00", the session's name, "With Sanne · ~75 min", how
-much of it is together ("Together the whole session." or "Together for 17 of 59 min, close for 22 more."), the user's
-exercises, the chips "Change" and "See the plan", and the button "Start with Sanne". The Plan tab shows the visit as the
-gym event it is, with the friend's initial.
+**Today.** Whatever waits for somebody has a line in a tile of its own above the notices (9.2). The tile never folds away,
+because another person is waiting:
+
+| Situation | Line | Action |
+|---|---|---|
+| The friend asks | "Sanne wants to train on Thursday at 18:00" | "Answer" |
+| The friend suggests other terms | "Sanne suggests 60 min" | "Answer" |
+| The user's invite has no answer yet | "You asked Sanne to train on Thursday at 18:00" | "Open" |
+| The friend declined or cancelled, until the user has opened it | "Sanne can't make it on Thursday at 18:00" | "Open" |
+
+An agreed visit is one of the coming sessions of the card (9.3) and a planned day in the week strip.
+
+**Plan.** The visit is one block with the friend's initial, for its whole length. Its day sheet (10.9) shows the user's own
+session with the pill "With Sanne": the exercises of a challenge session that stays, then those of the joint plan, or "The
+plan for you two follows." "Open the visit" goes to its page. A tap on an empty spot of that day, or a session dropped there,
+gives "You already train with Sanne that day." A challenge session can be dropped there: it then becomes part of the visit
+(D171). The visit itself cannot be dragged, because its time is agreed with the friend.
+
+**The day itself** (not built): the card carries the visit, with the pill "Today 18:00", the session's name, "With Sanne · ~75
+min", how much of it is together ("Together the whole session." or "Together for 17 of 59 min, close for 22 more."), the
+user's exercises, the chips "Change" and "See the plan", and the button "Start with Sanne".
 
 ### 28.6 The joint plan (`together.plan`)
 

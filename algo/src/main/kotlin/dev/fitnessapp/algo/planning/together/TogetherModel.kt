@@ -75,6 +75,12 @@ data class TogetherSide(
 )
 
 /**
+ * What a phone sends for one visit (27.7): the [side] of its own user and, from the person who invited, the [stations] of the
+ * gym the two train in.
+ */
+data class VisitInput(val side: TogetherSide, val stations: Set<String>? = null)
+
+/**
  * One step of a person's session: an exercise of the plan ([slug]), or an item of the challenge session that stays
  * ([key]). [closeness] and [with] describe the other person's step it runs along with most (null when there is none).
  */

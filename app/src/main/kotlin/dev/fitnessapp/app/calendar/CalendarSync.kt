@@ -16,7 +16,6 @@ import dev.fitnessapp.algo.challenge.calendar.WritePlan
 import dev.fitnessapp.algo.challenge.calendar.WritePlanInput
 import dev.fitnessapp.algo.challenge.calendar.WritePlanner
 import dev.fitnessapp.algo.challenge.calendar.WritePrompt
-import dev.fitnessapp.algo.challenge.enrollment.EnrollmentFold
 import dev.fitnessapp.algo.challenge.enrollment.EnrollmentState
 import dev.fitnessapp.algo.challenge.materialize.MaterializeInput
 import dev.fitnessapp.algo.challenge.materialize.Materializer
@@ -36,6 +35,9 @@ import dev.fitnessapp.algo.planning.weekplan.PlanIt
 import dev.fitnessapp.algo.planning.weekplan.PlanItem
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.BuildConfig
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitAnchors
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.challenges.ChallengeLines
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.data.calendar.CalendarRepository
@@ -72,7 +74,14 @@ data class CalendarSnapshot(
     val target: WriteTarget? = null,
     /** Why the plan is shown but not executed: `no_permission`, `no_target`, `off`, `sandbox`, or null. */
     val writeOff: String? = null,
+    /** What the week is planned around: the calendar's events with the agreed [visits] in their place (D172). */
     val anchors: List<Anchor> = emptyList(),
+    /** The calendar's own events as they were classified. */
+    val events: List<Anchor> = emptyList(),
+    /** The same without the app's events of the [visits], next to which another gym event of that day counts as a duplicate. */
+    val otherEvents: List<Anchor> = emptyList(),
+    /** The agreed visits with friends, also when there is no calendar. */
+    val visits: List<PlannedVisit> = emptyList(),
     val instances: Map<String, CalendarInstance> = emptyMap(),
     val prompts: List<CalendarPrompt> = emptyList(),
     /** Ops computed but not executed (writes off or refused). */
@@ -99,8 +108,41 @@ class CalendarSync(private val c: AppContainer) {
     private var observer: ContentObserver? = null
     private var pendingRefresh: Job? = null
 
+    /** What the calendar itself says; [snapshot] is this with [visits] in it. */
+    private var plain = CalendarSnapshot()
+    private var visits: List<PlannedVisit> = emptyList()
+
     /** What each unedited "Plan it" event should show, by marker line (D82 (4)); filled by [offerGeneral]. */
     @Volatile private var generalDesired: Map<String, PlanIt.Desired> = emptyMap()
+
+    /** The same for the events of visits with friends; filled by [offerVisits]. */
+    @Volatile private var visitDesired: Map<String, PlanIt.Desired> = emptyMap()
+
+    @Synchronized
+    private fun publish(plain: CalendarSnapshot = this.plain, visits: List<PlannedVisit> = this.visits) {
+        this.plain = plain
+        this.visits = visits
+        _snapshot.value = plain.copy(anchors = VisitAnchors.merge(plain.otherEvents, visits, ChallengeWeek.ZONE), visits = visits)
+    }
+
+    /** The agreed visits, which every planner reads from now on. */
+    @Synchronized
+    fun setVisits(agreed: List<PlannedVisit>) {
+        if (agreed == visits) return
+        val over = visits.any { v -> agreed.none { it.id == v.id } }
+        publish(visits = agreed)
+        // The event of a visit that is over is an event like any other again.
+        if (over) requestRefresh("visit", 0)
+    }
+
+    /** The agreed visits, or as [view] changes them. */
+    fun visits(view: VisitView?): List<PlannedVisit> = snapshot.value.visits.let { all ->
+        if (view == null) all else all.filter { it.id != view.id } + listOfNotNull(view.visit)
+    }
+
+    /** What the week is planned around, or as [view] changes it. */
+    fun anchors(view: VisitView?): List<Anchor> =
+        if (view == null) snapshot.value.anchors else VisitAnchors.merge(snapshot.value.otherEvents, visits(view), ChallengeWeek.ZONE)
 
     fun canRead(): Boolean = granted(Manifest.permission.READ_CALENDAR)
     fun canWrite(): Boolean = granted(Manifest.permission.WRITE_CALENDAR)
@@ -141,7 +183,7 @@ class CalendarSync(private val c: AppContainer) {
     }
 
     private suspend fun degraded(reason: String, message: String? = null) {
-        _snapshot.value = CalendarSnapshot(status = if (reason == "permission") CalendarClassification.PERMISSION_DENIED else CalendarClassification.UNAVAILABLE, error = message)
+        publish(CalendarSnapshot(status = if (reason == "permission") CalendarClassification.PERMISSION_DENIED else CalendarClassification.UNAVAILABLE, error = message))
         if (c.settings.calendarUnavailableReason != reason) {
             c.settings.calendarUnavailableReason = reason
             // Logging must not turn degraded mode into a crash (no account yet, storage not ready).
@@ -150,9 +192,12 @@ class CalendarSync(private val c: AppContainer) {
     }
 
     private suspend fun refreshLocked(cause: String) {
+        // The events of a visit are written from what was agreed, so the visits come first.
+        val agreed = c.visitSync.agreed()
+        publish(visits = agreed)
         val profile = c.profiles.get()
         if (profile?.calendar_read_enabled == false) {
-            _snapshot.value = CalendarSnapshot(status = "off")
+            publish(CalendarSnapshot(status = "off"))
             return
         }
         if (!canRead()) return degraded("permission")
@@ -219,6 +264,10 @@ class CalendarSync(private val c: AppContainer) {
         )
         val cls = CalendarClassifier.classify(instances, ctx, c.params, SlotMatcher.matching(c.params, zone))
         val (anchors, planned) = plannedTypes(cls.anchors)
+        val ofVisits = agreed.mapNotNull { v -> c.visitSync.uuid(v.id) }.toSet()
+        val besides = instances.filterNot { Marker.ofDescription(it.description)?.uuid in ofVisits }
+        val otherEvents = if (besides.size == instances.size) anchors
+        else plannedTypes(CalendarClassifier.classify(besides, ctx, c.params, SlotMatcher.matching(c.params, zone)).anchors).first
         val identities = read.associate { it.id to identityHash(it) }
         repo.storeRefresh(instances, identities, anchors, from.toEpochMilli(), to.toEpochMilli(), planned)
         // C35: finished sessions of last week and this week link to the event on their day (within 3 h).
@@ -229,7 +278,7 @@ class CalendarSync(private val c: AppContainer) {
             repo.linkSession(a.instanceKey, s.id)
         }
         // The planner of every screen reads these anchors from now on.
-        _snapshot.value = _snapshot.value.copy(status = CalendarClassification.OK, anchors = anchors)
+        publish(plain.copy(status = CalendarClassification.OK, events = anchors, otherEvents = otherEvents))
 
         // Write-back per enrollment that has events or links (an abandoned one still removes its future events).
         val links = repo.links()
@@ -276,7 +325,7 @@ class CalendarSync(private val c: AppContainer) {
 
         // D82 (4): "Plan it" events are reconciled on every refresh and follow the plan while the user has not edited them.
         val general = links.filter { it.kind == PlanIt.KIND }
-        val gp = PlanIt.updates(PlanIt.UpdateInput(now, from, to, general, instances, generalDesired, HUMAN_LINE))
+        val gp = PlanIt.updates(PlanIt.UpdateInput(now, from, to, general, instances, generalDesired + visitDesired, HUMAN_LINE))
         var gApplied = WritePlan(emptyList(), emptyList(), gp.linkChanges)
         if (writeOff == null && target != null && gp.ops.isNotEmpty()) {
             val r = executor.execute(gp.ops, target, eventCalendar, now, zone, gym?.name)
@@ -298,10 +347,12 @@ class CalendarSync(private val c: AppContainer) {
         val finalLinks = repo.links()
         val byMarker = instances.mapNotNull { i -> Marker.ofDescription(i.description)?.let { it.render() to i.instanceKey } }.toMap()
         repo.applyLinkStates(finalLinks, byMarker, instances.associate { it.eventId to it.instanceKey }, updatedKeys)
-        _snapshot.value = CalendarSnapshot(
-            status = CalendarClassification.OK, canWrite = canWrite(), calendars = calendars, primary = primary, needsPick = needsPick,
-            testCalendar = test, readIds = readIds, target = target, writeOff = writeOff, anchors = anchors,
-            instances = instances.associateBy { it.instanceKey }, prompts = prompts, pending = pending, links = finalLinks, refreshedAt = now,
+        publish(
+            CalendarSnapshot(
+                status = CalendarClassification.OK, canWrite = canWrite(), calendars = calendars, primary = primary, needsPick = needsPick,
+                testCalendar = test, readIds = readIds, target = target, writeOff = writeOff, events = anchors, otherEvents = otherEvents,
+                instances = instances.associateBy { it.instanceKey }, prompts = prompts, pending = pending, links = finalLinks, refreshedAt = now,
+            ),
         )
         // Our own inserts and updates come back through the observer; refresh once more so the new events are classified.
         if (anyWritten) requestRefresh("after_write", AFTER_WRITE_MS)
@@ -358,7 +409,7 @@ class CalendarSync(private val c: AppContainer) {
         val wb = f.def.doc.calendar.writeBack
         val locale = wb.titleLocaleDefault
         for (w in 0 until wb.horizonIsoWeeks) {
-            val folded = if (w == 0) f else project(f, now, w)
+            val folded = ChallengeWeek.project(c, f, now, w)
             val facts = c.challengeFacts.facts(folded.def, folded.state)
             val (_, plan) = ChallengeWeek.plan(c, folded, facts, now, weekOffset = w)
             out += WritePlanner.desired(folded.def, plan, locale, folded.state.block.index, location) { p ->
@@ -367,20 +418,11 @@ class CalendarSync(private val c: AppContainer) {
                         folded.def, c.params,
                         MaterializeInput(p.slot, p.date, folded.state, facts, c.catalog.doc, changeoverMin = AppContainer.CHANGEOVER_MIN),
                     )
-                    ChallengeLines.descriptionLines(sp).joinToString("\n")
+                    (listOfNotNull(p.eventRef?.let { ref -> snapshot.value.visits.firstOrNull { it.key == ref } }?.let(::withFriend)) + ChallengeLines.descriptionLines(sp)).joinToString("\n")
                 }.getOrDefault("")
             }
         }
         return out
-    }
-
-    /** The enrollment as it will stand on the Monday [weeks] ahead: the due ticks folded in a dry run (nothing stored). */
-    private fun project(f: FoldedEnrollment, now: Instant, weeks: Int): FoldedEnrollment {
-        val zone = ChallengeWeek.ZONE
-        val monday = Week.isoWeekStart(Week.localDate(now, zone)).plusWeeks(weeks.toLong())
-        val at = Week.atLocal(monday, LocalTime.of(PROJECT_HOUR, 0), zone)
-        val state = runCatching { EnrollmentFold.catchUp(f.def, c.params, f.state, at, zone).second.lastOrNull()?.state }.getOrNull() ?: f.state
-        return FoldedEnrollment.projected(f, state)
     }
 
     /** 16.3: the stored identity, else the single Google primary candidate; several candidates need the user's pick. */
@@ -468,7 +510,7 @@ class CalendarSync(private val c: AppContainer) {
             return "provider_error"
         }
         if (rows == 0) return "already_marked"
-        val anchor = s.anchors.firstOrNull { it.instanceKey == a.instanceKey }
+        val anchor = s.events.firstOrNull { it.instanceKey == a.instanceKey }
         val cached = c.db.calendarInstances().get(a.instanceKey)
         if (anchor != null && cached != null) repo.markAdopted(anchor, cached, a.slot)
         mutex.withLock {
@@ -539,7 +581,7 @@ class CalendarSync(private val c: AppContainer) {
     /** A correction from the event sheet (UX 16.11): [kind] null removes the override; [series] applies it to the whole series. */
     suspend fun correct(instanceKey: String, kind: String?, slot: String?, enrollmentId: String?, gymType: String?, series: Boolean) {
         val s = _snapshot.value
-        val anchor = s.anchors.firstOrNull { it.instanceKey == instanceKey } ?: return
+        val anchor = s.events.firstOrNull { it.instanceKey == instanceKey } ?: return
         val cached = c.db.calendarInstances().get(instanceKey) ?: return
         val cur = c.settings.calendarSeriesOverrides
         c.settings.calendarSeriesOverrides = if (series && kind != null) cur + anchor.seriesKey else cur - anchor.seriesKey
@@ -601,17 +643,11 @@ class CalendarSync(private val c: AppContainer) {
         val next = if (general) Marker(marker.uuid, PlanIt.slotKey(Week.localDate(start, ChallengeWeek.ZONE))) else marker
         val description = if (next != marker) Marker.withMarker(inst.description, next) else null
         val op = WriteOp.Update(inst.eventId, inst.instanceKey, marker, next, start, end, null, description, inst.beginUtc)
-        val res = executor.userConfirmed(op, target, s.instances.values.associate { it.eventId to it.calendarId }, now)
-        if (res.applied.isEmpty()) {
-            val code = res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
-            repo.log("calendar_write_failed", mapOf("op" to "update", "error_class" to code))
-            return code
-        }
-        repo.log(
-            "calendar_event_written",
-            mapOf("op" to "update", "kind" to if (general) PlanIt.KIND else "challenge", "instance_key" to inst.instanceKey, "marker_key" to next.slotKey, "cause" to "user_move", "provider_rows" to 1),
-        )
-        mutex.withLock {
+        // One step for a refresh: between the event and its link it would take the new marker for one without a link, and the
+        // user's own text for the app's.
+        val stopped = mutex.withLock {
+            val res = executor.userConfirmed(op, target, s.instances.values.associate { it.eventId to it.calendarId }, now)
+            if (res.applied.isEmpty()) return@withLock res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
             val links = repo.links().filter { it.markerUuid == marker.uuid }
             val moved = links.map { l ->
                 if (l.slotKey != marker.slotKey) l
@@ -623,7 +659,16 @@ class CalendarSync(private val c: AppContainer) {
                 )
             }
             repo.saveLinks(marker.uuid, moved, target.identity)
+            null
         }
+        if (stopped != null) {
+            repo.log("calendar_write_failed", mapOf("op" to "update", "error_class" to stopped))
+            return stopped
+        }
+        repo.log(
+            "calendar_event_written",
+            mapOf("op" to "update", "kind" to if (general) PlanIt.KIND else "challenge", "instance_key" to inst.instanceKey, "marker_key" to next.slotKey, "cause" to "user_move", "provider_rows" to 1),
+        )
         refresh("user_move")
         return null
     }
@@ -640,17 +685,18 @@ class CalendarSync(private val c: AppContainer) {
         val eventId = inst?.eventId ?: link?.eventId ?: return "gone"
         val start = inst?.beginUtc ?: link?.lastStart ?: return "gone"
         val calendars = s.instances.values.associate { it.eventId to it.calendarId } + (eventId to (inst?.calendarId ?: target.calendarId))
-        val res = executor.userConfirmed(WriteOp.Delete(eventId, inst?.instanceKey.orEmpty(), marker, start), target, calendars, c.clock.now())
-        if (res.applied.isEmpty()) {
-            val code = res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
-            repo.log("calendar_write_failed", mapOf("op" to "delete", "error_class" to code))
-            return code
-        }
-        repo.log("calendar_event_written", mapOf("op" to "delete", "kind" to PlanIt.KIND, "instance_key" to inst?.instanceKey, "marker_key" to marker.slotKey, "cause" to cause, "provider_rows" to 1))
-        mutex.withLock {
+        val stopped = mutex.withLock {
+            val res = executor.userConfirmed(WriteOp.Delete(eventId, inst?.instanceKey.orEmpty(), marker, start), target, calendars, c.clock.now())
+            if (res.applied.isEmpty()) return@withLock res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
             val links = repo.links().filter { it.markerUuid == marker.uuid }
             repo.saveLinks(marker.uuid, links.map { if (it.slotKey == marker.slotKey) it.copy(state = CalendarLink.DELETED_BY_APP) else it }, target.identity)
+            null
         }
+        if (stopped != null) {
+            repo.log("calendar_write_failed", mapOf("op" to "delete", "error_class" to stopped))
+            return stopped
+        }
+        repo.log("calendar_event_written", mapOf("op" to "delete", "kind" to PlanIt.KIND, "instance_key" to inst?.instanceKey, "marker_key" to marker.slotKey, "cause" to cause, "provider_rows" to 1))
         refresh(cause)
         return null
     }
@@ -679,23 +725,24 @@ class CalendarSync(private val c: AppContainer) {
         val inst = s.instances.values.firstOrNull { Marker.ofDescription(it.description) == from } ?: return "gone"
         if (!inst.beginUtc.isAfter(now)) return "past"
         val op = WriteOp.Update(inst.eventId, inst.instanceKey, from, to.marker, null, to.end, to.title, to.description, inst.beginUtc)
-        val res = executor.userConfirmed(op, target, s.instances.values.associate { it.eventId to it.calendarId }, now)
-        if (res.applied.isEmpty()) {
-            val code = res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
-            repo.log("calendar_write_failed", mapOf("op" to "update", "error_class" to code))
-            return code
-        }
-        repo.log(
-            "calendar_event_written",
-            mapOf("op" to "update", "kind" to PlanIt.KIND, "instance_key" to inst.instanceKey, "marker_key" to to.marker.slotKey, "cause" to cause, "provider_rows" to 1),
-        )
-        mutex.withLock {
+        val stopped = mutex.withLock {
+            val res = executor.userConfirmed(op, target, s.instances.values.associate { it.eventId to it.calendarId }, now)
+            if (res.applied.isEmpty()) return@withLock res.refused.firstOrNull()?.second ?: res.failure ?: "marker_missing"
             if (from.uuid != to.marker.uuid) {
                 val old = repo.links().filter { it.markerUuid == from.uuid }
                 repo.saveLinks(from.uuid, old.map { if (it.slotKey == from.slotKey) it.copy(state = CalendarLink.DELETED_BY_APP) else it }, target.identity)
             }
             repo.saveLinks(to.marker.uuid, listOf(to.link.copy(eventId = inst.eventId)), target.identity)
+            null
         }
+        if (stopped != null) {
+            repo.log("calendar_write_failed", mapOf("op" to "update", "error_class" to stopped))
+            return stopped
+        }
+        repo.log(
+            "calendar_event_written",
+            mapOf("op" to "update", "kind" to PlanIt.KIND, "instance_key" to inst.instanceKey, "marker_key" to to.marker.slotKey, "cause" to cause, "provider_rows" to 1),
+        )
         refresh(cause)
         return null
     }
@@ -709,6 +756,13 @@ class CalendarSync(private val c: AppContainer) {
         val next = kept + desired
         if (next == generalDesired) return
         generalDesired = next
+        requestRefresh("plan_changed", 0)
+    }
+
+    /** What the unedited events of the visits with friends should show, by marker line; all of them each time (D172). */
+    fun offerVisits(desired: Map<String, PlanIt.Desired>) {
+        if (desired == visitDesired) return
+        visitDesired = desired
         requestRefresh("plan_changed", 0)
     }
 
@@ -727,12 +781,14 @@ class CalendarSync(private val c: AppContainer) {
         private const val WINDOW_BACK_DAYS = 7L
         private const val WINDOW_AHEAD_DAYS = 14L
         private const val HORIZON = 2
-        private const val PROJECT_HOUR = 5
         private const val SECONDS_PER_MIN = 60
         private const val ACCESS_OWNER = 700
         private const val GOOGLE = "com.google"
         private const val TEST_SLOT = "TEST"
         const val HUMAN_LINE ="Planned by FitnessApp. If you move this event, the app keeps your new time."
+
+        /** The first line of the event of a visit with a friend. */
+        fun withFriend(v: PlannedVisit): String = "With ${v.friend}"
         private val TODOIST = Regex("(?i)todoist")
         private val DAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
         private const val MINUTES_PER_DAY = 24 * 60

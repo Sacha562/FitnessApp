@@ -48,6 +48,28 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
         return Person(side, need, budgetS, traits, stations, catalog, pace, k)
     }
 
+    /**
+     * Whether [lane] is a session [side] allows (27.9): the challenge session exactly as it is, and beside it only exercises
+     * of the person's own pool, within the limits of SEL-1 and of the day, one at a time and inside the visit. Every plan
+     * the search makes passes for both people.
+     */
+    fun allows(lane: TogetherLane, side: TogetherSide, budgetMin: Double): Boolean {
+        val (block, own) = lane.steps.partition { it.key != null }
+        if (block.map { Triple(it.key, it.slug, it.sets) } != side.block.map { Triple(it.key, it.slug, it.sets) }) return false
+        if (lane.steps.any { it.sets < 1 || it.endS <= it.startS } || lane.steps.zipWithNext().any { (x, y) -> y.startS < x.endS - GRID_S }) return false
+        if (own.isEmpty()) return block.isNotEmpty()
+        val need = (if (block.isEmpty()) lane.type?.let { side.needs[it] } else lane.addOn?.let { side.addOns[it] }) ?: return false
+        val end = minOf(budgetMin, need.minutes?.let { (block.lastOrNull()?.endS ?: 0.0) / 60.0 + it } ?: budgetMin) * 60.0
+        val p = person(side, need, budgetMin * 60.0)
+        val picks = Picks(k.maxEx)
+        for (s in own) {
+            val o = bySlug[s.slug]?.let { p.option(it.index) } ?: return false
+            if (!fits(picks, o.t) || !p.allows(o, s.sets, picks.sets())) return false
+            picks.add(o, s.sets, s.endS - s.startS)
+        }
+        return own.last().endS <= end + GRID_S && !p.forbidden(picks)
+    }
+
     // ---- What may be added, and how long it takes ----
 
     /** Whether [x] may join [p]: not there yet, SEL-1's limits per pattern and per session, no near-copy (13.4). */
@@ -689,6 +711,9 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
     private companion object {
         /** A muscle coefficient that earns set credit (C44), as in ORD-1. */
         const val CREDIT_COEFF = 0.5
+
+        /** The seconds grid a plan's times are on. */
+        const val GRID_S = 0.1
         val TUNE_STEPS = listOf(1, -1)
     }
 }

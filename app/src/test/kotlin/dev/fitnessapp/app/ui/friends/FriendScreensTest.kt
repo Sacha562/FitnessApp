@@ -64,6 +64,11 @@ class FriendScreensTest {
 
     @Test fun friends() = list("list", FriendsUi(listOf(sanne, tim)))
     @Test fun friendsLarge() = list("list_large", FriendsUi(listOf(sanne, tim), "No connection. Check your internet and try again."), scale = 1.3f)
+    private val visits = listOf(
+        VisitLine("v1", "Sanne", "Thursday at 18:00", "With Sanne, 75 min"), VisitLine("v2", "Tim van den Berg", "Thursday 10 December at 19:45", "Tim van den Berg waits for your answer"),
+    )
+    @Test fun visits() = list("visits", FriendsUi(listOf(sanne, tim), visits = visits))
+    @Test fun visitsLarge() = list("visits_large", FriendsUi(listOf(sanne, tim), visits = visits), scale = 1.3f)
     @Test fun noFriends() = list("empty", FriendsUi(emptyList()))
     @Test fun noAccount() = list("no_account", FriendsUi(emptyList()), FriendAccess.NO_ACCOUNT)
     @Test fun signedOut() = list("signed_out", FriendsUi(listOf(sanne)), FriendAccess.SIGNED_OUT)

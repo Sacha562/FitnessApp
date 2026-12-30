@@ -9,6 +9,7 @@ import dev.fitnessapp.algo.planning.weekplan.PlanDay
 import dev.fitnessapp.algo.planning.weekplan.PlanItem
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
+import dev.fitnessapp.app.together.PlannedVisit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -120,6 +121,8 @@ data class TodayInputs(
     /** This week's plan and next week's, in order. */
     val weeks: List<WeekPlan> = emptyList(),
     val groupLabel: (String) -> String = { it },
+    /** The agreed visits with friends (D172). */
+    val visits: List<PlannedVisit> = emptyList(),
 )
 
 /**
@@ -355,17 +358,21 @@ object UiToday {
 
     // ---- Coming sessions and the week strip ----
 
-    private val COMING_KINDS = setOf(FixedItem.KIND_CHALLENGE, FixedItem.KIND_TEST, FixedItem.KIND_PLANNED_GYM, WeeklyPlanner.KIND_RECOMMENDED)
+    private val COMING_KINDS = setOf(FixedItem.KIND_CHALLENGE, FixedItem.KIND_TEST, FixedItem.KIND_PLANNED_GYM, FixedItem.KIND_VISIT, WeeklyPlanner.KIND_RECOMMENDED)
+
+    /** What a visit adds after the challenge session that stays in it is no session of its own. */
+    private fun addsToSession(x: PlanItem) = x.kind == FixedItem.KIND_VISIT && x.slot != null
 
     /** The next sessions of the coming six days, at most [COMING]. */
     internal fun coming(i: TodayInputs): List<ComingLine> {
         val today = i.now.atZone(i.zone).toLocalDate()
         return i.weeks.flatMap { it.days }.filter { it.date.isAfter(today) && it.date.isBefore(today.plusDays(7)) }
-            .flatMap { d -> d.items.filter { it.kind == FixedItem.KIND_TEST || (it.kind in COMING_KINDS && d.status != "blocked") }.map { d.date to it } }
+            .flatMap { d -> d.items.filter { it.kind == FixedItem.KIND_TEST || (it.kind in COMING_KINDS && !addsToSession(it) && d.status != "blocked") }.map { d.date to it } }
             .sortedBy { it.second.start }.take(COMING)
             .map { (d, x) ->
                 val day = if (d == today.plusDays(1)) "Tomorrow" else d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-                ComingLine(itemName(x), day + " " + time(x.start, i.zone))
+                val visit = i.visits.firstOrNull { it.has(x) && it.date(i.zone) == d }
+                ComingLine(visit?.let(SessionNames::visit) ?: itemName(x), day + " " + time(x.start, i.zone))
             }
     }
 
@@ -385,7 +392,7 @@ object UiToday {
             trained || kinds.any { it == FixedItem.KIND_DONE || it == FixedItem.KIND_DONE_GENERAL } -> StripMark.DONE
             FixedItem.KIND_TEST in kinds -> StripMark.TEST
             d.status == "blocked" -> StripMark.REST
-            kinds.any { it == FixedItem.KIND_CHALLENGE || it == FixedItem.KIND_PLANNED_GYM } -> StripMark.PLANNED
+            kinds.any { it == FixedItem.KIND_CHALLENGE || it == FixedItem.KIND_PLANNED_GYM || it == FixedItem.KIND_VISIT } -> StripMark.PLANNED
             WeeklyPlanner.KIND_RECOMMENDED in kinds -> StripMark.SUGGESTED
             else -> StripMark.REST
         }

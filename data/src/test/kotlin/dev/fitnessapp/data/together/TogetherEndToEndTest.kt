@@ -41,8 +41,8 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * D170-D173, DATA_MODEL 17.7: the app's own requests about friends against the local stack, by accounts that are signed in at
- * the same time. The rules themselves are tested in SQL (`supabase/tests/fitness_together_tests.sql`); here it is whether
+ * D170-D173, DATA_MODEL 17.7: the app's own requests about friends and visits against the local stack, by accounts that are
+ * signed in at the same time. The rules themselves are tested in SQL (`supabase/tests/fitness_together_tests.sql`); here it is whether
  * the client sends what they expect, reads their answers, and what happens when two phones do something at once. Synthetic
  * accounts only. Run it with `supabase/tests/run_sync_e2e.sh`; every other test run skips it.
  */
@@ -176,7 +176,74 @@ class TogetherEndToEndTest {
         }
     }
 
+    // ------------------------------------------------------------------------------------------ visits
+
+    /** Every scenario of [VisitScenarios], one after the other for the same three people: each uses its own days. */
+    @Test
+    fun `two friends agree on visits and plan them`() = blocking {
+        val s = scenarios()
+        s.invitedAcceptedAndPlanned()
+        s.anotherLengthIsConfirmed()
+        s.aChangeAfterAgreeing()
+        s.twoAtOnce()
+        s.sentAgainAfterALostAnswer()
+        s.aPlanFromSomethingOlderIsRefused()
+        s.onlyFriendsAndOnlyTwoWeeks()
+    }
+
+    @Test
+    fun `two plans sent at the same moment leave one`() = blocking {
+        val (a, b) = friends()
+        val id = uuid()
+        a.visits.step(VisitStep(uuid(), id, StepKind.INVITE, time = FakeVisitServer.time(System.currentTimeMillis(), 1), friendId = b.uid))
+        b.visits.step(VisitStep(uuid(), id, StepKind.ACCEPT, terms = 1))
+        val revs = atOnce({ a.visits.sendInput(a.visits.refresh().single(), 1, VisitScenarios.input("LEGS")) }, { b.visits.sendInput(b.visits.refresh().single(), 1, VisitScenarios.input()) }).map { it.inputs.mine(1)!!.rev }
+        revs shouldBe listOf(1, 1)
+        repeat(3) { round ->
+            val live = listOf(a, b).map { it to it.visits.refresh().single().visit }
+            val results = atOnce({ runCatching { live[0].let { (p, v) -> p.visits.sendPlan(v, 1, 1, 1, VisitScenarios.PLAN) } } }, { runCatching { live[1].let { (p, v) -> p.visits.sendPlan(v, 1, 1, 1, VisitScenarios.PLAN) } } })
+            results.count { it.isSuccess } shouldBe 1
+            results.mapNotNull { (it.exceptionOrNull() as? TogetherException)?.failure } shouldBe listOf(TogetherFailure.Refused("plan_changed"))
+            a.visits.refresh().single().visit.current!!.version shouldBe round + 1
+        }
+        LocalSupabaseStack.sql("select count(*) from fitness.visit_plans where visit_id = '$id';") shouldBe listOf("1")
+    }
+
+    @Test
+    fun `two invites for one day that cross leave one`() = blocking {
+        val (a, b) = friends()
+        val time = FakeVisitServer.time(System.currentTimeMillis(), 2)
+        val results = atOnce(
+            { runCatching { a.visits.step(VisitStep(uuid(), uuid(), StepKind.INVITE, time = time, friendId = b.uid)) } },
+            { runCatching { b.visits.step(VisitStep(uuid(), uuid(), StepKind.INVITE, time = time, friendId = a.uid)) } },
+        )
+        results.count { it.isSuccess } shouldBe 1
+        results.mapNotNull { (it.exceptionOrNull() as? TogetherException)?.failure } shouldBe listOf(TogetherFailure.Refused("visit_exists"))
+        a.visits.refresh().single().visit.id shouldBe b.visits.refresh().single().visit.id
+    }
+
+    @Test
+    fun `an invite without a connection can be sent again`() = blocking {
+        val (a, b) = friends()
+        val step = VisitStep(uuid(), uuid(), StepKind.INVITE, time = FakeVisitServer.time(System.currentTimeMillis(), 1), friendId = b.uid)
+        LocalSupabaseStack.disconnect()
+        shouldThrow<TogetherException> { a.visits.step(step) }.failure shouldBe TogetherFailure.Offline
+        LocalSupabaseStack.reconnect()
+        repeat(2) { a.visits.step(step).single().visit.terms shouldBe 1 }
+        // Removing the friend takes the visit away on both phones.
+        b.friends.remove(a.uid)
+        a.visits.refresh().shouldBeEmpty()
+        a.visits.all().shouldBeEmpty()
+    }
+
     // ------------------------------------------------------------------------------------------ phones
+
+    /** Two people who are friends, and a third who is not. */
+    private suspend fun friends(): List<Phone> = phones("Robin", "Sanne", "Tim").also { (a, b) ->
+        b.friends.enter(uuid(), "Sanne", a.friends.code("Robin").code, CodeVia.TYPED).shouldBeInstanceOf<CodeResult.Added>()
+    }
+
+    private suspend fun scenarios(): VisitScenarios = friends().map { VisitScenarios.Person(it.uid, it.visits) }.let { (a, b, c) -> VisitScenarios(a, b, c) { System.currentTimeMillis() } }
 
     private fun uuid(): String = UUID.randomUUID().toString()
 
@@ -189,7 +256,7 @@ class TogetherEndToEndTest {
         names.map { async(Dispatchers.IO) { Phone(it).also { p -> p.signIn() } } }.awaitAll().also { phones += it }
     }
 
-    /** What the app has for friends: its client, its requests, and its database in memory. */
+    /** What the app has for friends and visits: its client, its requests, and its database in memory. */
     private class Phone(val name: String) {
         val uid: String = UUID.randomUUID().toString()
         private val password = UUID.randomUUID().toString()
@@ -203,11 +270,11 @@ class TogetherEndToEndTest {
         private val ctx = WriteContext(
             DeviceIdentity(context), "0.0.0-e2e", Clock { Instant.now() }, { ZoneId.of("Europe/Amsterdam") }, UuidV7Generator({ System.currentTimeMillis() }), { uid },
         )
-        val remote = PostgrestFriendsRemote(client)
-        val friends = FriendsRepository(
-            db, remote, TelemetryWriter(db, OutboxWriter(db), ctx, EventRegistry.bundled()), ctx,
-            SyncScheduler({ error("no sync in this test") }, SyncConfig(), enabled = false),
-        )
+        private val telemetry = TelemetryWriter(db, OutboxWriter(db), ctx, EventRegistry.bundled())
+        private val scheduler = SyncScheduler({ error("no sync in this test") }, SyncConfig(), enabled = false)
+        val remote = PostgrestFriendsRemote { client }
+        val friends = FriendsRepository(db, remote, telemetry, ctx, scheduler)
+        val visits = VisitsRepository(db, PostgrestVisitsRemote { client }, telemetry, ctx, scheduler)
 
         suspend fun signIn() {
             LocalSupabaseStack.createUser(uid, "$uid@fixture.invalid", password)

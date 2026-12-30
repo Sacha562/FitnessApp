@@ -5,6 +5,8 @@ import dev.fitnessapp.algo.planning.today.Excluded
 import dev.fitnessapp.algo.planning.today.PlannedToday
 import dev.fitnessapp.algo.planning.today.Reason
 import dev.fitnessapp.algo.planning.today.TodayRecommender
+import dev.fitnessapp.algo.planning.together.TogetherLane
+import dev.fitnessapp.app.together.PlannedVisit
 import dev.fitnessapp.app.ui.today.TodayCases
 import dev.fitnessapp.app.ui.today.TodayCases.at
 import dev.fitnessapp.app.ui.today.TodayCases.case
@@ -87,6 +89,18 @@ class UiTodayTest {
         hero("soft").coming.map { it.label + " " + it.whenText } shouldBe listOf("Session C Tomorrow 19:45", "Legs Thursday 19:45", "Session A Friday 19:45")
         hero("planned-hard").coming.map { it.label + " " + it.whenText } shouldBe listOf("Test day Tomorrow 11:00")
         hero("done").coming.map { it.label } shouldBe listOf("Session B")
+    }
+
+    @Test
+    fun `a visit with a friend is a coming session with their name, and planned in the strip`() {
+        val general = PlannedVisit("v", "Sanne", at(3, "18:00"), 75, lane = TogetherLane(SessionType.PUSH_LEGS, null, "Legs + push", 0.7, emptyList()))
+        val stays = PlannedVisit("w", "Tim", at(4, "19:45"), 90, "e", "A", TogetherLane(null, SessionType.CORE, "Core", 0.7, emptyList()))
+        // What comes after the challenge session that stays is no session of its own.
+        val week = TodayCases.week(TodayCases.challenge(2, "C"), TodayCases.visit(3, "18:00", "Legs + push", type = "PUSH+LEGS"), TodayCases.challenge(4, "A"), TodayCases.visit(4, "20:50", "Core", "A", "CORE", "w"))
+        val i = case("soft").inputs.copy(weeks = listOf(week), visits = listOf(general, stays))
+        UiToday.hero(i).coming.map { it.label + " " + it.whenText } shouldBe
+            listOf("Session C Tomorrow 19:45", "Legs + push with Sanne Thursday 18:00", "Session A with Tim Friday 19:45")
+        UiToday.strip(week, TodayCases.monday.plusDays(1), emptySet())[3].let { it.mark shouldBe StripMark.PLANNED; it.description shouldBe "Thursday, planned" }
     }
 
     @Test

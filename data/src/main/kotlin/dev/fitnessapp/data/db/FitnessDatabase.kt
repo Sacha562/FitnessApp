@@ -37,6 +37,7 @@ import dev.fitnessapp.data.db.dao.SetLogDao
 import dev.fitnessapp.data.db.dao.SyncCursorDao
 import dev.fitnessapp.data.db.dao.RepPreferenceDao
 import dev.fitnessapp.data.db.dao.UserExercisePrefDao
+import dev.fitnessapp.data.db.dao.VisitDao
 import dev.fitnessapp.data.db.dao.CustomExerciseDao
 import dev.fitnessapp.data.db.dao.ExerciseStimulusDao
 import dev.fitnessapp.data.db.entity.CustomExerciseEntity
@@ -75,6 +76,7 @@ import dev.fitnessapp.data.db.local.OutboxEntity
 import dev.fitnessapp.data.db.local.RestTimerEntity
 import dev.fitnessapp.data.db.local.ScheduledAlarmEntity
 import dev.fitnessapp.data.db.local.SyncCursorEntity
+import dev.fitnessapp.data.db.local.VisitEntity
 import java.io.File
 
 /**
@@ -114,8 +116,8 @@ import java.io.File
         CustomExerciseEntity::class, ExerciseStimulusEntity::class,
         // v11 (M4.2): the per-group muscle goals
         MuscleGoalEntity::class,
-        // v14 (D170, local only): the friends of this account
-        FriendEntity::class,
+        // v14 (D170, D171, local only): the friends of this account and the visits with them
+        FriendEntity::class, VisitEntity::class,
     ],
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
@@ -160,6 +162,7 @@ abstract class FitnessDatabase : RoomDatabase() {
     abstract fun recommendations(): RecommendationDao
     abstract fun modelStates(): ExerciseModelStateDao
     abstract fun friends(): FriendDao
+    abstract fun visits(): VisitDao
 
     companion object {
         const val VERSION = 14
