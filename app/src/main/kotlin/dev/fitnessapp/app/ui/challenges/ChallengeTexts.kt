@@ -110,7 +110,7 @@ object ChallengeTexts {
         "negB" to "Negatives, session B", "negReset" to "Negatives reset level", "pinA" to "Assisted pin, session A", "pinC" to "Assisted pin, session C",
         "pinHold90" to "Assisted pin, 90-degree hold", "sthS" to "Straight-arm hold", "plankS" to "Plank hold", "plankLoadKg" to "Plank plate",
         "oaHangS" to "One-arm hang target", "kgPerRep" to "Kg per rep", "e1rmAdded" to "Gate e1RM", "bVariant" to "Session B variant",
-        "fingerLevel" to "Finger assistance level", "needsCleanSession" to "Test waits for a clean session",
+        "fingerLevel" to "Finger assistance level", "pallofKg" to "Pallof press", "needsCleanSession" to "Test waits for a clean session",
     )
 
     /** A state var's enum value as a chip or line shows it (D35: no raw codes). */

@@ -52,7 +52,7 @@ class RepsPastTargetTest {
         before.compareTo(BigDecimal("11.34")) shouldBe 0
         v(step, "pallofKg").compareTo(BigDecimal("13.61")) shouldBe 0
         step.audits.single { it.ruleId == "prog.pallof" }.explanation shouldBe
-            "Every Pallof set done at a heavier load than planned: that load next time. Every set with 4 or more reps left (reps past 10 count): one stack step on top."
+            "Every Pallof set done and your last set on both sides heavier than planned: that load next time. Every set with 4 or more reps left (reps past 10 count): one stack step on top."
     }
 
     @Test

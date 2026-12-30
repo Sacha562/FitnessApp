@@ -1,13 +1,13 @@
 {
     "persona": "grip_slips",
     "proposals": "declined",
-    "definition": "oap@1.19.0",
-    "definition_jcs_sha256": "665d1e294728d4393b1209d116b64fa9709a72d6d6264fc09d479414c8fff5e8",
+    "definition": "oap@1.20.0",
+    "definition_jcs_sha256": "0b5a03208380cb305daf24a9fd7b6741d0fbd446d4fafb5b835c7e4c94d49696",
     "engine_version": "1.44.0",
     "params_hash": "6298d1217c3ba230b98acc6d40777d075b50b97f2cce6db007764e60beab6c57",
     "events": 482,
     "audit_rows": 448,
-    "final_state_hash": "faa61024cb1c016687ae9720a0a2b7f3a427fbf208cc9087057739421de429c7",
+    "final_state_hash": "010058217a446c2fa1e8cad206488bfb557a3041c6565de91f719e75f760c759",
     "violations": [],
     "weeks": [
         {
