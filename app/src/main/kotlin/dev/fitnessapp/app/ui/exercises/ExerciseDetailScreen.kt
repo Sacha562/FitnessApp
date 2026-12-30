@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.fitnessapp.algo.core.load.LoadMode
 import dev.fitnessapp.algo.prescription.rest.RestClass
@@ -71,9 +72,10 @@ fun preferenceHelp(p: String): String = when (p) {
 }
 
 /**
- * Exercise detail (UX 13.3): header, muscle map with the group list (its accessible equivalent), the five-state
- * preference (with PREF-1's "Apply to similar", M3.6), the e1RM trend (SSE-1, M3.2) above the last five sessions,
- * loading, rest and flags, and the Alternatives (SUB-1 without an occupied context, M3.6). "Used by" comes later.
+ * Exercise detail (UX 13.3): header, the animation with its text (D175), muscle map with the group list (its accessible
+ * equivalent), the five-state preference (with PREF-1's "Apply to similar", M3.6), the e1RM trend (SSE-1, M3.2) above the
+ * last five sessions, loading, rest and flags, and the Alternatives (SUB-1 without an occupied context, M3.6). "Used by"
+ * comes later.
  */
 @Composable
 fun ExerciseDetailRoute(c: AppContainer, exerciseId: String, from: String, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
@@ -105,6 +107,9 @@ fun ExerciseDetailRoute(c: AppContainer, exerciseId: String, from: String, onBac
     val coeffs = groups.associate { it.first.id to it.second }
     val stationLabels = remember { c.equipment.types.associate { it.key to it.labelEn } }
     fun station(code: String) = stationLabels[code] ?: code.replace('_', ' ')
+    // D175: an exercise the user made has no animation; one of a similar exercise could teach the wrong movement.
+    val assets = LocalContext.current.assets
+    val guide = remember(ex.slug) { if (c.catalog.isCustom(ex)) null else ExerciseGuides.of(assets, ex.slug) }
 
     FitScaffold(ex.nameEn, onBack) { pad ->
         Column(
@@ -115,6 +120,7 @@ fun ExerciseDetailRoute(c: AppContainer, exerciseId: String, from: String, onBac
                 listOfNotNull(ex.nameNl?.takeIf { dutch && it != ex.nameEn }, ex.equipment.joinToString(", ", transform = ::station), CatalogQuery.patternLabel(ex.pattern)).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = Fit.Muted, modifier = Modifier.padding(horizontal = 4.dp),
             )
+            guide?.let { ExerciseGuideTile(it) { ExerciseClip(ex.slug, ex.nameEn) } }
             Tile(spacing = 6.dp) {
                 TileLabel("Muscles")
                 MuscleMap(coeffs, Modifier.padding(vertical = 8.dp).heightIn(max = 320.dp)) { tapped = it }
