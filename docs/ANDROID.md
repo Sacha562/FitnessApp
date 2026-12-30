@@ -1309,6 +1309,15 @@ A run is asked for when the app opens, after a finished session, after a sync th
 user takes, and by the pages (DATA_MODEL 9.10.4); requests within `together.refreshDelayMs` become one. Without a connection
 steps 2 and 5 still work from the phone's copy. The page of a visit repeats the run every `together.visitPollS` seconds.
 
+**The start** (`VisitStart`, UX 28.5) has its own check, because it cannot be taken back for the friend: `look` reads the visit
+once more, for at most `together.startWaitMs`, and `refusal` checks the user's own half after the questions before a session.
+
+**In the gym** the live session has a `LiveFriend` (UX 28.7). It sends where the user is and what they changed, reads the
+friend's progress every `together.gymPollS` seconds while the screen is on, and settles by itself every change of the friend's
+that needs no question. What the user changed is derived from the rows of their session, with ids that follow from those rows.
+So nothing is lost when the app is closed, nothing is told twice, and there is no table of its own for it. It runs in the
+app's scope, one request at a time, and stops when the visit is over for the user.
+
 ---
 
 ## 10. Supabase client and authentication
@@ -2994,7 +3003,7 @@ not restated here.
 | `timer.focusModeDefault` | off | — | expert-opinion | UX 19.8 `FOCUS_MODE_DEFAULT` | User setting |
 | `session.overrunLineMin` | 10 min | fixed | canonical | C63 (UX 11.3 overrun line) | No: a different margin needs a change of C63 first |
 
-### 25.6 Friends and visits (D170-D173)
+### 25.6 Friends and visits (D170-D174)
 
 The limits of the server (codes, friends, visits, times) are in DATA_MODEL 9.10 and not repeated here.
 
@@ -3003,6 +3012,12 @@ The limits of the server (codes, friends, visits, times) are in DATA_MODEL 9.10 
 | `together.codePollS` | 3 s | 2–15 | assumption | UX 28.2: the two people stand next to each other and wait for it | No data needed |
 | `together.refreshDelayMs` | 2000 ms | 500–10000 | assumption | 9.10: a finished session or a sync causes several requests at once, and a plan takes up to a second | No data needed |
 | `together.visitPollS` | 10 s | 5–60 | assumption | 9.10: the friend may be answering at this moment; push messages do most of the work once they are built | No data needed |
+| `together.startWaitMs` | 3000 ms | 1000–10000 | assumption | UX 28.5: the last look at the server must not hold up the start for long | No data needed |
+| `together.earlyMin` | 60 min | 15–240 | assumption | UX 28.5: starting fixes the plan of both, so a start this long before the agreed time asks first | No data needed |
+| `together.gymPollS` | 5 s | 3–30 | assumption | UX 28.7: a set takes about 40 s, so the line is never far behind | Traffic and battery use in the gym |
+| `together.cutOffS` | 20 s | 10–120 | assumption | UX 28.7: four missed reads, so that one bad moment does not show | How often it shows in a gym with weak signal |
+| `together.quietMin` | 10 min | 5–30 | assumption | UX 28.7: longer than any rest or change of equipment | No data needed |
+| `together.changeHoldMs` | 9000 ms | 5000–20000 | assumption | UX 28.7: longer than the 8 s Undo of a swap or skip (D176); a longer Undo time of the phone's accessibility settings adds to it | No data needed |
 
 ---
 

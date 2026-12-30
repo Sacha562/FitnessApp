@@ -1,10 +1,10 @@
 # Train together: design
 
-Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10. Built
-are the matching (section 4), the friends page (section 2), and agreeing on a visit with its place in the calendar and the
-week (section 3). The joint plan is made and counted, but not shown yet. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact rules move to the
-document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file keeps the
-overview and the reasons.
+Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10.
+Everything is built except the push messages (section 7). It has been tested between two accounts on a local server, not yet
+between two phones. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
+rules move to the document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file
+keeps the overview and the reasons.
 
 ## 1. What it does
 
@@ -164,9 +164,10 @@ The challenge session stays exactly as it is, and the friend's exercises are lai
 what suits the friend there: the same exercise, else one on the same equipment, else one nearby. The friend may wait up to
 four minutes when that means sharing a station. The add-on after the challenge session is planned for both of you.
 
-The person whose challenge it is also sees the second plan, "Another session instead", with how much more you would do
-together and what happens to the challenge session: it moves to another day this week when the challenge's rules allow it,
-and otherwise it is dropped for this week. The app never makes that choice by itself, and the friend only sees the result.
+The person whose challenge it is can switch to "Another session". The page says how much of the time you would do together
+with the other choice, and what happens to the challenge session: it moves to another day this week when the challenge's rules
+allow it, and otherwise it is dropped for this week. The app never makes that choice by itself, and the friend only sees the
+result.
 
 When both have a challenge session, both stay as they are and start together, and only the add-ons are planned together.
 
@@ -176,9 +177,10 @@ When both have a challenge session, both stay as they are and start together, an
   changed preference, a new wish. From then on it is fixed.
 - **Progress.** Your live screen shows the exercise and set your friend is on, and whether they are resting. The app
   asks for this every five seconds while the screen is on, and not at all when it is off.
-- **Swap or skip.** When your friend swaps or skips an exercise, you are asked whether to do the same. The app offers the
-  same exercise if it is allowed for you, else one on the same equipment. "Keep mine" changes nothing. With the screen
-  off the question arrives as a push message.
+- **Swap or skip.** When your friend swaps or skips an exercise that you still have to do, you are asked whether to do the
+  same, in your next rest. The app offers the same exercise if it is allowed for you, else one on the same equipment. Keeping
+  yours changes nothing. Your friend is told only after the Undo of a swap or skip has gone, so a wrong tap stays with you.
+  With the screen off the question will arrive as a push message (section 7).
 - **Pain.** The pain protocol works as always and only on your own side. Your friend sees the other exercise, not the reason.
 - **No connection.** The plan is stored on both phones. Both continue alone, and the friend's line says since when it is
   not up to date.
@@ -304,8 +306,8 @@ Each step ends with something that works and is tested on its own.
    2026-12-30 and tested between accounts on the local server, not yet between two phones (the scanner only works on a real
    one).**
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
-   train together; news arrives when the app opens. **Built on 2026-12-30 up to the week and the calendar, and tested between
-   two accounts on the local server; the screen of the joint plan and the card of the day follow.**
+   train together; news arrives when the app opens. **Built on 2026-12-30 and 31, and tested between two accounts on the local
+   server, not yet between two phones.**
 5. **Push.** The Edge Function and Firebase. Needs section 7.3 from you.
-6. **In the gym.** Progress, swaps and skips. **The exchange between the two phones was built on 2026-12-30 and tested between
-   two accounts on the local server; its screens (UX 28.5-28.7) are not built.**
+6. **In the gym.** Progress, swaps and skips. **Built on 2026-12-31, before the push messages, and tested between two accounts
+   on the local server, not yet between two phones.**

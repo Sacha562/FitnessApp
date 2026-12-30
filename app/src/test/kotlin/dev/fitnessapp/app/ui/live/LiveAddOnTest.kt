@@ -45,8 +45,11 @@ class LiveAddOnTest {
 
     private fun addOn(): SessionBlockEntity = runBlocking { c.db.blocks().bySession(session).single { it.origin == "addon" } }
 
-    /** Session C of Wednesday 2 December, started at 18:30 for 100 minutes, whose own exercises took an hour. */
-    private fun afterTheBlock(visit: Boolean) {
+    /**
+     * Session C of Wednesday 2 December, started at 18:30 for 100 minutes, whose own exercises took an hour. Returns the add-on as
+     * it was planned at the start, before the screen opens.
+     */
+    private fun afterTheBlock(visit: Boolean): SessionBlockEntity {
         runBlocking {
             c.enrollInOap()
             c.calendar.refresh("test")
@@ -58,21 +61,21 @@ class LiveAddOnTest {
             c.sessionRepository.exercises(session).filter { it.challenge_item_key != null }.forEach { c.sessionRepository.markDone(it.id) }
             phone.now = phone.ms("2026-12-02T19:30")
         }
+        val planned = addOn()
         compose.setContent { FitnessTheme { LiveSessionRoute(c, session, onMinimise = {}, onFinished = {}, onAbandoned = {}) } }
+        return planned
     }
 
     @Test
     fun `an add-on of a session alone is built again for the time that is left`() {
-        afterTheBlock(visit = false)
-        val before = addOn()
+        val before = afterTheBlock(visit = false)
         await("the new add-on") { addOn().recommendation_id != before.recommendation_id }
         addOn().budget_min shouldBe runBlocking { c.sessionRepository.session(session)!!.time_budget_min!! } - 60
     }
 
     @Test
     fun `an add-on planned for two stays as both have it`() {
-        afterTheBlock(visit = true)
-        val before = addOn()
+        val before = afterTheBlock(visit = true)
         // Slug and sets of what both have after the challenge session.
         fun rows() = runBlocking { c.sessionRepository.exercises(session) }.filter { it.block_id == before.id }.sortedBy { it.position }.map { c.catalog.byId(it.exercise_id)!!.slug to it.planned_sets }
         val rows = rows()

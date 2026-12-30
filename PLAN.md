@@ -51,7 +51,7 @@ work, and the problems I foresee. The details live in separate specs:
 | R16 | Purely deterministic, complex algorithms; no LLM in the app; periodic reviews by Claude Code | Engine contract, snapshots, replay, review loop (§10) |
 | R17 | Supabase project `nuvjdvpqibqeyafzgaye`, new schema | Schema `fitness` (+ `fitness_private`, `fitness_review`) |
 | R18 | Challenges tab; your one-arm pull-up challenge as a toggle, not hardcoded | Challenge engine + OAP definition |
-| R19 | Plan a gym visit with a friend who also has the app; the app finds the best session for the two of you | `together` + friends, invites and push messages ([`docs/TOGETHER.md`](docs/TOGETHER.md), D170-D174; not built yet) |
+| R19 | Plan a gym visit with a friend who also has the app; the app finds the best session for the two of you | `together` + friends, invites and push messages ([`docs/TOGETHER.md`](docs/TOGETHER.md), D170-D174; built except the push messages, not released yet) |
 
 ### 1.2 Out of scope for v1
 

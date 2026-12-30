@@ -1397,6 +1397,7 @@ its button use the same build.
 | The day before a test | `REST` hard | none | "Rest day" + coming sessions | "Your test is tomorrow at 11:00. No gym the day before." | "Log a session anyway" (text, opens Change) |
 | Gym planned, rest is better | `PLANNED_BUT_REST` soft | "Legs + push planned 18:00" | "Better to rest" + coming sessions | "You are still recovering from yesterday." | "Start anyway" (grey) |
 | Gym planned the day before a test | `PLANNED_BUT_REST` hard | same | "Rest day" + coming sessions | the rule | "Log a session anyway" (text, opens Change) |
+| A visit with a friend (28.5) | any | "Today 18:00" | "Legs + push", "With Sanne · ~75 min" | "Together for 17 of 59 min, close for 22 more." | "Start with Sanne" |
 | A session is running | `IN_PROGRESS` | "In progress" (accent) | "Session A", "32 min · 6 of 18 sets", a progress bar, the exercises with a check when done | none | "Resume session" |
 | Trained today | `DONE` | "Done today" | "Session A", "79 min · 18 sets · 1 new best" + coming sessions | none | "Start another session" (text, opens Change) |
 | No goals and no challenge | `SETUP_NEEDED` | none | "Set your goals" | "Pick what to improve. Your sessions follow." | "Set goals" |
@@ -1494,11 +1495,13 @@ family and chosen or skipped only on the session's add-on header ("ADD-ON · LEG
 1. A red banner on a hard rest day (9.3).
 2. "Suggested": a tile for each session the engine offers today, the card's own first (at most three), then "Custom" as
    the last tile. A tile has the name in bold and the time on its own quieter line, so the two never read as one text;
-   the chosen tile is filled. On a challenge day the only suggestion is that session.
+   the chosen tile is filled. On a challenge day the only suggestion is that session. On the day of a visit with a plan the
+   first tile is "With Sanne" (28.5).
 3. "Not today: pull (session C tomorrow)": the parts the suggestions leave out and why, at most two.
 4. "Time you have" (9.4).
 5. "Something else": "Do session C today" when the challenge allows it, "With a friend", which opens an invite for today
-   (28.3), "Empty session", and "Repeat past session", which opens the list of past sessions.
+   (28.3) or the visit that is there already, "Empty session", and "Repeat past session", which opens the list of past
+   sessions.
 6. "Add to calendar" for the engine's own suggestion (D82 (3)), with Undo.
 
 Tapping a tile or a time changes the card behind the sheet at once; "Done" closes the sheet and the main button starts the
@@ -2358,7 +2361,8 @@ card shows the same line for the set that triggered it):
 
 **Skip** (exercise menu > Skip exercise, D176): skips at once, without a reason. A bar says "Leg press skipped ·
 Undo" for 8 s (6.5); Undo gives the exercise its earlier status and the focus back. Skip on the add-on header
-works the same for the block and its open exercises ("Add-on skipped · Undo").
+works the same for the block and its open exercises ("Add-on skipped · Undo"). In a visit with a friend the friend hears of
+a skip or a swap once its Undo has gone (28.7).
 
 **Occupied** is a chip in the Swap sheet (16.5, D176). Choosing it lists only candidates away from the busy station and shows
 "Do leg curl now, come back after" above them:
@@ -3656,7 +3660,8 @@ Undo for 8 s (6.5, 11.12). The number stays so that later sections keep theirs.
 * "Skip instead" skips at once with the same Undo bar as the menu, and with the chip's reason when one is chosen (D176).
 * The sheet has no half-height stop: one back closes it (D163). "Search catalog" opens the search sheet of 16.6.
 * Emits `swap_sheet_shown {from_exercise_id, candidates, trigger_reason}`, `exercise_swapped
-  {from_exercise_id, to_exercise_id, rank?, similarity?, via: list|search, reason_code?}`.
+  {from_exercise_id, to_exercise_id, rank?, similarity?, via: list|search, reason_code?}`. A swap made along with a friend
+  (28.7) has `via` = `friend` and none of the optional fields.
 
 ### 16.6 Add exercise sheet (`sheet.add_exercise`)
 
@@ -4666,7 +4671,7 @@ sent as null.
 |---|---|---|---|
 | `session_started` | Start tapped (any template) and the session row is created | session | `kind` (gym, home, test), `template_source` (E9), `challenge_slot`?, `families[]`, `budget_min`? (null = no limit), `budget_source` (calendar, chip, default), `started_from` (today_primary, today_alt, template_picker, week_day, test_wizard, habit_row, habit_notification), `plan_recommendation_id`?, `enrollment_mode`?, `params_hash`, `engine_version`, `catalog_version`, `source_session_id`? (the session a Repeat copied, D49) |
 | `session_minimised` | chevron or system back in Live Session | session | `via` (chevron, back) |
-| `session_resumed` | return to Live Session | session | `via` (mini_bar, today_card, notification, relaunch) |
+| `session_resumed` | return to Live Session | session | `via` (mini_bar, today_card, notification, relaunch, visit) |
 | `session_restored` | app relaunched with a session in progress (3.4) | session | `rest_state` (none, running, overtime), `ms_since_last_event` |
 | `session_finished` | Finish completes (11.14) | session | `duration_s`, `working_sets_done`, `working_sets_planned`, `exercises_not_done`, `not_done_reason_codes[]`, `outbox_depth` |
 | `session_abandoned` | Abandon in the session menu | session | `working_sets_done`, `reason_code`? |
@@ -4707,7 +4712,7 @@ sent as null.
 | `exercise_skipped` | Skip exercise, or "Skip instead" in the Swap sheet (D176) | session_exercise | `reason_code`? and `chip_position`? (absent without a reason), `sets_done` |
 | `exercise_deferred` | Do later | session_exercise | `defer_count`, `from_position`, `to_position` |
 | `swap_sheet_shown` | Swap sheet opened | session_exercise | `from_exercise_id`, `candidates[{exercise_id, score}]`, `trigger_reason` (occupied, equipment_missing, user) |
-| `exercise_swapped` | a substitute is chosen | session_exercise | `from_exercise_id`, `to_exercise_id`, `rank`? (absent when chosen by search), `similarity`?, `via` (list, search), `reason_code`? |
+| `exercise_swapped` | a substitute is chosen | session_exercise | `from_exercise_id`, `to_exercise_id`, `rank`? (absent when chosen by search), `similarity`?, `via` (list, search, friend: 28.7), `reason_code`? |
 | `exercise_added` | Add exercise sheet adds an exercise | session_exercise | `exercise_id`, `source` (suggested, recent, search, catalog), `position` (end, after_current), `block_kind`, `rule_override` |
 | `exercise_removed` | Remove (no logged sets; not offered since D132) | session_exercise | `exercise_id` |
 | `exercise_ended` | End exercise (logged sets kept) | session_exercise | `sets_done`, `sets_planned`, `reason_code`? (only from an applied stop suggestion or pain, D176) |
@@ -6289,9 +6294,7 @@ once: "Sanne sees that you can't make it, and the session leaves your calendar."
 
 ### 28.5 On Today and in Plan
 
-Built, except for the card of the day itself, which comes with the joint plan (28.6).
-
-**Today.** Whatever waits for somebody has a line in a tile of its own above the notices (9.2). The tile never folds away,
+Built. **Today.** Whatever waits for somebody has a line in a tile of its own above the notices (9.2). The tile never folds away,
 because another person is waiting:
 
 | Situation | Line | Action |
@@ -6309,42 +6312,84 @@ plan for you two follows." "Open the visit" goes to its page. A tap on an empty 
 gives "You already train with Sanne that day." A challenge session can be dropped there: it then becomes part of the visit
 (D171). The visit itself cannot be dragged, because its time is agreed with the friend.
 
-**The day itself** (not built): the card carries the visit, with the pill "Today 18:00", the session's name, "With Sanne · ~75
-min", how much of it is together ("Together the whole session." or "Together for 17 of 59 min, close for 22 more."), the
-user's exercises, the chips "Change" and "See the plan", and the button "Start with Sanne".
+**The day itself.** The card carries the visit, whatever the engine would have suggested, because two people have agreed on
+it. It has the pill "Today 18:00", the session's name, "With Sanne · ~75 min", how much of it is together ("Together the
+whole session." or "Together for 17 of 59 min, close for 22 more."), the user's exercises, the chips "Change" and "See the
+plan", and the button "Start with Sanne".
+
+* **The friend has begun.** The card gets the pill "Sanne has started" in `friend`.
+* **After the agreed time** the pill reads "Planned 18:00, still open". A visit that nobody started stays open until the end
+  of its day.
+* **Without a plan** the card shows the user's own session for that time, with the reason there is none ("The plan follows as
+  soon as the phone of Sanne is online.") and the chip "Open the visit". That session still belongs to the visit: the friend
+  sees how far it is.
+* **Another choice.** Whatever the user picks in Change (9.5) takes the card's place when there is no plan. Next to a plan it
+  is a session of its own: the card says "You still train with Sanne at 18:00.", and the tile "With Sanne" leads back.
+* **What goes first.** A running session, a test day, the rest day before a test and a challenge that could not be read keep
+  the card. The visit then has a line in the tile above the notices: "You train with Sanne today at 18:00, but it is your
+  test day."
+* **The start.** The app looks at the server once more, for at most three seconds. When the visit changed a moment ago, nothing
+  starts and the app says "The visit has just changed. Look at it before you start." More than an hour before the agreed time
+  it asks "Start now?" first, because the start fixes the plan of both. Then come the questions of 16.3, and the user's own
+  half of the plan is checked once more by what they answered.
+* The page of the visit (28.4) has the same "Start with Sanne". It leads to Today, because every session starts there, and it
+  goes before a choice the user had made for that day.
 
 ### 28.6 The joint plan (`together.plan`)
 
-Not built. From top to bottom:
+Built, as the page of a visit (28.4) once it has a plan. From top to bottom:
 
 1. The session's name, and "With Sanne · 18:00 · 75 min".
 2. On a day with a challenge session, a switch with "Session A" and "Another session". Only the person whose challenge it
-   is sees it. The line below says what the choice does: "Session A stays as it is, and Sanne trains along with it." or
-   "Session A moves to Saturday."
+   is sees it. The lines below say what the choice does, "Session A stays as it is, and Sanne trains along with it." or
+   "Session A moves to Saturday.", and what the other one would bring: "With another session you would do 52 of 60 min
+   together." The other plan is made only for this line and never leaves the phone. A challenge session that is longer than the
+   agreed time cannot be chosen, and the page says how long it is.
 3. Two lines, one in each colour, that run from the start to the end of the session. They touch while both do the same
-   exercise and drift apart by the levels of 28.1. Below them the start and end time, and the sentence of 28.5.
-4. What was left out: "You wished for pull. It is left out, because your back trained yesterday." The reason is only given
-   for the user's own side; for the friend's side it is "It did not fit the two of you this time."
-5. The user's exercises in order, each with the closeness mark and its sets. Where the friend does something else, a line
-   in `friend` names it: "Sanne: cable crunch, same cable station".
+   exercise and drift apart by the levels of 28.1. Below them the start and end time, and the sentence of 28.5. A change that
+   lasts less than two minutes is not drawn.
+4. What was left out: "You wished for pull. It is left out, because your challenge trains it already." The reason is only given
+   for the user's own side, and only when the part is closed to them that day: its muscles are still recovering, the challenge
+   needs them rested or trains them already, or there is no exercise for it that they can do. Everything else, and always the
+   friend's side, reads "It did not fit the two of you this time."
+5. The user's exercises in order, each with the closeness mark and its sets. Where the friend does something else for three
+   minutes or more, a line in `friend` names it: "Sanne: cable crunch, same cable station". An exercise the friend made
+   themself is "an exercise of their own" (D174).
 
 ### 28.7 In the gym
 
-Not built. The live session (11) gets one line above the set card, in `friendContainer`:
+Built. The live session (11) gets one line above the set card, in `friendContainer`:
 
 | Situation | Line |
 |---|---|
-| Same exercise or same equipment, the user's turn | "Your turn" · "Sanne is resting after set 2" |
+| Same exercise or same equipment, the friend rests and the user does not | "Your turn" · "Sanne is resting after set 2" |
 | The friend is on a set | "Sanne is doing set 1 now" · "Cable crunch, set 1 of 3" |
-| No connection | "No connection to Sanne" · "Set 2 of bench press at 18:15. Your own session goes on." (on `tile`, not in `friend`) |
-| The friend has not started, or has finished | "Sanne has not started yet" · "Sanne is done" |
+| The friend rests | "Sanne is resting after set 1" · "Cable crunch, set 1 of 3" |
+| The friend warms up | "Sanne is warming up" · "Leg press" |
+| The friend has not started | "Sanne has not started yet" · "You can begin on your own." |
+| The friend has finished | "Sanne is done" · "Your own session goes on." |
+| Nothing has been read yet | "With Sanne" · "Their progress shows here." |
+| No connection for twenty seconds | "No connection to Sanne" · "Set 2 of bench press at 18:15. Your own session goes on." |
+| Ten minutes without anything new from the friend's phone | "No news from Sanne" · the same |
 
-The mark at its end shows the closeness of the two current exercises, and the line below the card ("Next: Bulgarian split
-squat") has the mark of the next pair.
+The last two stand on `tile` with a crossed-out cloud, not in `friend`. The mark at the end of the line shows the closeness of
+the two current exercises, and the line below the card ("Next Bulgarian split squat") has the mark of the next pair, as far
+as the plan and what the friend changed can tell.
 
-When the friend swaps or skips an exercise that both have, a sheet asks: "Sanne swapped bench press for the chest press
-machine. Do the same? It suits you as well.", with "Do the same" and "Keep bench press". It does not open while a set is
-being entered or a hold is timed; it waits for the next rest.
+**The question.** When the friend swaps an exercise that the user still has to do, a sheet asks "Sanne swapped bench press for
+the chest press machine" · "Do the same? It suits you as well.", with "Do the same" and "Keep bench press". When that exercise
+does not suit the user, the app offers one on the same equipment: "You could do cable curl on the same cable station.", with
+"Do cable curl". For a skip it is "Sanne skips leg extension" · "Skip it too?", with "Skip it too" and "Keep leg extension",
+and skips that arrive together are one question.
+
+* It comes up in the rest between two sets, or at once when its exercise is on the card and nothing has been entered for it;
+  never during a hold or over another sheet. The change from one side to the other is no rest. Taps in its first half second
+  do nothing, because it comes up by itself. Closing it means "Keep".
+* A yes does what the exercise menu does, with the same Undo (6.5, D176); skips together have one Undo.
+* The app answers "keep" by itself, without asking, when the user does the exercise for a challenge, has done a set of it, does
+  not have it any more, or when there is nothing to offer.
+* What the user changes is told to the friend once its Undo has gone, and never sooner than nine seconds. What they did because
+  the friend did it is not passed on again, and is no sign that they dislike the exercise (ALGORITHMS_PLANNING 11.3).
 
 ### 28.8 Notifications
 

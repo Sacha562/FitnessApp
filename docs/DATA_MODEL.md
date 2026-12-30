@@ -2180,7 +2180,7 @@ The phone keeps the account's visits in the local table `visit` (ANDROID 8.3), f
 
 #### 9.10.4 How the app reads and when rows go
 
-The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, and every ten seconds while the page of a visit is open. A push message and the visit itself, every five seconds while the screen is on, follow with the later build steps (TOGETHER 10). One request reads a visit with all that belongs to it. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, every ten seconds while the page of a visit is open, and every minute while Today shows a visit of that day. In the gym the live screen reads the friend's progress and the changes of that one visit every five seconds while it is on, and nothing when it is off. A push message follows with a later build step (TOGETHER 10). One request reads a visit with all that belongs to it. Skips that a phone tells together go in one insert, so that the other phone reads them together (`created_at` is the time of the request); swaps go one by one. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
 
 ---
 
@@ -2201,7 +2201,7 @@ The ALGORITHMS documents own the full `inputs` / `outputs` / `trace` schemas of 
 | `challenge.contract` | `challenge.contract` | `week:<iso_week>` | After each challenge state change (L2) |
 | `challenge.weekplan` | `challenge.plan` | `week:<iso_week>` | L2 |
 | `challenge.session_plan` | `challenge.materialize` | `session:<uuid>` or `block:<uuid>` | Session start (L6) |
-| `session.plan` | `select` (with `elig`, `order`, `time`) | `block:<uuid>` | General or add-on block build (L6) |
+| `session.plan` | `select` (with `elig`, `order`, `time`), or `together` for the user's half of a joint plan (D171) | `block:<uuid>` | General or add-on block build (L6); the start of a visit |
 | `rx.prescription` | `rx` | `session_exercise:<uuid>` | Per exercise (L6); RULE mode records the model's shadow proposal |
 | `warmup.sets` | `warmup` | `session_exercise:<uuid>` | L6 |
 | `warnings.evaluation` | `warnings` | `session:<uuid>` or `week:<iso_week>` | L6 and weekly |
@@ -2239,7 +2239,7 @@ This list is canonical (C58): every module writes at least these `outputs` keys,
 | `accounting.week` | `groups: {<group_id>: {vhyp_done, vstr_done, fatigue_done, committed}}`; `sets[]: {set_id, credits: {<group_id>: number}}` |
 | `targets.weekly` | `groups: {<group_id>: {goal, target, mrv, cap_s, covered_by_challenge, reentry, deload}}` |
 | `weekplan.plan` | `days[]: {date, kind, type, est_minutes}`; `recommended_n` |
-| `session.plan`, `challenge.session_plan` | `est_min`, `budget_min`, `exercises[]: {exercise_id, sets, est_s}` |
+| `session.plan`, `challenge.session_plan` | `est_min`, `budget_min`, `exercises[]: {exercise_id, sets, est_s}`. With module `together` also `visit: {visit_id, version, plan}`, where `plan` is the whole joint plan as `TogetherJson` (ALGORITHMS_PLANNING 27.7) |
 | `rx.prescription` | `mode`, `sets[]: {set_index, side, target_reps, rir, effective_load_kg}` (`rir` is the target RIR), `caps_applied[]: {type, limit_w, unclamped_w}` (`type` includes `double_one_step` and `rule_excess`, C45), `rir_pred[]`, `scheme: {kind, r_lo, r_hi, r_star, q_star}`, `probe` (ALGORITHMS B9.14, B9.15) |
 | `warnings.evaluation` | `warnings[]: {rule_id, severity, entity, magnitude, evidence_grade, enforced}` (the same list is copied into the envelope column `warnings`) |
 | `today.options` | `options[]: {option_id, session_type, score}`, `rest_advice`, `verdict` (`TRAIN`, `REST_SOFT`, `REST_HARD`), `reasons[]: {code, class}` (C53; spec in ALGORITHMS_PLANNING 9) |

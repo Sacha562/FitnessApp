@@ -2266,6 +2266,7 @@ else:                                                                           
        w: manual add +W_ADD; swap away with a non-external reason −W_SWAP; skip with reason `other` −W_SKIP
        external reasons (never count): occupied, equipment_missing, pain, no_time, feeling_bad, too_tired
        a skip without a reason (Skip exercise, D176) never counts
+       a swap made along with a friend (`via` = `friend`, D174) never counts
    z = clamp(z, −IMPLICIT_CLAMP, +IMPLICIT_CLAMP); tier = neutral; m = 1.0 · (1 + z)    // tier unchanged: no gate effect
 hidden = row?.unavailable_until > today                                               // not a preference; hidden from pools
 prompt "Lower your preference for {exercise}?" when ≥ PROMPT_SWAPS swap-aways with non-external reasons in PROMPT_WINDOW_D
