@@ -6,10 +6,17 @@ import dev.fitnessapp.algo.core.calendar.Marker
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.algo.planning.SessionTagRule
 import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.Places
 import dev.fitnessapp.algo.planning.together.TogetherLane
+import dev.fitnessapp.algo.planning.together.TogetherPlan
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
 import dev.fitnessapp.algo.planning.weekplan.PlanIt
 import dev.fitnessapp.algo.planning.weekplan.PlanItem
+import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.planning.PlanningFacts
+import dev.fitnessapp.app.uidet.OwnSession
+import dev.fitnessapp.data.together.DayChoice
+import dev.fitnessapp.data.together.Visit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -57,6 +64,28 @@ data class PlannedVisit(
             Marker(UUID.nameUUIDFromBytes("$KEY$visitId:$userId".toByteArray(Charsets.UTF_8)).toString(), PlanIt.slotKey(date))
     }
 }
+
+/** What the user chose about the challenge session of the day of this visit; null on a day without one. */
+val Visit.challenge: DayChoice? get() = choice(time.date(PlanningFacts.ZONE))?.takeIf { it.slot != null }
+
+/**
+ * The joint plan that counts: this phone has checked it, and it is for what the user chose about their challenge session. A plan
+ * with that session in it has no type of its own.
+ */
+fun Visit.jointPlan(): TogetherPlan? = checked?.read()?.takeIf { (lanes(it).first.type == null) == (challenge?.stays == true) }
+
+/** What became of the user's own session of [v], while the session [active] is running. */
+suspend fun AppContainer.ownSession(v: Visit, active: String? = null): OwnSession =
+    when (v.own.session?.let { sessionRepository.session(it) }?.takeIf { it.deleted_at == null }?.status) {
+        "finished" -> OwnSession.FINISHED
+        "in_progress" -> OwnSession.RUNNING
+        else -> if (active != null) OwnSession.OTHER else OwnSession.NONE
+    }
+
+/** The equipment that stands in one place, by which the engine tells how close two people are. */
+fun AppContainer.stationTypes(): Set<String> = equipment.types.filter { it.category == "station" }.map { it.key }.toSortedSet()
+
+fun AppContainer.places(): Places = Places(stationTypes(), catalogModel, defaultParams.fork())
 
 /**
  * The week with one visit changed: with [visit] as it would be, or without it when [visit] is null. It is how a visit is planned

@@ -11,6 +11,7 @@ import dev.fitnessapp.data.together.FakeVisitServer.Companion.time
 import dev.fitnessapp.data.together.FakeVisitServer.Companion.uuid
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -192,7 +193,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
     suspend fun inTheGym() {
         val id = agreed(0, 60)
         a.visits.sendInput(a.see(id), 1, input("LEGS"))
-        a.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = false)
+        a.visits.friendNow(id) shouldBe nobody(over = false)
 
         a.visits.sendProgress(id, Progress(GymState.WARMUP))
         b.visits.friendNow(id).let {
@@ -216,31 +217,45 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
         a.visits.friendNow(id).progress.shouldBeNull() // the other one has not started
 
         val swap = GymChange(uuid(), ChangeKind.SWAP, "leg_press_45", "hack_squat")
-        repeat(2) { a.visits.sendChange(id, swap) } // the second time as after a lost answer
+        repeat(2) { a.visits.sendChanges(id, listOf(swap)) } // the second time as after a lost answer
         val skip = GymChange(uuid(), ChangeKind.SKIP, "cable_crunch")
+        val other = GymChange(uuid(), ChangeKind.SKIP, "lying_leg_curl")
         b.visits.sendProgress(id, Progress(GymState.SET, "leg_press_45", 1, 3))
-        b.visits.sendChange(id, skip)
-        a.visits.friendNow(id).asks shouldBe listOf(skip)
-        b.visits.friendNow(id).asks shouldBe listOf(swap)
+        b.visits.sendChanges(id, listOf(skip))
+        b.visits.sendChanges(id, listOf(skip, other)) // one the server has already, and one it has not
+        a.visits.friendNow(id).let {
+            it.asks shouldContainExactlyInAnyOrder listOf(skip, other)
+            it.arrived shouldBe setOf(swap.id)
+        }
+        b.visits.friendNow(id).let {
+            it.asks shouldBe listOf(swap)
+            it.arrived shouldBe setOf(skip.id, other.id)
+        }
         // Whoever changed it cannot answer it, an answer counts once, and one sent again is no error.
         a.visits.answer(swap, same = true, offered = "same")
         b.visits.friendNow(id).asks shouldBe listOf(swap)
         b.visits.answer(swap, same = true, offered = "same")
         b.visits.answer(swap, same = false, offered = "same")
-        b.visits.friendNow(id).asks.shouldBeEmpty()
+        b.visits.friendNow(id).let {
+            it.asks.shouldBeEmpty()
+            it.changes shouldBe listOf(swap)
+        }
         a.visits.answer(skip, same = false, offered = "none")
+        a.visits.friendNow(id).asks shouldBe listOf(other)
 
-        c.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = true)
+        c.visits.friendNow(id) shouldBe nobody(over = true)
         refused { c.visits.sendProgress(id, Progress(GymState.SET)) } shouldBe "no_visit"
-        refused { c.visits.sendChange(id, GymChange(uuid(), ChangeKind.SKIP, "leg_press_45")) } shouldBe "visit_closed"
+        refused { c.visits.sendChanges(id, listOf(GymChange(uuid(), ChangeKind.SKIP, "leg_press_45"))) } shouldBe "visit_closed"
 
         a.visits.sendProgress(id, Progress(GymState.DONE))
         b.visits.friendNow(id).let { it.progress shouldBe Progress(GymState.DONE); it.over shouldBe false }
         b.visits.sendProgress(id, Progress(GymState.DONE))
-        a.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = true)
+        a.visits.friendNow(id) shouldBe nobody(over = true)
         a.see(id).visit.state shouldBe VisitState.DONE
         refused { a.visits.sendProgress(id, Progress(GymState.SET)) } shouldBe "visit_closed"
     }
+
+    private fun nobody(over: Boolean) = FriendNow(null, null, emptyList(), emptySet(), emptySet(), over)
 
     companion object {
         fun input(vararg wish: String) = VisitInput(

@@ -49,6 +49,17 @@ data class PlatformConfig(
     /** D171: quiet time before the visits are read again, and how often while a visit is on the screen. */
     val togetherRefreshDelayMs: Long = 2000,
     val togetherVisitPollS: Int = 10,
+    /** D174: how long a start waits for the server's news of the visit, and from how early on the app asks whether to start already. */
+    val togetherStartWaitMs: Long = 3000,
+    val togetherEarlyMin: Int = 60,
+    /**
+     * D174, in the gym: how often the live session looks where the friend is; after how long without a connection it says so, and
+     * after how long without news of the friend; and how long a swap or skip stays on this phone, so that its Undo is gone by then.
+     */
+    val togetherGymPollS: Int = 5,
+    val togetherCutOffS: Int = 20,
+    val togetherQuietMin: Int = 10,
+    val togetherChangeHoldMs: Long = 9000,
     val sync: SyncConfig = SyncConfig(),
 ) {
     /** Every key of the register with its value, in key order (JCS sorts again). */
@@ -93,8 +104,14 @@ data class PlatformConfig(
             "sync.schemaDriftRetryMin" to JsonPrimitive(sync.schemaDriftRetryMin),
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),
+            "together.changeHoldMs" to JsonPrimitive(togetherChangeHoldMs),
             "together.codePollS" to JsonPrimitive(togetherCodePollS),
+            "together.cutOffS" to JsonPrimitive(togetherCutOffS),
+            "together.earlyMin" to JsonPrimitive(togetherEarlyMin),
+            "together.gymPollS" to JsonPrimitive(togetherGymPollS),
+            "together.quietMin" to JsonPrimitive(togetherQuietMin),
             "together.refreshDelayMs" to JsonPrimitive(togetherRefreshDelayMs),
+            "together.startWaitMs" to JsonPrimitive(togetherStartWaitMs),
             "together.visitPollS" to JsonPrimitive(togetherVisitPollS),
         ),
     )

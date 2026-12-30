@@ -32,6 +32,7 @@ import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitnessTheme
 import dev.fitnessapp.app.uidet.BuiltFacts
 import dev.fitnessapp.app.uidet.OwnFacts
+import dev.fitnessapp.app.uidet.TodayVisit
 import dev.fitnessapp.app.uidet.UiToday
 import dev.fitnessapp.app.uidet.UiTrim
 import io.kotest.matchers.shouldBe
@@ -108,6 +109,31 @@ class TodayScreensTest {
             ),
         ),
     )
+    /** The day of a visit (UX 28.5): with a plan for both, with a challenge session in it, and before there is a plan. */
+    private fun visit(id: String, base: String, visit: TodayVisit, large: Boolean = false, own: OwnFacts? = null) {
+        val c = TodayCases.case(base)
+        shot(id, c.view.copy(hero = UiToday.hero(c.inputs.copy(visit = visit, own = own))), large)
+    }
+
+    @Test fun visitDay() = visit("visit", "gym", VisitDays.free)
+    @Test fun visitDayLarge() = visit("visit", "gym", VisitDays.free, large = true)
+    @Test fun visitDayChallenge() = visit("visit_challenge", "challenge", VisitDays.stays.copy(started = true))
+    @Test fun visitDayChallengeLarge() = visit("visit_challenge", "challenge", VisitDays.stays.copy(started = true), large = true)
+    @Test fun visitDayNoPlan() = visit("visit_no_plan", "gym", VisitDays.noPlan)
+    @Test fun visitDayOwn() = visit("visit_own", "gym", VisitDays.free, own = OwnFacts("Legs", BuiltFacts(45, listOf("Leg press", "Leg curl", "Leg extension", "Calf raise"))))
+
+    @Test
+    fun changeVisit() {
+        val c = TodayCases.case("gym")
+        val i = c.inputs.copy(visit = VisitDays.free)
+        show {
+            ChangeContent(
+                ChangeUi(suggestions = UiToday.suggestions(i), selected = "visit", notToday = UiToday.notToday(i.today!!.excluded, 2, i.now, i.zone), friend = "Sanne"), ChangeActions(),
+            )
+        }
+        compose.onRoot().captureRoboImage("src/test/screenshots/today_change_visit.png")
+    }
+
     @Test fun challengeLarge() = shot("challenge", large = true)
     @Test fun everythingLarge() = shot("everything", large = true)
     @Test fun plannedHardLarge() = shot("planned-hard", large = true)

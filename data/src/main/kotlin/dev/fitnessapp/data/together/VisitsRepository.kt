@@ -15,6 +15,8 @@ import dev.fitnessapp.data.telemetry.TelemetryWriter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +35,8 @@ class VisitsRepository(
     private val ctx: WriteContext,
     private val scheduler: SyncScheduler,
 ) {
+    private val sending = Mutex()
+
     /** The visits of the last days and those ahead, by start time. */
     fun observe(): Flow<List<Visit>> = db.visits().observe().map { rows -> rows.mapNotNull(::read) }.distinctUntilChanged()
 
@@ -86,20 +90,24 @@ class VisitsRepository(
     /** Where the friend is in the gym now. A visit that is gone is over. */
     suspend fun friendNow(visitId: String): FriendNow {
         val me = ctx.requireUser()
-        val row = remote.gym(visitId) ?: return FriendNow(null, null, emptyList(), over = true)
+        val row = remote.gym(visitId) ?: return FriendNow(null, null, emptyList(), emptySet(), emptySet(), over = true)
         val theirs = row.visit_progress.firstOrNull { it.user_id != me }
         val state = theirs?.let { GymState.of(it.state) }
+        val (mine, changed) = row.visit_changes.partition { it.user_id == me }
         return FriendNow(
             progress = state?.let { Progress(it, theirs.exercise, theirs.set_no, theirs.set_count) }, sinceMs = theirs?.updated_at,
-            asks = row.visit_changes.filter { it.user_id != me && it.answer == null }.sortedWith(compareBy({ it.created_at }, { it.id }))
+            changes = changed.sortedWith(compareBy({ it.created_at }, { it.id }))
                 .mapNotNull { r -> ChangeKind.entries.firstOrNull { it.code == r.kind }?.let { GymChange(r.id, it, r.from_exercise, r.to_exercise) } },
+            open = changed.filter { it.answer == null }.map { it.id }.toSet(), arrived = mine.map { it.id }.toSet(),
             over = STATES[row.state] != VisitState.AGREED,
         )
     }
 
-    suspend fun sendProgress(visitId: String, progress: Progress) = remote.sendProgress(visitId, progress)
+    /** One at a time, so that a state that took long to send never arrives after the one that followed it. */
+    suspend fun sendProgress(visitId: String, progress: Progress) = sending.withLock { remote.sendProgress(visitId, progress) }
 
-    suspend fun sendChange(visitId: String, change: GymChange) = remote.sendChange(visitId, change)
+    /** Tells the friend about [changes] that do not follow from each other; they arrive together. */
+    suspend fun sendChanges(visitId: String, changes: List<GymChange>) = remote.sendChanges(visitId, changes)
 
     /**
      * Answers [change] of the friend's. [offered] is what this user could do instead: the `same` as the friend, something

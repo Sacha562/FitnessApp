@@ -101,6 +101,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -139,6 +142,7 @@ import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitType
 import dev.fitnessapp.app.uidet.ChipContext
 import dev.fitnessapp.app.uidet.ChipRoute
+import dev.fitnessapp.app.uidet.UiGym
 import dev.fitnessapp.app.uidet.UiReasonChips
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -205,6 +209,18 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
         view.keepScreenOn = (profile?.keep_screen_on ?: true) || holding
         onDispose { view.keepScreenOn = false }
     }
+
+    // The friend of the visit (UX 28.7). A question about what they changed comes up between two sets and stays until it is answered.
+    val friend by vm.friend.ui.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.friend.watch() } }
+    val ask = friend?.ask
+    var asked by remember { mutableStateOf<String?>(null) }
+    val askNow = ask != null && sheet == null && UiGym.mayAsk(
+        ask, resting = ui.rest?.let { it.purpose == "rest" && it.state == "running" } == true, holding = holding,
+        current = ui.card?.item?.se?.id, touched = ui.card?.let { it.taps > 0 || it.holdPhase != HoldPhase.READY } == true,
+    )
+    LaunchedEffect(ask?.id, askNow) { if (askNow) asked = ask?.id }
 
     // A timer that starts (a hold's lead-in and clock, a timed item's countdown) snaps fully into view, no animation.
     val setScroll = rememberScrollState()
@@ -273,6 +289,7 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
                         Modifier.weight(1f).onGloballyPositioned { revealer.viewport = it }.verticalScroll(setScroll),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        friend?.let { FriendTile(it.name, it.line) }
                         ui.rest?.let { RestCard(c, it, vm) }
                         ui.suggestion?.let { sg -> SuggestionCard(sg, onApply = vm::applySuggestion, onKeep = vm::keepSuggestion, onWhy = { sheet = Sheet.Why(sg.why) }) }
                         if (ui.switchHint) Pill("Switch to your right side", container = Fit.Accent, content = Fit.OnAccent)
@@ -304,6 +321,7 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
                                 onReasons = { sheet = Sheet.Reasons },
                                 marker = ui.warn?.markers?.get("session_exercise:${card.item.se.id}"), reveal = revealer::reveal)
                         }
+                        friend?.let { f -> f.next?.let { NextUpRow(it, f.name) } }
                         Spacer(Modifier.height(2.dp))
                     }
                     // The log row is pinned in the thumb zone (P3, D9); it waits while a rest is counting down, when only
@@ -402,7 +420,9 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
             vm.skipAddOn(code)
             sheet = null
         }
-        null -> {}
+        null -> if (ask != null && ask.id == asked) {
+            FriendSheet(ask, friend!!.name, onAnswer = { same -> vm.answerFriend(ask, same); asked = null }, onLater = { asked = null })
+        }
     }
 }
 

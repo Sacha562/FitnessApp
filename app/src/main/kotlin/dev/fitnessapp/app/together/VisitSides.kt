@@ -1,10 +1,12 @@
 package dev.fitnessapp.app.together
 
+import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.algo.pipeline.SideInput
 import dev.fitnessapp.algo.pipeline.TogetherSides
 import dev.fitnessapp.algo.planning.allocator.SessionType
 import dev.fitnessapp.algo.planning.together.VisitInput
+import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.PlanningFacts
@@ -14,6 +16,7 @@ import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 /**
  * What the plan of a visit needs of this phone's user (ALGORITHMS_PLANNING 27.2), from the same facts as a session alone: the
@@ -27,14 +30,12 @@ object VisitSides {
     suspend fun input(c: AppContainer, visit: PlannedVisit, wish: Set<String>, gym: Set<String>?, host: Boolean): VisitInput = withContext(Dispatchers.Default) {
         val now = c.clock.now()
         val date = visit.date(PlanningFacts.ZONE)
-        val view = VisitView(visit.id, visit.copy(lane = null))
-        val first = WeekPlans.thisWeek(c, now, view)
-        val week = if (first.plan.isoWeek == Week.isoWeek(date)) first else WeekPlans.nextWeek(c, first, now, view)
-        val facts = SessionBuild.facts(c, visit.start, visit.slot, weekPlan = week.plan, view = view).let { f -> if (gym == null) f else f.inGym(gym) }
-        val item = week.plan.days.firstOrNull { it.date == date }?.items?.firstOrNull { if (visit.slot == null) it.key == visit.key else it.kind == WeeklyPlanner.KIND_ADDON && it.slot == visit.slot }
+        val (week, ahead) = week(c, visit, now)
+        val facts = facts(c, visit, week).let { f -> if (gym == null) f else f.inGym(gym) }
+        val item = week.days.firstOrNull { it.date == date }?.items?.firstOrNull { if (visit.slot == null) it.key == visit.key else it.kind == WeeklyPlanner.KIND_ADDON && it.slot == visit.slot }
 
         val session = visit.slot?.let { slot ->
-            val f = ChallengeWeek.project(c, c.challenges.folded(visit.enrollmentId!!), now, if (week === first) 0 else 1)
+            val f = ChallengeWeek.project(c, c.challenges.folded(visit.enrollmentId!!), now, ahead)
             c.challengeSessions.materialize(f, slot, date, visit.minutes)
         }
         val after = session?.addOnCapacityMin?.takeIf { session.addOnOffered }
@@ -55,4 +56,37 @@ object VisitSides {
         )
         VisitInput(side, if (host) c.selection.stations() else null)
     }
+
+    /**
+     * Why the user's own half of a joint plan has none of [parts], as an engine reason code per part, for the parts whose muscles
+     * are all closed to them at that time (UX 28.6). For any other part the two only found no room.
+     */
+    suspend fun closed(c: AppContainer, visit: PlannedVisit, parts: List<String>): Map<String, String> = withContext(Dispatchers.Default) {
+        if (parts.isEmpty()) return@withContext emptyMap()
+        val facts = facts(c, visit, week(c, visit, c.clock.now()).first)
+        val goals = facts.week.targets.groups
+        parts.mapNotNull { part ->
+            val type = SessionType.of(part)
+            val req = (if (visit.slot == null) SessionBuild.request(facts, type, visit.minutes.toDouble()) else SessionBuild.addOnRequest(c, facts, type, visit.minutes.toDouble())) ?: return@mapNotNull null
+            val why = SessionBuild.allocate(c, req).dropped.associate { it.group to it.reason }
+            val codes = Groups.FAMILIES.getValue(part).filter { g -> goals[g]?.let { it.status != "skip" } == true }.map { g ->
+                // After a challenge session the allocation does not even look at the groups that session keeps for itself.
+                why[g] ?: if (req.addOn == null || g !in req.forbiddenGroups) null else if (goals.getValue(g).status == "covered") COVERED else "PROTECT_REST"
+            }
+            codes.firstOrNull()?.takeIf { codes.all { it in CLOSED } }?.let { part to it }
+        }.toMap()
+    }
+
+    /** The plan of the week of [visit] without its own sets, and how many weeks ahead that is. */
+    private suspend fun week(c: AppContainer, visit: PlannedVisit, now: Instant): Pair<WeekPlan, Int> {
+        val first = WeekPlans.thisWeek(c, now, view(visit))
+        return if (first.plan.isoWeek == Week.isoWeek(visit.date(PlanningFacts.ZONE))) first.plan to 0 else WeekPlans.nextWeek(c, first, now, view(visit)).plan to 1
+    }
+
+    private suspend fun facts(c: AppContainer, visit: PlannedVisit, week: WeekPlan) = SessionBuild.facts(c, visit.start, visit.slot, weekPlan = week, view = view(visit))
+
+    private fun view(visit: PlannedVisit) = VisitView(visit.id, visit.copy(lane = null))
+
+    private const val COVERED = "COVERED_BY_CHALLENGE"
+    private val CLOSED = setOf("RECOVERING", "PROTECT_REST", COVERED, "NO_ELIGIBLE_EXERCISE")
 }

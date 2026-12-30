@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -198,11 +201,16 @@ fun NoFriendsButton(access: FriendAccess, onSetUpAccount: () -> Unit, onSignIn: 
     if (access == FriendAccess.SIGNED_OUT) PrimaryButton("Sign in", onSignIn, Modifier.fillMaxWidth())
 }
 
-/** A friend as a circle with their first letter, in the friend's colour (UX 28.1). */
+/** A friend as a circle with their first letter, in the friend's colour (UX 28.1); [solid] on a surface that has that colour itself. */
 @Composable
-fun FriendInitial(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp, style: TextStyle = MaterialTheme.typography.titleMedium) {
-    Box(modifier.size(size).clip(CircleShape).background(Fit.FriendContainer).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-        // The first character as people see it, also when it is an emoji of two code units.
-        Text(name.take(Character.charCount(name.codePointAt(0))).uppercase(), style = style, color = Fit.Friend, maxLines = 1)
+fun FriendInitial(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp, style: TextStyle = MaterialTheme.typography.titleMedium, solid: Boolean = false) {
+    val d = LocalDensity.current
+    // More a picture than a text: at a large text size the letter grows only as far as the circle goes.
+    val scale = minOf(d.fontScale, maxOf(1f, size.value / style.lineHeight.value))
+    Box(modifier.size(size).clip(CircleShape).background(if (solid) Fit.Friend else Fit.FriendContainer).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+            // The first character as people see it, also when it is an emoji of two code units.
+            Text(name.take(Character.charCount(name.codePointAt(0))).uppercase(), style = style, color = if (solid) Fit.OnFriend else Fit.Friend, maxLines = 1)
+        }
     }
 }

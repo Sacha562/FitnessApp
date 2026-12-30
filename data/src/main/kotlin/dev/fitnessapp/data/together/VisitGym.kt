@@ -26,7 +26,19 @@ data class GymChange(val id: String, val kind: ChangeKind, val from: String, val
 }
 
 /**
- * The friend's side of a visit as the server has it: where they are ([progress], since [sinceMs]; null before they start) and
- * which of their changes this user has not answered yet. [over] says that the visit has ended.
+ * A visit while the two train, as the server has it: where the friend is ([progress], since [sinceMs]; null before they start) and
+ * what they changed, in order.
  */
-data class FriendNow(val progress: Progress?, val sinceMs: Long?, val asks: List<GymChange>, val over: Boolean)
+data class FriendNow(
+    val progress: Progress?,
+    val sinceMs: Long?,
+    val changes: List<GymChange>,
+    /** The ids of those that this user has not answered yet. */
+    val open: Set<String>,
+    /** The ids of this user's own changes that have arrived. */
+    val arrived: Set<String>,
+    /** The visit has ended. */
+    val over: Boolean,
+) {
+    val asks: List<GymChange> get() = changes.filter { it.id in open }
+}

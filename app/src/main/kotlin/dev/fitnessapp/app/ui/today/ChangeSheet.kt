@@ -67,6 +67,8 @@ data class ChangeUi(
     val chips: List<TimeChip> = emptyList(),
     val chip: TimeChip? = null,
     val instead: String? = null,
+    /** The friend of the visit that today's card is about; null when a visit can still be planned for today. */
+    val friend: String? = null,
     val canPlan: Boolean = false,
     /** The way back to the day's own card after a choice on a rest or done day: "Rest after all". */
     val undo: String? = null,
@@ -101,7 +103,7 @@ fun ChangeContent(u: ChangeUi, a: ChangeActions) = SheetColumn {
     TileLabel("Something else", Modifier.padding(top = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         u.instead?.let { IconChip("Do $it today", null, a.instead) }
-        IconChip("With a friend", Icons.Rounded.Group, a.friend)
+        IconChip(u.friend?.let { "Visit with $it" } ?: "With a friend", Icons.Rounded.Group, a.friend)
         IconChip("Empty session", null, a.empty)
         IconChip("Repeat past session", null, a.repeat)
     }

@@ -95,6 +95,8 @@ class SelectionFacts(private val db: FitnessDatabase, private val catalog: () ->
             }
             // A repeat's copied exercises are logged as `exercise_added` with source `repeat`: not a manual add.
             if (kind == PrefEventKind.ADDED && s("source") != "catalog") continue
+            // A swap that follows a friend is about staying together, not about the exercise (D174).
+            if (kind == PrefEventKind.SWAPPED_AWAY && s("via") == "friend") continue
             val slug = exerciseId?.let { cat.byId(it)?.slug } ?: continue
             out.getOrPut(slug) { ArrayList() } += PrefEvent(kind, reason, localDate(ev))
         }

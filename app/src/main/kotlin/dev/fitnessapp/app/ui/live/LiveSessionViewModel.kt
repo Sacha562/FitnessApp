@@ -1,6 +1,8 @@
 package dev.fitnessapp.app.ui.live
 
 import dev.fitnessapp.app.platform.AppClock
+import dev.fitnessapp.app.together.LiveFriend
+import dev.fitnessapp.app.together.OwnNow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.fitnessapp.algo.core.load.LoadMode
@@ -15,11 +17,13 @@ import dev.fitnessapp.algo.selection.substitute.SubSessionItem
 import dev.fitnessapp.algo.selection.substitute.Substitute
 import dev.fitnessapp.algo.selection.catalog.CatalogExercise
 import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.Together
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.format.Numbers
 import dev.fitnessapp.app.notify.SessionNotificationText
 import dev.fitnessapp.app.session.SessionService
+import dev.fitnessapp.app.together.stationTypes
 import dev.fitnessapp.algo.prescription.autoreg.SuggestionKind
 import dev.fitnessapp.algo.prescription.warnings.Warning
 import dev.fitnessapp.app.format.WarnTexts
@@ -31,6 +35,7 @@ import dev.fitnessapp.app.uidet.ChipContext
 import dev.fitnessapp.app.uidet.ChipSet
 import dev.fitnessapp.app.uidet.Deviation
 import dev.fitnessapp.app.uidet.ExerciseFlags
+import dev.fitnessapp.app.uidet.GymAsk
 import dev.fitnessapp.app.uidet.HistorySet
 import dev.fitnessapp.app.uidet.PrefillContext
 import dev.fitnessapp.app.uidet.PrefillSource
@@ -49,6 +54,7 @@ import dev.fitnessapp.data.engine.RxSlot
 import dev.fitnessapp.data.engine.RxTarget
 import dev.fitnessapp.data.engine.Suggestion
 import dev.fitnessapp.data.engine.WarmupTarget
+import dev.fitnessapp.data.db.entity.SessionBlockEntity
 import dev.fitnessapp.data.db.entity.SessionExerciseEntity
 import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
@@ -285,6 +291,9 @@ data class RuleLine(val seId: String, val app: dev.fitnessapp.algo.challenge.mat
 class LiveSessionViewModel(private val c: AppContainer, private val sessionId: String) : ViewModel() {
     private val _ui = MutableStateFlow(LiveUi())
     val ui: StateFlow<LiveUi> = _ui
+
+    /** The friend of the visit this session belongs to, if it does (D174). */
+    val friend = LiveFriend(c, sessionId).also(::addCloseable)
     private val params get() = c.params.fork()
     /** D112: starts from the exercise the user was on when the screen was last left (minimise, process death). */
     private var focusOverride: String? = c.liveFocus.load(sessionId)
@@ -498,6 +507,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
             )
         }
         updateNotification(snap.s, card)
+        friend.mine(OwnNow.of(c.catalog, snap.s, snap.exs, items, card?.item, card?.warmup == true, activeRest))
         // D129 (3): refit a new next working set at once instead of at the next tick; D140: also when the rest timer changes.
         if (card != null && (card.slotKey != old?.slotKey || restChanged) && !card.warmup && card.workIndex >= 2) {
             viewModelScope.launch { runCatching { refitForRest() } }
@@ -1573,7 +1583,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     }
 
     // Skip and End release a list-tap focus on the item before the write, so the rebuild it triggers moves on.
-    fun skip(seId: String, reason: String, position: Int): Job {
+    fun skip(seId: String, reason: String? = null, position: Int? = null): Job {
         focusOverride = releaseFocus(focusOverride, seId)
         return viewModelScope.launch { c.sessionRepository.skip(seId, reason, position) }
     }
@@ -1644,13 +1654,17 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         if (!challengeOpen && b.status == "planned" && rows.none { it.sets.isNotEmpty() } && !addOnLiveDone && s.status == "in_progress" && family != null) {
             addOnLiveDone = true
             val cap = liveCapacity(s)
-            if (cap != null && cap >= params.int("time.min_addon_min")) viewModelScope.launch { rebuildAddOn(family, cap, "no_time", live = true) }
+            if (cap != null && cap >= params.int("time.min_addon_min") && !plannedForTwo(b)) viewModelScope.launch { rebuildAddOn(family, cap, "no_time", live = true) }
         }
         return AddOnUi(
             b.id, b.status, family, addOnChoices.orEmpty(), kotlin.math.round(LiveTime.remainingMin(rows, c.catalogModel, params)).toInt(),
             rows.firstOrNull()?.se?.id, addOnWorking,
         )
     }
+
+    /** The friend of a visit counts on this add-on, so the time that is left does not change it (D172). */
+    private suspend fun plannedForTwo(b: SessionBlockEntity): Boolean =
+        b.recommendation_id?.let { c.db.recommendations().byIds(listOf(it)).firstOrNull()?.module_id } == Together.ref.id.value
 
     /** The add-on type its exercises train: legs, push, both, or core (D62). */
     private fun addOnFamily(rows: List<ExerciseItem>): SessionType? {
@@ -1813,7 +1827,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
      */
     fun doNowTarget(seId: String): ExerciseItem? {
         val items = _ui.value.items
-        val stations = c.equipment.types.filter { it.category == "station" }.map { it.key }.toSet()
+        val stations = c.stationTypes()
         val order = items.mapIndexed { i, it ->
             val pinned = it.se.challenge_item_key != null && challenge != null
             SubSessionItem(
@@ -1871,6 +1885,27 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     }
 
     fun dismissSwapUndo() = _ui.update { it.copy(swapUndo = null) }
+
+    /** The answer to a question about what the friend changed (D174). A yes changes this session like a swap or skip of the user's own. */
+    fun answerFriend(ask: GymAsk, same: Boolean) = viewModelScope.launch { friend.answer(ask) { if (same) follow(ask) else null } }
+
+    /** The ids of the changes that came out of it; null when the exercise has been begun in the meantime. */
+    private suspend fun follow(ask: GymAsk): Set<String>? {
+        val slug = ask.to ?: return ask.rows.onEach {
+            focusOverride = releaseFocus(focusOverride, it)
+            c.sessionRepository.skip(it)
+        }.map(OwnNow::skipId).toSet()
+        val row = ask.rows.first()
+        val to = c.catalog.bySlug(slug) ?: return null
+        val r = c.sessionRepository.swap(row, to, null, null, null, "friend") ?: return null
+        // It may be an exercise for later: only the one on the card gives its place to the new one.
+        if (_ui.value.focusedId == row) {
+            focusOverride = r.first
+            focusVia = "auto"
+        }
+        _ui.update { it.copy(swapUndo = SwapUndo(r.first, r.second, to.nameEn, AppClock.nowMs())) }
+        return setOf(r.first)
+    }
 
     /** A new order of the session's exercises (UX 11.4): long-press drag on the Schedule view (`drag`). */
     fun reorder(ids: List<String>, movedId: String, via: String) = viewModelScope.launch {

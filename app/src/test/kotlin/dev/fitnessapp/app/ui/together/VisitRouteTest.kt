@@ -207,14 +207,18 @@ class VisitRouteTest {
         press("90 min")
         await("Suggest 90 min")
         press(hasContentDescription("Back"))
-        await("You train with Sanne on Thursday at 18:00 for 75")
+        await("With Sanne · 18:00 · 75")
         closed shouldBe false
         press("Change")
         await(word("Length", "75 min"))
         press(word("What you would like", "anything"))
         press("Core")
         press("Save")
-        await("You would like core.")
+        // The wish needs nobody's yes, and the plan is made again with it.
+        await("the wish") { runBlocking { phone.visit(id) }.own.wish == setOf("CORE") }
+        beside { c.visitSync.refresh() }
+        beside { phone.visit(id) }.checked?.version shouldBe 2
+        await("With Sanne · 18:00 · 75")
         press(hasContentDescription("Back"))
         await("the page to close") { closed }
     }

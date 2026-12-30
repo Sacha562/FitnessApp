@@ -35,6 +35,7 @@ object Fit {
     val Friend = Color(0xFF6FDDB9)
     val OnFriend = Color(0xFF06281E)
     val FriendContainer = Color(0xFF223437)
+    val OnFriendContainer = Color(0xFFB9D9D0)
 
     /** Muscle map silhouettes (UX 4.1). */
     val MapBase = Color(0xFF262C3A)

@@ -149,6 +149,8 @@ private fun MainNav(
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // A day tapped in Today's week strip: the Plan tab opens at that week with the day marked (UX 9.7, D82, D114).
     var weekFocus by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    // "Start with Sanne" on the page of a visit: Today starts it, as every session (UX 28.4).
+    var startVisit by remember { mutableStateOf<String?>(null) }
     val pending by route.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -259,7 +261,7 @@ private fun MainNav(
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
                             onSignIn = { openSignIn() }, onOpenChallenges = { push(AppKey.Challenges) },
                             syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove, signedOut = signedOut,
-                            onInvite = ::invite, onOpenVisit = { push(AppKey.Visit(it)) },
+                            onInvite = ::invite, onOpenVisit = { push(AppKey.Visit(it)) }, startVisit = startVisit, onStartUsed = { startVisit = null },
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })
                         Tab.PLAN -> dev.fitnessapp.app.ui.week.PlanRoute(
@@ -350,6 +352,12 @@ private fun MainNav(
                 VisitRoute(
                     c, k.visitId, k.date?.let(java.time.LocalDate::parse), access, onClose = { pop() }, onAddFriend = { push(AppKey.AddFriend) },
                     onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
+                    onStart = { id ->
+                        while (backStack.size > 1) pop()
+                        tab = Tab.TODAY
+                        startVisit = id
+                    },
+                    onOpenSession = { openSession(it, "visit") },
                 )
             }
             entry<AppKey.SessionDetail> { k ->

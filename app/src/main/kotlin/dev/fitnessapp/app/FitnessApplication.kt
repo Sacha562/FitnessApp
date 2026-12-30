@@ -21,6 +21,7 @@ import android.util.Log
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -111,6 +112,12 @@ class FitnessApplication : Application(), Configuration.Provider {
                         // D171: what was trained changes what the plan of a visit needs.
                         container.visitSync.request()
                     }
+                }
+            }
+            // D174: the friend of a visit sees that the user's session is over, however it ended.
+            stepS("visits") {
+                container.appScope.launch {
+                    container.sessionRepository.observeActive().map { it?.id }.distinctUntilChanged().drop(1).collect { container.visitSync.request(0) }
                 }
             }
             stepS("reminders") {

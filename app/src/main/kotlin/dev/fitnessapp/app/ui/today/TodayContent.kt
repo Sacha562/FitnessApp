@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -131,6 +132,8 @@ data class TodayView(
 class TodayActions(
     val main: () -> Unit = {},
     val change: () -> Unit = {},
+    /** The page of the visit with a friend that the card is about. */
+    val visit: () -> Unit = {},
     val instead: () -> Unit = {},
     val summary: () -> Unit = {},
     val retry: () -> Unit = {},
@@ -302,6 +305,7 @@ private fun Hero(v: TodayView, a: TodayActions, modifier: Modifier) {
                         PillTone.PLAIN -> Pill(p.text)
                         PillTone.ACCENT -> Pill(p.text, container = Fit.Accent, content = Fit.OnAccent)
                         PillTone.SAFETY -> Pill(p.text, container = Fit.SafetyContainer, content = Fit.Safety)
+                        PillTone.FRIEND -> Pill(p.text, container = Fit.FriendContainer, content = Fit.Friend)
                     }
                 }
             }
@@ -371,6 +375,7 @@ private fun HeroChips(v: TodayView, a: TodayActions, folds: Boolean, open: Boole
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (folds) IconChip(if (open) "Hide" else if (h.exercises.size == 1) "1 exercise" else "${h.exercises.size} exercises", if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, onFold, end = true)
         if (h.canChange) IconChip("Change", Icons.Rounded.Tune, a.change)
+        h.visit?.let { IconChip(it, null, a.visit) }
         if (instead != null) IconChip("Do $instead today", null, a.instead)
         if (h.kind == TodayKind.DONE) IconChip("See summary", null, a.summary)
         if (h.kind == TodayKind.ERROR) IconChip("Try again", Icons.Rounded.Refresh, a.retry)
@@ -517,6 +522,7 @@ private fun glyph(k: TodayKind): ImageVector = when (k) {
     TodayKind.TEST -> Icons.Rounded.Flag
     TodayKind.DONE -> Icons.Rounded.Check
     TodayKind.SETUP -> Icons.Rounded.TrackChanges
+    TodayKind.VISIT -> Icons.Rounded.Group
     else -> Icons.Rounded.FitnessCenter
 }
 

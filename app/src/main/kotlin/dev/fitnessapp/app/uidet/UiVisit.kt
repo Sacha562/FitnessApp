@@ -2,6 +2,8 @@ package dev.fitnessapp.app.uidet
 
 import dev.fitnessapp.app.together.DayBlock
 import dev.fitnessapp.app.together.VisitDay
+import dev.fitnessapp.app.uidet.Words.clock
+import dev.fitnessapp.app.uidet.Words.list
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.Visit
@@ -64,11 +66,17 @@ enum class VisitStage {
     OVER,
 }
 
-enum class VisitAct { ADD_FRIEND, ASK, YES, SUGGEST, SAVE, EDIT, PICK_DAY, DECLINE, CANCEL, KEEP, KEEP_TIME, CLOSE }
+enum class VisitAct { ADD_FRIEND, ASK, YES, SUGGEST, SAVE, EDIT, PICK_DAY, DECLINE, CANCEL, KEEP, KEEP_TIME, START, RESUME, CLOSE }
 
 data class VisitButton(val text: String, val act: VisitAct, val enabled: Boolean = true)
 
-/** One visit page: its sentences, what is worth knowing about them, and at most three buttons (UX 28.3, 28.4). */
+/** The switch on a day with a challenge session [slot] (UX 28.6): it stays, or with [other] another session takes its place. */
+data class VisitSwitch(val slot: String, val other: Boolean, val lines: List<String>)
+
+/** The joint plan at the top of the page: the session's name, and with whom, when and how long. */
+data class VisitPlan(val title: String, val line: String, val plan: PlanUi)
+
+/** One visit page: its sentences, what is worth knowing about them, and at most three buttons (UX 28.3, 28.4, 28.6). */
 data class VisitPage(
     val stage: VisitStage = VisitStage.LOADING,
     val pill: String? = null,
@@ -79,6 +87,9 @@ data class VisitPage(
     val hint: String? = null,
     val second: VisitButton? = null,
     val quiet: VisitButton? = null,
+    /** Takes the place of the sentences as soon as there is one. */
+    val plan: VisitPlan? = null,
+    val switch: VisitSwitch? = null,
 )
 
 data class VisitChip(val key: String, val text: String, val selected: Boolean, val enabled: Boolean = true)
@@ -108,6 +119,14 @@ sealed interface SessionMove {
     data object LeftOut : SessionMove
 }
 
+/** The user's own session of a visit. */
+enum class OwnSession {
+    NONE, RUNNING, FINISHED,
+
+    /** A session that does not belong to the visit is running. */
+    OTHER,
+}
+
 /** Everything the page reads; the view model gathers it, [UiVisit] decides. */
 data class VisitFacts(
     val now: Instant,
@@ -127,6 +146,12 @@ data class VisitFacts(
     val move: SessionMove = SessionMove.Unknown,
     /** A plan is being made now. */
     val working: Boolean = false,
+    /** The server could not be reached just now. */
+    val offline: Boolean = false,
+    /** The name of the user's own session, and the joint plan once there is one that counts. */
+    val title: String = "",
+    val plan: PlanUi? = null,
+    val mine: OwnSession = OwnSession.NONE,
     /** The time of a visit that is off can become a session of the user's own. */
     val canKeep: Boolean = false,
     /** That has happened. */
@@ -187,7 +212,16 @@ object UiVisit {
 
     /** The user's own part with the choices of [d]. */
     fun own(before: OwnPart, d: VisitDraft, day: VisitDay?): OwnPart =
-        before.copy(wish = d.wish, days = before.days + (d.day.toString() to (day?.choice() ?: DayChoice()).let { it.copy(other = d.other && it.slot != null) }))
+        before.with(d.wish, before.days + (d.day.toString() to (day?.choice() ?: DayChoice()).let { it.copy(other = d.other && it.slot != null) }))
+
+    /** [before] with another choice about the challenge session of [day]. */
+    fun own(before: OwnPart, day: LocalDate, other: Boolean): OwnPart {
+        val choice = before.days[day.toString()] ?: return before
+        return before.with(before.wish, before.days + (day.toString() to choice.copy(other = other && choice.slot != null)))
+    }
+
+    /** That nothing suited both says nothing about another wish or choice. */
+    private fun OwnPart.with(wish: Set<String>, days: Map<String, DayChoice>) = copy(wish = wish, days = days, noPlan = noPlan && wish == this.wish && days == this.days)
 
     /** The start times around the usual one of [day] that are still to come. */
     private fun times(day: VisitDay, now: Instant, zone: ZoneId): List<LocalTime> {
@@ -222,10 +256,11 @@ object UiVisit {
         if (v == null) return if (f.draft == null) VisitPage() else make(f, f.draft, friend)
         val state = v.stateAt(f.now.toEpochMilli())
         val asked = v.asked?.takeIf { v.answerable(f.now.toEpochMilli()) }
+        // The whole day long somebody can still start, as with any session that was planned.
+        val past = asked == null && v.time.date(f.zone).isBefore(f.today) && f.mine != OwnSession.RUNNING
         return when {
-            state == VisitState.CLOSED || state == VisitState.DONE || (asked == null && !v.time.end.isAfter(f.now)) -> over(f, v, friend)
-            v.startedMs != null -> VisitPage(VisitStage.AGREED, pill = "Today", sentences = listOf(VisitSentence("You train with $friend now.")))
-            f.editing -> if (f.draft == null) VisitPage() else edit(f, v, f.draft, asked, friend)
+            state == VisitState.CLOSED || state == VisitState.DONE || f.mine == OwnSession.FINISHED || past -> over(f, v, friend)
+            f.editing && v.startedMs == null -> if (f.draft == null) VisitPage() else edit(f, v, f.draft, asked, friend)
             asked == null -> agreed(f, v, friend)
             v.askedBy == Who.ME -> wait(f, v, asked, friend)
             f.draft == null -> VisitPage()
@@ -298,32 +333,83 @@ object UiVisit {
         )
     }
 
+    /** An agreed visit until it is over: its joint plan (28.6), or why there is none, and on the day itself the start. */
     private fun agreed(f: VisitFacts, v: Visit, friend: String): VisitPage {
         val date = v.time.date(f.zone)
-        val stays = v.choice(date)
-        val status = when {
-            v.needsUpdate -> "The app of $friend is newer than yours. Update your app to see the plan."
-            v.checked != null -> null
-            f.working -> "Working out the best session for you two…"
-            v.own.noPlan -> "Nothing suits you both in ${v.time.minutes} min. Suggest a longer visit, or change what you would like."
-            else -> "The plan follows as soon as the phone of $friend is online."
-        }
+        val running = f.mine == OwnSession.RUNNING
+        val started = v.startedMs != null || running
+        val elsewhere = f.mine == OwnSession.OTHER && date == f.today
+        val closed = f.days?.firstOrNull { it.date == date }?.takeIf { it.closed }
+        val choice = v.choice(date)?.takeIf { !started && it.slot != null }
+        // A session that takes longer than the visit cannot stay in it.
+        val need = choice?.takeIf { it.other }?.let { f.needs[date] }?.takeIf { it > v.time.minutes }
         return VisitPage(
-            VisitStage.AGREED, "Agreed",
-            listOfNotNull(
-                VisitSentence("You train with $friend ${whole(v.time, f)}."), VisitSentence("You would like ${wish(v.own.wish)}.", quiet = true),
-                stays?.slot?.let { VisitSentence("Session $it ${stay(stays.other, f.move, f.today)}.", quiet = true) },
+            VisitStage.AGREED,
+            pill = when {
+                running -> "You train now"
+                begun(v) -> "$friend has started"
+                f.plan != null -> day(date, f.today).replaceFirstChar(Char::uppercase)
+                else -> "Agreed"
+            },
+            sentences = if (f.plan != null) emptyList() else listOf(VisitSentence("You train with $friend ${whole(v.time, f)}."), VisitSentence("You would like ${wish(v.own.wish)}.", quiet = true)),
+            plan = f.plan?.let { VisitPlan(f.title, "With $friend · ${clock(v.time, f.zone)} · ${v.time.minutes} min", it) },
+            switch = choice?.takeIf { need == null }?.slot?.let { VisitSwitch(it, choice.other, listOfNotNull(choiceLine(it, choice.other, f, friend), otherwise(v, it, choice.other))) },
+            notes = listOfNotNull(
+                f.days?.firstOrNull { it.date == date }?.let { blocked(it, f.today) },
+                need?.let { "${choiceLine(choice.slot!!, true, f, friend)} It takes $it min, and this visit ${v.time.minutes}." },
+                if (f.plan == null) noPlan(v, friend, f.now, running, f.working, f.offline) else null,
+                if (elsewhere) "You have another session open. Finish it before you start with $friend." else null,
             ),
-            listOfNotNull(f.days?.firstOrNull { it.date == date }?.let { blocked(it, f.today) }, status),
-            second = VisitButton("Change", VisitAct.EDIT), quiet = VisitButton("Cancel the visit", VisitAct.CANCEL),
+            main = when {
+                running || elsewhere -> VisitButton("Open your session", VisitAct.RESUME)
+                date == f.today && closed == null -> VisitButton("Start with $friend", VisitAct.START)
+                else -> null
+            },
+            hint = if (date == f.today && closed == null && !running && !elsewhere && f.plan == null) "Without a plan you start a session of your own." else null,
+            second = if (started) null else VisitButton("Change", VisitAct.EDIT), quiet = if (running) null else VisitButton("Cancel the visit", VisitAct.CANCEL),
         )
+    }
+
+    /** The friend has begun. After a session of the user's own that they gave up nobody can tell who it was. */
+    fun begun(v: Visit): Boolean = v.startedMs != null && v.own.session == null
+
+    /**
+     * Why an agreed visit has no joint plan that counts, here and on Today. With somebody at work already ([running]: the user)
+     * the plan stands as it is, or there is none.
+     */
+    fun noPlan(v: Visit, friend: String, now: Instant, running: Boolean, working: Boolean, offline: Boolean): String = when {
+        v.needsUpdate -> "The app of $friend is newer than yours. Update your app to see the plan."
+        v.startedMs != null || running -> v.current.let { plan ->
+            if (plan == null) "There is no plan for you two."
+            else if (plan.version == v.own.refused) "The plan for you two does not suit you any more."
+            else "The plan follows in a moment."
+        }
+        !v.time.end.isAfter(now) -> "There is no plan for you two."
+        v.own.noPlan -> "Nothing suits you both in ${v.time.minutes} min. Suggest a longer visit, or change what you would like."
+        offline -> "No connection. The plan follows as soon as you are online."
+        // A plan that was checked and does not count any more was made for another choice of the user's.
+        working || v.checked != null || (v.own.refused != null && v.own.refused == v.current?.version) -> "Working out the best session for you two…"
+        else -> "The plan follows as soon as the phone of $friend is online."
+    }
+
+    private fun choiceLine(slot: String, other: Boolean, f: VisitFacts, friend: String): String =
+        if (other) "Session $slot ${stay(true, f.move, f.today)}." else "Session $slot stays as it is, and $friend trains along with it."
+
+    /** What the other choice about the challenge session would bring; null until it is known, and when it would bring nothing. */
+    private fun otherwise(v: Visit, slot: String, other: Boolean): String? {
+        val o = v.own.otherChoice?.takeIf { it.total > 0 && it.from == (v.checked?.from ?: v.own.madeFrom) } ?: return null
+        return (if (other) "With session $slot" else "With another session") + when (o.together) {
+            0 -> " you would do nothing together."
+            o.total -> " you would be together the whole time."
+            else -> " you would do ${o.together} of ${o.total} min together."
+        }
     }
 
     private fun over(f: VisitFacts, v: Visit, friend: String): VisitPage {
         val at = "${on(v.time.date(f.zone), f.today)} at ${clock(v.time, f.zone)}"
         val off = v.state == VisitState.CLOSED && v.closedBy == Who.FRIEND
         val first = when {
-            v.state == VisitState.DONE || v.startedMs != null -> "You trained with $friend $at."
+            v.state == VisitState.DONE || f.mine == OwnSession.FINISHED -> "You trained with $friend $at."
             off -> "$friend can't make it $at."
             v.closedBy == Who.ME -> if (v.invited || v.agreedTerms != null) "You cancelled the visit with $friend." else "You said no to $friend."
             v.stands -> "You wanted to train with $friend $at."
@@ -446,11 +532,18 @@ object UiVisit {
         }
     }
 
+    /** What Today says about an agreed visit of today that its card cannot be about, because of [block] or for another reason. */
+    fun aside(friend: String, start: Instant, block: DayBlock?, zone: ZoneId): String = "You train with $friend today at ${clock(start.atZone(zone).toLocalTime())}" + when (block) {
+        DayBlock.Test -> ", but it is your test day."
+        DayBlock.RestBeforeTest -> ", but it is the rest day before your test."
+        else -> "."
+    }
+
     /** A line of the friends page: when, and how it stands. Null for a visit that is over. */
     fun row(v: Visit, friend: String, now: Instant, zone: ZoneId): Pair<String, String>? {
         val f = VisitFacts(now, zone, friend)
         val asked = v.asked?.takeIf { v.answerable(now.toEpochMilli()) }
-        if (v.state == VisitState.CLOSED || v.state == VisitState.DONE || (asked == null && !(v.stands && v.time.end.isAfter(now)))) return null
+        if (v.state == VisitState.CLOSED || v.state == VisitState.DONE || (asked == null && !(v.stands && !v.time.date(zone).isBefore(f.today)))) return null
         val status = when {
             asked == null -> "With $friend, ${v.time.minutes} min"
             v.askedBy == Who.ME -> "Waiting for $friend"
@@ -510,8 +603,6 @@ object UiVisit {
 
     private fun clock(t: VisitTime, zone: ZoneId): String = clock(t.start.atZone(zone).toLocalTime())
 
-    private fun clock(t: LocalTime): String = "%02d:%02d".format(Locale.ROOT, t.hour, t.minute)
-
     /** "today", "tomorrow", "Thursday" in the coming days, and with the date after that. */
     fun day(d: LocalDate, today: LocalDate): String = when (ChronoUnit.DAYS.between(today, d)) {
         0L -> NEAR_DAYS[0]
@@ -529,8 +620,6 @@ object UiVisit {
 
     /** "legs and push"; "anything" without a wish. */
     fun wish(parts: Set<String>): String = list(SessionNames.PARTS.filter { it in parts }.map { SessionNames.part(it).lowercase() }).ifEmpty { "anything" }
-
-    private fun list(items: List<String>): String = if (items.size < 2) items.firstOrNull().orEmpty() else items.dropLast(1).joinToString(", ") + " and " + items.last()
 
     private val NEAR_DAYS = listOf("today", "tomorrow")
     private const val PARTS_OF_TERMS = 3

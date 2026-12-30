@@ -40,8 +40,15 @@ enum class Who { @SerialName("me") ME, @SerialName("friend") FRIEND }
 /** The latest joint plan, for the terms it was made for and from which version of each person's input. */
 @Serializable
 data class JointPlan(val version: Int, val terms: Int, val inviterRev: Int, val inviteeRev: Int, val madeHere: Boolean, val plan: JsonObject) {
+    /** What it was made from: the terms and each person's input. */
+    val from: String get() = from(terms, inviterRev, inviteeRev)
+
     /** The plan, or null when a newer version of the app made it in a form this one does not know. */
     fun read(): TogetherPlan? = runCatching { TogetherJson.plan(plan) }.getOrNull()
+
+    companion object {
+        fun from(terms: Int, inviterRev: Int, inviteeRev: Int): String = "$terms/$inviterRev/$inviteeRev"
+    }
 }
 
 /**
@@ -52,6 +59,14 @@ data class JointPlan(val version: Int, val terms: Int, val inviterRev: Int, val 
 data class DayChoice(val enrollmentId: String? = null, val slot: String? = null, val other: Boolean = false) {
     val stays: Boolean get() = slot != null && !other
 }
+
+/**
+ * How much the two would do together if the user chose otherwise about their challenge session (D172): whole minutes in which they
+ * are [together] and [near], of the [total] in which both train; all 0 when nothing would suit both. It belongs to the plan made
+ * from the same facts, [from].
+ */
+@Serializable
+data class OtherChoice(val from: String, val together: Int = 0, val near: Int = 0, val total: Int = 0)
 
 /** What only this phone keeps of a visit: the user's own choices, and what the app did with it here. */
 @Serializable
@@ -65,11 +80,16 @@ data class OwnPart(
     /** The version of the joint plan that passed this phone's check for its own user. Only that one is used. */
     val used: Int? = null,
 
+    /** The version that did not pass it any more: it is not looked at again. */
+    val refused: Int? = null,
+
     /** What this phone last made a plan from, so that it does not make the same one again when the friend's phone replaced it. */
     val madeFrom: String? = null,
 
     /** That try gave nothing that suits both. */
     val noPlan: Boolean = false,
+
+    val otherChoice: OtherChoice? = null,
 
     /** What the calendar was last written for: the agreed terms and the kind of session. */
     val event: String? = null,

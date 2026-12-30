@@ -109,8 +109,8 @@ interface VisitsRemote {
     /** Says where this user is. The first progress of either person starts the visit. */
     suspend fun sendProgress(visitId: String, progress: Progress)
 
-    /** Tells the friend about an exercise that changed. Sent again with the same id, the server ignores it. */
-    suspend fun sendChange(visitId: String, change: GymChange)
+    /** Tells the friend about exercises that changed, all or none. One that is sent again with the same id is ignored. */
+    suspend fun sendChanges(visitId: String, changes: List<GymChange>)
 
     /** Answers a change of the friend's: this user did the [same], or kept their own. */
     suspend fun answer(changeId: String, same: Boolean)
@@ -167,12 +167,17 @@ class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
         calls.call { from("visit_progress").upsert(listOf(row)) { onConflict = "visit_id,user_id" } }
     }
 
-    override suspend fun sendChange(visitId: String, change: GymChange) {
-        val row = row(
-            "id" to JsonPrimitive(change.id), "visit_id" to JsonPrimitive(visitId), "kind" to JsonPrimitive(change.kind.code), "from_exercise" to JsonPrimitive(change.from),
-            "to_exercise" to change.to?.let(::JsonPrimitive),
-        )
-        calls.call { from("visit_changes").insert(listOf(row)) }
+    override suspend fun sendChanges(visitId: String, changes: List<GymChange>) {
+        // Rows of one request need the same fields.
+        val rows = changes.map {
+            JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive(it.id), "visit_id" to JsonPrimitive(visitId), "kind" to JsonPrimitive(it.kind.code), "from_exercise" to JsonPrimitive(it.from),
+                    "to_exercise" to JsonPrimitive(it.to),
+                ),
+            )
+        }
+        calls.call { from("visit_changes").insert(rows) }
     }
 
     override suspend fun answer(changeId: String, same: Boolean) {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -86,7 +87,17 @@ class VisitScreensTest {
     @Test fun editAgreed() = shot("edit_agreed")
     @Test fun agreedWaiting() = shot("agreed_waiting")
     @Test fun agreedNoPlanLarge() = shot("agreed_no_plan", 1.3f)
-    @Test fun agreedChallenge() = shot("agreed_challenge_other")
+    @Test fun agreedChallengeSwitched() = shot("agreed_challenge_switched")
+    @Test fun dayPlanned() = shot("day_planned")
+    @Test fun dayPlannedLarge() = shot("day_planned", 1.3f)
+    @Test fun dayWithoutAPlan() = shot("day_no_plan")
+    @Test fun dayElsewhereLarge() = shot("day_elsewhere", 1.3f)
+    @Test fun dayRunning() = shot("day_running")
+    @Test @Config(qualifiers = TALL) fun agreedPlanned() = shot("agreed_planned")
+    @Test @Config(qualifiers = TALL) fun agreedChallenge() = shot("agreed_challenge")
+    @Test @Config(qualifiers = TALL) fun agreedChallengeLarge() = shot("agreed_challenge", 1.3f)
+    @Test @Config(qualifiers = TALLEST) fun agreedChallengeLargest() = shot("agreed_challenge", 2f)
+    @Test @Config(qualifiers = TALL) fun agreedChallengeOther() = shot("agreed_challenge_other")
     @Test fun cancelledByFriend() = shot("cancelled_by_friend")
 
     @Test
@@ -114,7 +125,26 @@ class VisitScreensTest {
         acts shouldBe listOf(VisitAct.CANCEL)
     }
 
+    @Test
+    fun theSwitchOfAnAgreedVisitIsOneTap() {
+        val chosen = mutableListOf<Boolean>()
+        show(ui("agreed_challenge"), on = VisitActions(onChoose = { chosen += it }))
+        compose.onNodeWithText("Another session").performClick()
+        chosen shouldBe listOf(true)
+    }
+
+    @Test
+    fun theMarkOfEveryExerciseIsRead() {
+        show(ui("agreed_planned"))
+        compose.onAllNodesWithContentDescription("Same exercise as Sanne", useUnmergedTree = true).assertCountEquals(3)
+        listOf("Close to Sanne", "Same equipment as Sanne", "Without Sanne").forEach { compose.onAllNodesWithContentDescription(it, useUnmergedTree = true).assertCountEquals(1) }
+    }
+
     private companion object {
         const val LARGEST = 1.9f
+
+        /** High enough for a whole plan. */
+        const val TALL = "w393dp-h1250dp-hdpi"
+        const val TALLEST = "w393dp-h2600dp-hdpi"
     }
 }

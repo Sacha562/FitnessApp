@@ -166,10 +166,9 @@ class FakeVisitServer(private val now: () -> Long) {
     }
 
     @Synchronized
-    private fun change(user: String, visitId: String, c: GymChange) {
+    private fun change(user: String, visitId: String, changes: List<GymChange>) {
         val v = training(visitId, user, "visit_closed")
-        if (v.changes[c.id]?.user_id == user) return
-        v.changes[c.id] = ChangeRow(c.id, user, c.kind.code, c.from, c.to, null, now())
+        changes.filter { v.changes[it.id]?.user_id != user }.forEach { v.changes[it.id] = ChangeRow(it.id, user, it.kind.code, it.from, it.to, null, now()) }
     }
 
     @Synchronized
@@ -219,7 +218,7 @@ class FakeVisitServer(private val now: () -> Long) {
         override suspend fun sendPlan(visitId: String, engineVersion: String, plan: VisitPlanRow) = answer("plan") { plan(user, visitId, plan) }
         override suspend fun gym(visitId: String): GymRow? = answer("gym") { gym(user, visitId) }
         override suspend fun sendProgress(visitId: String, progress: Progress) = answer("progress") { progress(user, visitId, progress) }
-        override suspend fun sendChange(visitId: String, change: GymChange) = answer("change") { change(user, visitId, change) }
+        override suspend fun sendChanges(visitId: String, changes: List<GymChange>) = answer("change") { change(user, visitId, changes) }
         override suspend fun answer(changeId: String, same: Boolean) = answer("answer") { this@FakeVisitServer.answer(user, changeId, same) }
     }
 

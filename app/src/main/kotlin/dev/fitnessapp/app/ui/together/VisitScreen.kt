@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -100,12 +101,18 @@ data class VisitActions(
     val onStep: (Int) -> Unit = {},
     val onAct: (VisitAct) -> Unit = {},
     val onAddFriend: () -> Unit = {},
+    /** The switch of 28.6: another session takes the place of the challenge session, or it stays. */
+    val onChoose: (Boolean) -> Unit = {},
 )
 
-/** A gym visit with a friend (UX 28.3, 28.4): [visitId], or a new invite, for [day] when it was opened from one. */
+/**
+ * A gym visit with a friend (UX 28.3, 28.4, 28.6): [visitId], or a new invite, for [day] when it was opened from one. [onStart]
+ * begins the user's session of the visit, and [onOpenSession] opens the one that is running.
+ */
 @Composable
 fun VisitRoute(
     c: AppContainer, visitId: String?, day: LocalDate?, access: FriendAccess, onClose: () -> Unit, onAddFriend: () -> Unit, onSetUpAccount: () -> Unit, onSignIn: () -> Unit,
+    onStart: (String) -> Unit = {}, onOpenSession: (String) -> Unit = {},
 ) {
     if (access != FriendAccess.OK) {
         FitScaffold(TITLE, onClose, bottomBar = { DockedBar { NoFriendsButton(access, onSetUpAccount, onSignIn) } }) { pad ->
@@ -120,7 +127,15 @@ fun VisitRoute(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watch() } }
     LaunchedEffect(ui.page.stage) { if (ui.page.stage == VisitStage.OVER) vm.seen() }
-    VisitScreen(ui, VisitActions(back, vm::tap, vm::pick, vm::stepTime, { act -> if (act == VisitAct.ADD_FRIEND) onAddFriend() else vm.act(act, onClose) }, onAddFriend))
+    val act = { act: VisitAct ->
+        when (act) {
+            VisitAct.ADD_FRIEND -> onAddFriend()
+            VisitAct.START -> visitId?.let(onStart) ?: Unit
+            VisitAct.RESUME -> ui.running?.let(onOpenSession) ?: Unit
+            else -> vm.act(act, onClose)
+        }
+    }
+    VisitScreen(ui, VisitActions(back, vm::tap, vm::pick, vm::stepTime, act, onAddFriend, vm::choose))
 }
 
 @Composable
@@ -141,9 +156,12 @@ fun VisitScreen(ui: VisitUi, on: VisitActions) {
         ) {
             if (page.stage == VisitStage.LOADING) LoadingDumbbell(LOADING_LINES, Modifier.padding(vertical = 96.dp))
             page.pill?.let { FriendPill(it, waiting = page.stage == VisitStage.WAIT) }
+            page.plan?.let { PlanTitle(it, ui.friend) }
             page.sentences.forEach { Sentence(it, ui.open?.part, on.onTap) }
+            page.switch?.let { ChallengeSwitch(it, on.onChoose) }
             ui.open?.let { Choices(it, on) }
             page.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted) }
+            page.plan?.let { PlanBody(it.plan, ui.friend) }
         }
     }
     if (cancelling) AlertDialog(
@@ -249,7 +267,7 @@ private fun Choices(ch: VisitChoices, on: VisitActions) {
 private fun ColumnScope.Buttons(ui: VisitUi, onAct: (VisitAct) -> Unit) {
     val page = ui.page
     ui.message?.let { Banner(it, BannerKind.ADVISORY, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    page.main?.let { PrimaryButton(it.text, { onAct(it.act) }, Modifier.fillMaxWidth(), enabled = it.enabled && !ui.busy) }
+    page.main?.let { PrimaryButton(it.text, { onAct(it.act) }, Modifier.fillMaxWidth(), enabled = it.enabled && !ui.busy, icon = if (it.act == VisitAct.START) Icons.Rounded.PlayArrow else null) }
     page.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Fit.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
     page.second?.let { TonalButton(it.text, { onAct(it.act) }, Modifier.fillMaxWidth(), enabled = it.enabled && !ui.busy) }
     page.quiet?.let { LinkButton(it.text, { onAct(it.act) }, Modifier.align(Alignment.CenterHorizontally), color = Fit.Muted, enabled = it.enabled && !ui.busy) }

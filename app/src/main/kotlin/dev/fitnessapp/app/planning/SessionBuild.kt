@@ -23,6 +23,7 @@ import dev.fitnessapp.algo.selection.pref.PrefValue
 import dev.fitnessapp.algo.selection.time.WarmupKind
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.together.VisitView
+import dev.fitnessapp.app.together.stationTypes
 import dev.fitnessapp.app.ui.live.ChallengeConstraints
 import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.data.repo.BuiltItem
@@ -125,7 +126,7 @@ object SessionBuild {
         val addOn = plan?.days?.firstOrNull { it.date == date }?.items?.firstOrNull { it.kind == "addon" && (slot == null || it.slot == slot) }?.type
             ?.let { runCatching { SessionType.of(it) }.getOrNull() }
         Facts(
-            at, week, readiness, prefs, c.equipment.types.filter { it.category == "station" }.map { it.key }.toSortedSet(),
+            at, week, readiness, prefs, c.stationTypes(),
             c.selection.busyStations(at, zone), day, elig, later, addOn,
             if (mesocycle) runCatching { Mesocycles.current(c, at) }.getOrNull() else null,
         )

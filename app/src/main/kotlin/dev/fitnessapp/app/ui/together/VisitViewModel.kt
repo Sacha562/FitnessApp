@@ -6,9 +6,17 @@ import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.PlanItContent
 import dev.fitnessapp.app.planning.PlanningFacts
 import dev.fitnessapp.app.planning.WeekPlans
+import dev.fitnessapp.app.together.PlanView
 import dev.fitnessapp.app.together.VisitDay
 import dev.fitnessapp.app.together.VisitDays
+import dev.fitnessapp.app.together.VisitSides
+import dev.fitnessapp.app.together.VisitSync
+import dev.fitnessapp.app.together.challenge
+import dev.fitnessapp.app.together.ownSession
+import dev.fitnessapp.app.uidet.OwnSession
+import dev.fitnessapp.app.uidet.PlanUi
 import dev.fitnessapp.app.uidet.SessionMove
+import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.app.uidet.UiTrim
 import dev.fitnessapp.app.uidet.UiVisit
 import dev.fitnessapp.app.uidet.VisitAct
@@ -29,6 +37,7 @@ import dev.fitnessapp.data.together.VisitStep
 import dev.fitnessapp.data.together.VisitTime
 import dev.fitnessapp.data.together.Who
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +46,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +64,8 @@ data class VisitUi(
     val open: VisitChoices? = null,
     val busy: Boolean = false,
     val message: String? = null,
+    /** The session that is running, for "Open your session". */
+    val running: String? = null,
 )
 
 /**
@@ -79,7 +92,12 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
         val message: String? = null,
         val canKeep: Boolean = false,
         val kept: Boolean = false,
+        val mine: OwnSession = OwnSession.NONE,
+        val running: String? = null,
     )
+
+    /** The user's own session of the visit and the joint plan, in words. */
+    private data class Shown(val title: String, val plan: PlanUi)
 
     /** A new invite gets its id here: when the server got the invite but its answer was lost, the page finds the visit by it. */
     private val id = visitId ?: c.ids.next()
@@ -92,7 +110,21 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
     /** The step that got no answer: sent again with the same id it cannot count twice. */
     private var unanswered: VisitStep? = null
 
-    val ui: StateFlow<VisitUi> = combine(state, visit, friends, c.visitSync.working, ::show).stateIn(viewModelScope, SharingStarted.Eagerly, VisitUi())
+    /** Made off the main thread. Why something was left out takes longer to find, so that comes second. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val plan: StateFlow<Shown?> = combine(visit, friends) { v, people -> v to (person(state.value, v, people)?.name ?: UNKNOWN) }
+        .distinctUntilChanged { (a, x), (b, y) -> x == y && planKey(a) == planKey(b) }
+        .transformLatest { (v, friend) ->
+            val planned = v?.let { c.visitSync.planned(it, friend) }
+            val plan = v?.let { PlanView.of(c, it, friend) }
+            if (v == null || plan == null) return@transformLatest emit(null)
+            val title = SessionNames.ofVisit(planned!!)
+            emit(Shown(title, plan))
+            val leftOut = planned.lane?.leftOut.orEmpty()
+            if (leftOut.isNotEmpty()) emit(Shown(title, PlanView.of(c, v, friend, VisitSides.closed(c, planned, leftOut)) ?: plan))
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val ui: StateFlow<VisitUi> = combine(state, visit, friends, c.visitSync.status, plan, ::show).stateIn(viewModelScope, SharingStarted.Eagerly, VisitUi())
 
     init {
         viewModelScope.launch {
@@ -102,18 +134,27 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
                 c.calendar.snapshot.map { it.refreshedAt to it.visits }.distinctUntilChanged(),
             ) { v, _ -> v }.collectLatest(::load)
         }
+        viewModelScope.launch {
+            combine(visit.map { it?.own?.session }.distinctUntilChanged(), c.sessionRepository.observeActive().map { it?.id }.distinctUntilChanged()) { _, active -> active }.collectLatest { active ->
+                val mine = visit.value?.let { c.ownSession(it, active) } ?: OwnSession.NONE
+                state.update { it.copy(mine = mine, running = active) }
+            }
+        }
     }
+
+    /** All that the joint plan in words depends on. */
+    private fun planKey(v: Visit?): List<Any?> = listOf(v?.checked?.from, v?.checked?.version, v?.time, v?.challenge)
 
     private fun terms(v: Visit?): List<Any?> = if (v == null) emptyList() else listOf(v.terms, v.state, v.agreedTerms, v.asked, v.askedBy, v.startedMs, v.closedBy)
 
-    private fun show(s: State, v: Visit?, people: List<FriendEntity>?, working: Boolean): VisitUi {
+    private fun show(s: State, v: Visit?, people: List<FriendEntity>?, sync: VisitSync.Status, plan: Shown?): VisitUi {
         val person = person(s, v, people)
         // Until the phone's own copy is read, or the server's when it has none, nobody knows whether there is a friend or a visit.
         if (people == null || s.about == null || (existing && v == null && !s.gone)) return VisitUi()
         val name = person?.name ?: if (v != null) UNKNOWN else null
-        val f = facts(s, v, name, working)
+        val f = facts(s, v, name, sync, plan.takeIf { v != null })
         return VisitUi(
-            UiVisit.page(f), name.orEmpty(), s.open?.let { p -> UiVisit.choices(f, p, people.map { it.friend_id to it.name }, person?.friend_id, s.otherTime) }, s.busy, s.message,
+            UiVisit.page(f), name.orEmpty(), s.open?.let { p -> UiVisit.choices(f, p, people.map { it.friend_id to it.name }, person?.friend_id, s.otherTime) }, s.busy, s.message, s.running,
         )
     }
 
@@ -123,8 +164,9 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
         return if (v != null) by(v.friendId) else by(s.friendId) ?: by(c.settings.lastVisitFriend) ?: people?.firstOrNull()
     }
 
-    private fun facts(s: State, v: Visit?, friend: String?, working: Boolean) =
-        VisitFacts(s.now, ZONE, friend, v, s.gone, s.draft, s.editing, s.days, s.needs, s.move, working, s.canKeep, s.kept)
+    private fun facts(s: State, v: Visit?, friend: String?, sync: VisitSync.Status, plan: Shown?) = VisitFacts(
+        s.now, ZONE, friend, v, s.gone, s.draft, s.editing, s.days, s.needs, s.move, sync.working, sync.offline, plan?.title.orEmpty(), plan?.plan, s.mine, s.canKeep, s.kept,
+    )
 
     // ------------------------------------------------------------------------------------------ what the page is about
 
@@ -157,10 +199,11 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
         while (true) {
             val v = visit.value
             if (first || (existing && v == null) || v?.state == VisitState.OPEN || v?.state == VisitState.AGREED) try {
-                c.visitSync.refresh()
-                if (existing && c.visits.all().none { it.id == id }) state.update { it.copy(gone = true) }
+                if (first) c.visitSync.refresh() else c.visitSync.poll()
+                val gone = existing && c.visits.all().none { it.id == id }
+                state.update { it.copy(gone = it.gone || gone) }
             } catch (e: TogetherException) {
-                // The phone's own copy is good enough; a step the user takes says that there is no connection.
+                // The phone's own copy is good enough; the page says so only while it waits for something.
             }
             first = false
             delay(c.platformConfig.togetherVisitPollS * 1000L)
@@ -220,7 +263,8 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
         val v = visit.value
         val (time, slot) = when {
             s.draft != null && (v == null || s.editing || v.asked != null) -> s.draft.takeIf { it.other }?.let { d -> UiVisit.time(d, ZONE) to s.days?.firstOrNull { it.date == d.day }?.slot }
-            v != null && v.stands -> v.choice(v.time.date(ZONE))?.takeIf { it.other }?.let { v.time to it.slot }
+            // Also while it stays, so that the page knows it when the user chooses otherwise.
+            v != null && v.stands -> v.challenge?.let { v.time to it.slot }
             else -> null
         } ?: return
         if (slot == null) return
@@ -240,7 +284,7 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
         val draft = s.draft
         if (s.busy) return
         when (act) {
-            VisitAct.ADD_FRIEND -> {} // the page's
+            VisitAct.ADD_FRIEND, VisitAct.START, VisitAct.RESUME -> {} // the page's
             VisitAct.EDIT -> state.update { it.copy(editing = true, open = null, message = null) }
             VisitAct.PICK_DAY -> state.update { it.copy(open = VisitPart.DAY, message = null) }
             VisitAct.CLOSE -> onClose()
@@ -261,6 +305,13 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
                 state.update { it.copy(kept = error == null, message = error) }
             }
         }
+    }
+
+    /** The switch of an agreed visit (UX 28.6). It is the user's own choice, so nobody is asked; the plan is made again. */
+    fun choose(other: Boolean) {
+        val v = visit.value ?: return
+        if (state.value.busy || v.challenge == null) return
+        viewModelScope.launch { c.visitSync.choose(id) { UiVisit.own(it, v.time.date(ZONE), other) } }
     }
 
     /** Back inside the page: out of the choices, then out of a change. False when the page closes. */

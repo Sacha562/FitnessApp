@@ -43,6 +43,9 @@ data class VisitDay(
 ) {
     /** The challenge session stays unless the user says otherwise. */
     fun choice(): DayChoice = DayChoice(enrollmentId, slot)
+
+    /** The user should not train with anybody that day, also when it was agreed before the test moved there. */
+    val closed: Boolean get() = block == DayBlock.Test || block == DayBlock.RestBeforeTest
 }
 
 /** What the user has on the days a visit can be on (D171). */

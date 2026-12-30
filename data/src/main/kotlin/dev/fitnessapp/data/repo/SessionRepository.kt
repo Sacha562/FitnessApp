@@ -729,12 +729,15 @@ class SessionRepository(
         return if (started) e else e.copy(recommendation_id = null, planned_effective_load_kg = null)
     }
 
-    suspend fun skip(sessionExerciseId: String, reason: String, chipPosition: Int) = exerciseEvent(sessionExerciseId) { e, sets ->
-        writeExercise(e.copy(status = "skipped", status_reason_code = reason, completed_at = ctx.nowMs()))
+    /** Skips an exercise. Without a [reason] the event has none either, so that it says nothing about the user's taste (PREF-1). */
+    suspend fun skip(sessionExerciseId: String, reason: String? = null, chipPosition: Int? = null) = exerciseEvent(sessionExerciseId) { e, sets ->
+        writeExercise(e.copy(status = "skipped", status_reason_code = reason ?: "other", completed_at = ctx.nowMs()))
         EventDraft(
-            type = "exercise_skipped", payload = mapOf(
-                "reason_code" to JsonPrimitive(reason), "chip_position" to JsonPrimitive(chipPosition), "sets_done" to JsonPrimitive(sets),
-            ),
+            type = "exercise_skipped", payload = buildMap {
+                reason?.let { put("reason_code", JsonPrimitive(it)) }
+                chipPosition?.let { put("chip_position", JsonPrimitive(it)) }
+                put("sets_done", JsonPrimitive(sets))
+            },
         )
     }
 

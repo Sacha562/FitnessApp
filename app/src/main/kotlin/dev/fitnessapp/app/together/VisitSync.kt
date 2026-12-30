@@ -6,6 +6,8 @@ import dev.fitnessapp.algo.challenge.calendar.WritePlanner
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.algo.planning.together.Together
 import dev.fitnessapp.algo.planning.together.TogetherLane
+import dev.fitnessapp.algo.planning.together.TogetherPlan
+import dev.fitnessapp.algo.planning.together.TogetherSide
 import dev.fitnessapp.algo.planning.together.TogetherUse
 import dev.fitnessapp.algo.planning.together.VisitInput
 import dev.fitnessapp.algo.planning.weekplan.PlanIt
@@ -15,9 +17,14 @@ import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.calendar.CalendarSync
 import dev.fitnessapp.app.planning.PlanItContent
 import dev.fitnessapp.app.planning.PlanningFacts
+import dev.fitnessapp.app.uidet.OwnSession
+import dev.fitnessapp.app.uidet.UiPlan
+import dev.fitnessapp.data.together.GymState
 import dev.fitnessapp.data.together.JointPlan
 import dev.fitnessapp.data.together.LiveVisit
+import dev.fitnessapp.data.together.OtherChoice
 import dev.fitnessapp.data.together.OwnPart
+import dev.fitnessapp.data.together.Progress
 import dev.fitnessapp.data.together.TogetherException
 import dev.fitnessapp.data.together.TogetherFailure
 import dev.fitnessapp.data.together.Visit
@@ -32,12 +39,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What the app does with its user's visits with friends (D171, D172). A run reads them from the server, sends what a plan needs
@@ -47,10 +57,21 @@ import java.time.LocalDate
 class VisitSync(private val c: AppContainer, private val visits: VisitsRepository = c.visits) {
     private val mutex = Mutex()
     private var waiting: Job? = null
-    private val _working = MutableStateFlow(false)
+    private val _status = MutableStateFlow(Status())
 
-    /** A plan is being made or checked now. */
-    val working: StateFlow<Boolean> = _working
+    /** [working] while a plan is made or checked, [offline] when the server could not be reached the last time. */
+    data class Status(val working: Boolean = false, val offline: Boolean = false)
+
+    val status: StateFlow<Status> = _status
+
+    /** Counts what the user changed on this phone, so that the next look does not take the visits for unchanged. */
+    private val changes = AtomicInteger()
+
+    /** What the last run in which everything worked was about: the server's [rows] and this phone's [changes]. */
+    private data class Known(val rows: List<Any>, val changes: Int)
+
+    /** Null after a run in which something did not work. */
+    private var known: Known? = null
 
     /** Asks for a run soon. Requests that come close together become one; a run that has started is not cut off. */
     @Synchronized
@@ -64,21 +85,36 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
     }
 
     /** One run. Throws [TogetherException] when the server could not be asked or refused something, after doing the rest. */
-    suspend fun refresh() = mutex.withLock {
+    suspend fun refresh() = run(always = true)
+
+    /**
+     * For a screen that asks again and again: reads the visits, and does the rest only when the server or the user has something
+     * new, or when the last run did not work.
+     */
+    suspend fun poll() = run(always = false)
+
+    private suspend fun run(always: Boolean) = mutex.withLock {
         withContext(Dispatchers.Default) {
             var failed: TogetherException? = null
+            val changes = changes.get()
             val live = try {
-                visits.refresh().also { names(it) }
+                read()
             } catch (e: TogetherException) {
                 failed = e
                 null
             }
+            val about = live?.let { Known(server(it), changes) }
+            if (!always && (about == null || about == known)) return@withContext failed?.let { throw it } ?: Unit
+            known = null
             val now = c.clock.now()
             val settled = (live?.map { it.visit } ?: visits.all()).associate { it.id to settle(it, now) }
             show()
+            val open = ArrayList<Comparison>()
             for (l in live.orEmpty()) {
                 try {
-                    plan(LiveVisit(settled.getValue(l.visit.id), l.inputs))
+                    done(l.visit, now)
+                    val v = settled.getValue(l.visit.id)
+                    if (v.startedMs != null) look(v, now) else plan(LiveVisit(v, l.inputs))?.let { open += it }
                 } catch (e: TogetherException) {
                     failed = failed ?: e
                 } catch (e: CancellationException) {
@@ -89,8 +125,35 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
             }
             show()
             events()
+            // Last, because nothing waits for it.
+            open.forEach { compare(it) }
             failed?.let { throw it }
+            known = about
         }
+    }
+
+    /** Keeps the visits up to date while a screen shows one: a run at once, and after that a look every [everyMs]. */
+    suspend fun watch(everyMs: Long) {
+        if (!c.syncActive()) return
+        quietly { refresh() }
+        while (true) {
+            delay(everyMs)
+            quietly { poll() }
+        }
+    }
+
+    /** The rows of [live] without what only this phone keeps. */
+    private fun server(live: List<LiveVisit>): List<Any> = live.map { it.copy(visit = it.visit.copy(own = OwnPart())) }
+
+    /** Reads the visits from the server, and notes whether it could be reached. */
+    private suspend fun read(): List<LiveVisit> = try {
+        visits.refresh().also { live ->
+            _status.update { it.copy(offline = false) }
+            names(live)
+        }
+    } catch (e: TogetherException) {
+        _status.update { it.copy(offline = e.failure == TogetherFailure.Offline) }
+        throw e
     }
 
     /** Takes a step the user chose; the week shows it at once, and the plan and the calendar follow. Throws what the server refused. */
@@ -98,6 +161,7 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         try {
             visits.step(step, own)
         } finally {
+            changes.incrementAndGet()
             show()
             request(0)
         }
@@ -106,34 +170,100 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
     /** Changes the user's own choices for a visit, and what follows from it. */
     suspend fun choose(visitId: String, change: (OwnPart) -> OwnPart) {
         visits.setOwn(visitId, change)
+        changes.incrementAndGet()
         show()
         request(0)
     }
 
-    /** The agreed visits from today on, as the week reads them. */
+    /** The agreed visits from today on that the user has not trained yet, as the week reads them. */
     suspend fun agreed(): List<PlannedVisit> {
         if (c.writeContext.userId() == null) return emptyList()
         val today = Week.localDate(c.clock.now(), ZONE)
         val names = c.db.friends().all().associate { it.friend_id to it.name }
-        return visits.all().filter { it.stands && !it.time.date(ZONE).isBefore(today) }.map { planned(it, it.time, names[it.friendId] ?: UNKNOWN) }
+        return visits.all().filter { it.stands && !it.time.date(ZONE).isBefore(today) && c.ownSession(it) != OwnSession.FINISHED }.map { planned(it, names[it.friendId] ?: UNKNOWN) }
     }
 
     private suspend fun show() = c.calendar.setVisits(agreed())
 
-    private fun planned(v: Visit, time: VisitTime, friend: String): PlannedVisit {
+    /** [v] as the user's own week reads it, with their half of the joint plan when that counts; at another [time] there is none. */
+    fun planned(v: Visit, friend: String = UNKNOWN, time: VisitTime = v.time): PlannedVisit {
         val date = time.date(ZONE)
         val stays = v.choice(date)?.takeIf { it.stays }
-        // A plan with the challenge session in it has no type of its own; one made for the other choice does not count.
-        val lane = v.checked?.takeIf { time == v.time }?.read()?.let { v.lanes(it).first }?.takeIf { (it.type == null) == (stays != null) }
+        val lane = if (time == v.time) v.jointPlan()?.let { v.lanes(it).first } else null
         val marker = if (stays == null) c.writeContext.userId()?.let { PlannedVisit.marker(v.id, it, date) } else null
         return PlannedVisit(v.id, friend, time.start, time.minutes, stays?.enrollmentId, stays?.slot, lane, marker)
+    }
+
+    // ---- The day itself ----
+
+    /**
+     * The visit as it is now, for somebody who is about to start. It waits at most [waitMs] for the server: without an answer it is
+     * the phone's own copy.
+     */
+    suspend fun latest(visitId: String, waitMs: Long): Visit? = withContext(Dispatchers.Default) {
+        val reading = c.appScope.launch {
+            mutex.withLock {
+                quietly {
+                    read()
+                    show()
+                }
+            }
+        }
+        withTimeoutOrNull(waitMs) { reading.join() }
+        visits.all().firstOrNull { it.id == visitId }
+    }
+
+    /**
+     * Whether the user may still do their half of the joint plan, by the facts as they are now (D172). It is asked just before the
+     * start, also without a connection.
+     */
+    suspend fun allowed(v: Visit): Boolean = withContext(Dispatchers.Default) { v.jointPlan()?.let { allowed(v, v.lanes(it).first) } == true }
+
+    private suspend fun allowed(v: Visit, lane: TogetherLane): Boolean {
+        // The gym is the one of the person who invited. What the plan uses of it was there when it was made.
+        val gym = if (v.invited) null else c.selection.stations()?.let { own -> own + lane.steps.flatMap { s -> s.slug?.let { c.catalog.bySlug(it) }?.requiresStation.orEmpty() } }
+        return allowed(v, lane, VisitSides.input(c, planned(v), v.own.wish, gym, host = v.invited).side)
+    }
+
+    private fun allowed(v: Visit, lane: TogetherLane, side: TogetherSide) =
+        TogetherUse.fits(lane, side, v.time.minutes.toDouble(), c.stationTypes(), c.catalogModel, c.defaultParams.fork())
+
+    /** The user's half does not suit them any more: it does not count from now on, and while nobody has begun a new plan is made. */
+    suspend fun refuse(v: Visit) = choose(v.id) { it.copy(used = null, refused = v.plan?.version) }
+
+    /** The user has started [sessionId] from the visit. It stays an ordinary session of their own (D174). */
+    suspend fun started(visitId: String, sessionId: String) = choose(visitId) { it.copy(session = sessionId, doneSent = false) }
+
+    /**
+     * Once somebody has begun the plan stands as it is, and nothing is sent for it any more. A phone that has not looked at it
+     * before still decides whether its user's half counts.
+     */
+    private suspend fun look(v: Visit, now: Instant) {
+        val plan = v.current?.takeIf { it.version != v.own.used && it.version != v.own.refused } ?: return
+        if (v.own.session != null || v.time.date(ZONE).isBefore(Week.localDate(now, ZONE))) return
+        val lane = plan.read()?.let { v.lanes(it).first } ?: return
+        if (working { allowed(v, lane) }) use(v, plan) else visits.setOwn(v.id) { it.copy(used = null, refused = plan.version) }
+    }
+
+    /** Tells the friend once that the user is done, also when the live screen or the connection was gone by then. */
+    private suspend fun done(v: Visit, now: Instant) {
+        if (v.own.session == null || !v.stands || now.isAfter(v.time.start.plusSeconds(DONE_UNTIL_S))) return
+        val running = c.ownSession(v) == OwnSession.RUNNING
+        if (running == !v.own.doneSent) return
+        // Running again after it was told: the user took the end back.
+        if (!running) try {
+            visits.sendProgress(v.id, Progress(GymState.DONE))
+        } catch (e: TogetherException) {
+            if (e.failure !is TogetherFailure.Refused) throw e
+        }
+        visits.setOwn(v.id) { it.copy(doneSent = !running) }
     }
 
     // ---- What the plan needs ----
 
     /** The terms this user has asked for or agreed to and that can still be planned. */
     private fun terms(v: Visit, now: Instant): Map<Int, VisitTime> = buildMap {
-        if (v.startedMs != null) return@buildMap
+        if (v.startedMs != null || v.own.session != null) return@buildMap
         v.agreedTerms?.takeIf { v.stands }?.let { put(it, v.time) }
         v.asked?.takeIf { v.askedBy == Who.ME }?.let { put(v.terms, it) }
     }.filterValues { it.end.isAfter(now) }
@@ -151,7 +281,8 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         return visit
     }
 
-    private suspend fun plan(first: LiveVisit) {
+    /** Makes or checks the joint plan of a visit; gives what is left to compare then. */
+    private suspend fun plan(first: LiveVisit): Comparison? {
         var live = first
         repeat(TRIES) { n ->
             try {
@@ -160,51 +291,74 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
                 // The friend's phone was faster: what it sent counts, and this phone looks again.
                 val code = (e.failure as? TogetherFailure.Refused)?.code
                 if (code !in AGAIN || n == TRIES - 1) throw e
-                live = visits.refresh().firstOrNull { it.visit.id == first.visit.id } ?: return
+                live = visits.refresh().firstOrNull { it.visit.id == first.visit.id } ?: return null
             }
         }
+        return null
     }
 
-    private suspend fun once(given: LiveVisit) {
+    private suspend fun once(given: LiveVisit): Comparison? {
         var live = given
         val v = live.visit
         for ((terms, time) in terms(v, c.clock.now())) {
-            val gym = if (v.invited) null else live.inputs.theirs(terms)?.read()?.stations
-            val input = working { VisitSides.input(c, planned(v, time, UNKNOWN), v.own.wish, gym, host = v.invited) }
+            val input = working { VisitSides.input(c, planned(v, time = time), v.own.wish, gym(live, terms), host = v.invited) }
             if (live.inputs.mine(terms)?.read() != input) live = visits.sendInput(live, terms, input)
         }
-        val terms = v.agreedTerms?.takeIf { v.stands && it in terms(v, c.clock.now()) } ?: return
-        val mine = live.inputs.mine(terms) ?: return
-        val theirs = live.inputs.theirs(terms) ?: return
-        val own = mine.read() ?: return
-        val friend = theirs.read() ?: return // of a newer app: the screen asks for an update
+        val terms = v.agreedTerms?.takeIf { v.stands && it in terms(v, c.clock.now()) } ?: return null
+        val mine = live.inputs.mine(terms) ?: return null
+        val theirs = live.inputs.theirs(terms) ?: return null
+        val own = mine.read() ?: return null
+        val friend = theirs.read() ?: return null // of a newer app: the screen asks for an update
 
         val (inviter, invitee) = if (v.invited) mine.rev to theirs.rev else theirs.rev to mine.rev
-        val from = "$terms/$inviter/$invitee"
-        val current = v.current?.takeIf { it.inviterRev == inviter && it.inviteeRev == invitee }
-        if (current != null && fits(v, current, own)) return use(v, current)
-        if (v.own.madeFrom == from) {
+        val from = JointPlan.from(terms, inviter, invitee)
+        val current = v.current?.takeIf { it.from == from }
+        when {
+            current != null && fits(v, current, own) -> use(v, current)
             // This phone made its plan from the same facts, and there is none, or the friend's phone put another in its place.
-            if (v.own.used != null) visits.setOwn(v.id) { it.copy(used = null) }
-            return
+            v.own.madeFrom == from -> if (v.own.used != null) visits.setOwn(v.id) { it.copy(used = null) }
+            else -> {
+                val plan = working { joint(v, own.side, friend.side) }
+                if (plan == null) visits.setOwn(v.id) { it.copy(used = null, madeFrom = from, noPlan = true) } else {
+                    val sent = visits.sendPlan(v, terms, inviter, invitee, plan)
+                    visits.setOwn(v.id) { it.copy(madeFrom = from) }
+                    use(sent, sent.plan!!)
+                }
+            }
         }
-        val plan = working {
-            val (a, b) = if (v.invited) own.side to friend.side else friend.side to own.side
-            Together.plan(a, b, v.time.minutes.toDouble(), stationTypes(), c.catalogModel, c.defaultParams.fork())
-        }
-        if (plan == null) {
-            visits.setOwn(v.id) { it.copy(used = null, madeFrom = from, noPlan = true) }
-            return
-        }
-        val sent = visits.sendPlan(v, terms, inviter, invitee, plan)
-        visits.setOwn(v.id) { it.copy(madeFrom = from) }
-        use(sent, sent.plan!!)
+        return Comparison(v, from, friend.side, gym(live, terms)).takeIf { v.challenge != null && v.own.otherChoice?.from != from }
+    }
+
+    /** The stations of the friend's gym when the visit is there; null for the user's own. */
+    private fun gym(live: LiveVisit, terms: Int): Set<String>? = if (live.visit.invited) null else live.inputs.theirs(terms)?.read()?.stations
+
+    private fun joint(v: Visit, mine: TogetherSide, friend: TogetherSide): TogetherPlan? {
+        val (a, b) = if (v.invited) mine to friend else friend to mine
+        return Together.plan(a, b, v.time.minutes.toDouble(), c.stationTypes(), c.catalogModel, c.defaultParams.fork())
     }
 
     /** Whether the user's half of [plan] is what this phone allows them, by the facts as they are now. */
     private suspend fun fits(v: Visit, plan: JointPlan, own: VisitInput): Boolean {
         val lane = plan.read()?.let { v.lanes(it).first } ?: return false
-        return working { TogetherUse.fits(lane, own.side, v.time.minutes.toDouble(), stationTypes(), c.catalogModel, c.defaultParams.fork()) }
+        return working { allowed(v, lane, own.side) }
+    }
+
+    /** What the other choice about the challenge session of [visit] would bring, still to be found out. */
+    private class Comparison(val visit: Visit, val from: String, val friend: TogetherSide, val gym: Set<String>?)
+
+    /** Plans the visit as if the user had chosen otherwise about their challenge session, only to tell them how it compares (D172). */
+    private suspend fun compare(q: Comparison) {
+        val v = q.visit
+        val choice = v.challenge ?: return
+        val date = v.time.date(ZONE)
+        // A session that takes longer than the visit cannot stay in it.
+        val possible = choice.stays || VisitDays.minutes(c, VisitDay(date, enrollmentId = choice.enrollmentId, slot = choice.slot)).let { it != null && it <= v.time.minutes }
+        val plan = if (!possible) null else {
+            val other = v.copy(own = v.own.copy(days = v.own.days + (date.toString() to choice.copy(other = !choice.other))))
+            joint(v, VisitSides.input(c, planned(other), v.own.wish, q.gym, host = v.invited).side, q.friend)
+        }
+        val s = UiPlan.shares(plan?.seconds.orEmpty())
+        visits.setOwn(v.id) { it.copy(otherChoice = OtherChoice(q.from, s.together, s.near, s.total)) }
     }
 
     private suspend fun use(v: Visit, plan: JointPlan) {
@@ -213,14 +367,12 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         plan.read()?.let { visits.planned(v, plan.version, it) }
     }
 
-    private fun stationTypes(): Set<String> = c.equipment.types.filter { it.category == "station" }.map { it.key }.toSortedSet()
-
     private suspend fun <T> working(block: suspend () -> T): T {
-        _working.value = true
+        _status.update { it.copy(working = true) }
         try {
             return block()
         } finally {
-            _working.value = false
+            _status.update { it.copy(working = false) }
         }
     }
 
@@ -323,21 +475,23 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         }
     }
 
-    private companion object {
-        const val TAG = "VisitSync"
-        const val CAUSE = "visit"
-        const val TRIES = 3
-
+    companion object {
         /** Shown for a friend whose name has not arrived yet. */
         const val UNKNOWN = "your friend"
-        val ZONE = PlanningFacts.ZONE
+        private const val TAG = "VisitSync"
+        private const val CAUSE = "visit"
+        private const val TRIES = 3
+        private val ZONE = PlanningFacts.ZONE
+
+        /** The server takes progress until a day after the start (DATA_MODEL 9.10.4). */
+        private const val DONE_UNTIL_S = 24 * 3600L
 
         /** Refusals that say the other phone was faster. */
-        val AGAIN = setOf("plan_changed", "inputs_changed", "terms_changed")
-        val PLANNED = setOf(CalendarLink.ACTIVE, CalendarLink.USER_MOVED)
-        val LIVE = PLANNED + CalendarLink.USER_EDITED
+        private val AGAIN = setOf("plan_changed", "inputs_changed", "terms_changed")
+        private val PLANNED = setOf(CalendarLink.ACTIVE, CalendarLink.USER_MOVED)
+        private val LIVE = PLANNED + CalendarLink.USER_EDITED
 
         /** Nothing left to do: the event is there already, was taken away, or its time has come. */
-        val SETTLED = setOf("already_planned", "gone", "past")
+        private val SETTLED = setOf("already_planned", "gone", "past")
     }
 }

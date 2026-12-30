@@ -178,14 +178,66 @@ class UiVisitTest {
         val anything = "You would like anything."
         check("agreed_waiting", VisitStage.AGREED, "Agreed", listOf(thursday, legsPush), listOf("The plan follows as soon as the phone of Sanne is online."), *buttons)
         check("agreed_working", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("Working out the best session for you two…"), *buttons)
-        check("agreed_planned", VisitStage.AGREED, "Agreed", listOf(thursday, legsPush), emptyList(), *buttons)
+        check("agreed_offline", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("No connection. The plan follows as soon as you are online."), *buttons)
         check("agreed_no_plan", VisitStage.AGREED, "Agreed", listOf(thursday, legsPush), listOf("Nothing suits you both in 75 min. Suggest a longer visit, or change what you would like."), *buttons)
         check("agreed_update", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("The app of Sanne is newer than yours. Update your app to see the plan."), *buttons)
-        val tomorrow = "You train with Sanne tomorrow at 19:45 for 90 min."
-        check("agreed_challenge", VisitStage.AGREED, "Agreed", listOf(tomorrow, anything, "Session C stays."), emptyList(), *buttons)
-        check("agreed_challenge_other", VisitStage.AGREED, "Agreed", listOf(tomorrow, "You would like legs.", "Session C moves to Thursday."), emptyList(), *buttons)
+        // The plan says the rest, so it takes the place of the sentences.
+        check("agreed_planned", VisitStage.AGREED, "Thursday", emptyList(), emptyList(), *buttons)
+        page("agreed_planned").plan.shouldNotBeNull().let { it.title shouldBe "Legs + push"; it.line shouldBe "With Sanne · 18:00 · 75 min" }
         // The challenge moved its test onto the visit's day afterwards.
-        check("agreed_on_test", VisitStage.AGREED, "Agreed", listOf("You train with Sanne on Sunday at 11:00 for 75 min.", anything), listOf("Sunday is your test day."), *buttons)
+        check("agreed_on_test", VisitStage.AGREED, "Sunday", emptyList(), listOf("Sunday is your test day."), *buttons)
+    }
+
+    @Test
+    fun `on a challenge day an agreed visit offers the other choice, with what it would bring`() {
+        val buttons = arrayOf("Change" to VisitAct.EDIT, "Cancel the visit" to VisitAct.CANCEL)
+        check("agreed_challenge", VisitStage.AGREED, "Tomorrow", emptyList(), emptyList(), *buttons)
+        page("agreed_challenge").switch shouldBe
+            VisitSwitch("C", false, listOf("Session C stays as it is, and Sanne trains along with it.", "With another session you would do 52 of 60 min together."))
+        page("agreed_challenge_other").switch shouldBe VisitSwitch("C", true, listOf("Session C moves to Thursday.", "With session C you would do 17 of 59 min together."))
+        // The plan of the choice before no longer counts, and neither does what was compared with it.
+        check("agreed_challenge_switched", VisitStage.AGREED, "Agreed", listOf("You train with Sanne tomorrow at 19:45 for 90 min.", "You would like legs."), listOf("Working out the best session for you two…"), *buttons)
+        page("agreed_challenge_switched").switch shouldBe VisitSwitch("C", true, listOf("Session C moves to Thursday."))
+        // It would not fit in the visit, so there is nothing to choose.
+        check("agreed_challenge_too_long", VisitStage.AGREED, "Tomorrow", emptyList(), listOf("Session C moves to Thursday. It takes 80 min, and this visit 60."), *buttons)
+        page("agreed_challenge_too_long").switch.shouldBeNull()
+        page("agreed_planned").switch.shouldBeNull()
+
+        fun line(together: Int, total: Int) = VisitCases.case("agreed_challenge").facts.let { f ->
+            UiVisit.page(f.copy(visit = f.visit!!.let { it.copy(own = it.own.copy(otherChoice = it.own.otherChoice!!.copy(together = together, total = total))) })).switch!!.lines.drop(1)
+        }
+        line(60, 60) shouldBe listOf("With another session you would be together the whole time.")
+        line(0, 60) shouldBe listOf("With another session you would do nothing together.")
+        // Nothing suits the two with the other choice.
+        line(0, 0) shouldBe emptyList()
+    }
+
+    @Test
+    fun `on the day itself the user can start, also late and without a plan`() {
+        val start = "Start with Sanne" to VisitAct.START
+        val open = "Open your session" to VisitAct.RESUME
+        val change = "Change" to VisitAct.EDIT
+        val cancel = "Cancel the visit" to VisitAct.CANCEL
+        val anything = "You would like anything."
+        val ownSession = "Without a plan you start a session of your own."
+        check("day_planned", VisitStage.AGREED, "Today", emptyList(), emptyList(), start, change, cancel)
+        check(
+            "day_no_plan", VisitStage.AGREED, "Agreed", listOf("You train with Sanne today at 18:00 for 75 min.", anything), listOf("The plan follows as soon as the phone of Sanne is online."),
+            start, change, cancel, hint = ownSession,
+        )
+        // Nobody started; it can be done until the day is over, like any planned session.
+        check("day_late", VisitStage.AGREED, "Agreed", listOf("You train with Sanne today at 08:00 for 75 min.", anything), listOf("There is no plan for you two."), start, change, cancel, hint = ownSession)
+        check("day_elsewhere", VisitStage.AGREED, "Today", emptyList(), listOf("You have another session open. Finish it before you start with Sanne."), open, change, cancel)
+        // The plan is fixed from the moment one of the two begins.
+        check("day_friend_started", VisitStage.AGREED, "Sanne has started", emptyList(), emptyList(), start, cancel)
+        check(
+            "day_friend_started_no_plan", VisitStage.AGREED, "Sanne has started", listOf("You train with Sanne today at 18:00 for 75 min.", anything), listOf("There is no plan for you two."), start, cancel,
+            hint = ownSession,
+        )
+        check("day_running", VisitStage.AGREED, "You train now", emptyList(), emptyList(), open)
+        check("day_trained", VisitStage.OVER, null, listOf("You trained with Sanne today at 08:00."), emptyList(), "OK" to VisitAct.CLOSE)
+        // A session that runs past midnight is still the one of the visit.
+        VisitCases.case("day_running").facts.let { UiVisit.page(it.copy(now = at("2026-12-02T00:05"))).stage shouldBe VisitStage.AGREED }
     }
 
     @Test
@@ -200,7 +252,8 @@ class UiVisitTest {
         check("declined_by_me", VisitStage.OVER, null, listOf("You said no to Sanne."), emptyList(), ok)
         check("not_answered", VisitStage.OVER, null, listOf("Sanne did not answer in time."), emptyList(), ok)
         check("not_answered_by_me", VisitStage.OVER, null, listOf("The invite from Sanne was for today at 09:00."), emptyList(), ok)
-        check("missed", VisitStage.OVER, null, listOf("You wanted to train with Sanne today at 08:00."), emptyList(), ok)
+        check("missed", VisitStage.OVER, null, listOf("You wanted to train with Sanne on Monday 30 November at 18:00."), emptyList(), ok)
+        check("missed_by_me", VisitStage.OVER, null, listOf("You wanted to train with Sanne on Monday 30 November at 18:00."), emptyList(), ok)
         check("gone", VisitStage.OVER, null, listOf("This visit is no longer there."), emptyList(), ok)
     }
 
@@ -263,6 +316,19 @@ class UiVisitTest {
         // Without a challenge session there is nothing that another one could replace.
         UiVisit.own(OwnPart(), draft("2026-12-03T18:00", other = true), day("2026-12-03")).days.values.single() shouldBe DayChoice()
         UiVisit.of(visit(time("2026-12-02T19:45", 60), own = own), days, needs, zone) shouldBe draft("2026-12-02T19:45", 60, setOf("LEGS"), other = true)
+    }
+
+    @Test
+    fun `the switch of an agreed visit changes only its day, and asks for a plan again`() {
+        val wednesday = LocalDate.parse("2026-12-02")
+        val before = OwnPart(setOf("PULL"), mapOf("2026-12-02" to DayChoice(day("2026-12-02").enrollmentId, "C"), "2026-12-03" to DayChoice()), noPlan = true)
+        val other = UiVisit.own(before, wednesday, other = true)
+        other.days shouldBe before.days + ("2026-12-02" to DayChoice(day("2026-12-02").enrollmentId, "C", other = true))
+        other.noPlan shouldBe false
+        UiVisit.own(before, wednesday, other = false) shouldBe before
+        // There is no session to replace on that day.
+        UiVisit.own(before, LocalDate.parse("2026-12-03"), other = true) shouldBe before
+        UiVisit.own(before, LocalDate.parse("2026-12-04"), other = true) shouldBe before
     }
 
     // ---------------------------------------------------------------------------------------- the choices
@@ -346,7 +412,9 @@ class UiVisitTest {
         row(visit(thursday).yes()) shouldBe ("Thursday at 18:00" to "With Sanne, 75 min")
         row(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.FRIEND)) shouldBe ("Thursday at 18:00" to "Sanne waits for your answer")
         row(visit(time("2026-12-01T18:00")).yes()) shouldBe ("Today at 18:00" to "With Sanne, 75 min")
-        row(visit(time("2026-12-01T18:00")).yes(), "2026-12-01T19:16").shouldBeNull()
+        // It can still be started late, until the day is over.
+        row(visit(time("2026-12-01T18:00")).yes(), "2026-12-01T19:16") shouldBe ("Today at 18:00" to "With Sanne, 75 min")
+        row(visit(time("2026-12-01T18:00")).yes(), "2026-12-02T00:01").shouldBeNull()
         row(visit(thursday).yes().closed(Who.FRIEND)).shouldBeNull()
         row(visit(thursday).copy(state = VisitState.DONE)).shouldBeNull()
         row(visit(thursday), "2026-12-03T18:31").shouldBeNull()

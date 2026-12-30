@@ -2,12 +2,14 @@ package dev.fitnessapp.app.ui.together
 
 import dev.fitnessapp.app.together.DayBlock
 import dev.fitnessapp.app.together.VisitDay
+import dev.fitnessapp.app.uidet.OwnSession
 import dev.fitnessapp.app.uidet.SessionMove
 import dev.fitnessapp.app.uidet.UiVisit
 import dev.fitnessapp.app.uidet.VisitDraft
 import dev.fitnessapp.app.uidet.VisitFacts
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.JointPlan
+import dev.fitnessapp.data.together.OtherChoice
 import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitState
@@ -68,7 +70,11 @@ internal object VisitCases {
 
     fun Visit.closed(by: Who?) = copy(state = VisitState.CLOSED, asked = null, closedBy = by)
 
+    /** Its plan is there and checked; what it says is in [PlanCases]. */
     fun Visit.planned() = copy(plan = JointPlan(1, terms, 1, 1, true, JsonObject(emptyMap())), own = own.copy(used = 1))
+
+    /** What the other choice about the challenge session would bring, for the plan of [planned]. */
+    private fun OwnPart.otherwise(together: Int, near: Int, total: Int) = copy(otherChoice = OtherChoice("1/1/1", together, near, total))
 
     /** What the page reads for [v]; what the user may choose is what is on the table unless [draft] says otherwise. */
     fun facts(v: Visit?, draft: VisitDraft? = v?.let { UiVisit.of(it, days, needs, zone) }, now: Instant = this.now, more: VisitFacts.() -> VisitFacts = { this }) =
@@ -81,6 +87,10 @@ internal object VisitCases {
     private val legsPush = OwnPart(setOf("LEGS", "PUSH"))
     private val staysC = OwnPart(days = mapOf("2026-12-02" to DayChoice(OAP, "C")))
     private val otherC = OwnPart(setOf("LEGS"), days = mapOf("2026-12-02" to DayChoice(OAP, "C", other = true)))
+    private val wednesday = time("2026-12-02T19:45", 90)
+    private val tonight = time("2026-12-01T18:00")
+    private val toThursday = SessionMove.To(LocalDate.parse("2026-12-03"))
+    private fun VisitFacts.free() = copy(title = "Legs + push", plan = PlanCases.free())
 
     val all: List<Case> = listOf(
         Case("no_friend", facts(null) { copy(friend = null) }),
@@ -109,12 +119,24 @@ internal object VisitCases {
         Case("edit_open", facts(visit(thursday), draft("2026-12-04T19:45", 90)) { copy(editing = true) }),
         Case("agreed_waiting", facts(visit(thursday, own = legsPush).yes())),
         Case("agreed_working", facts(visit(thursday).yes()) { copy(working = true) }),
-        Case("agreed_planned", facts(visit(thursday, own = legsPush).yes().planned())),
+        Case("agreed_offline", facts(visit(thursday).yes()) { copy(offline = true) }),
+        Case("agreed_planned", facts(visit(thursday, own = legsPush).yes().planned()) { free() }),
         Case("agreed_no_plan", facts(visit(thursday, own = legsPush.copy(noPlan = true)).yes())),
         Case("agreed_update", facts(visit(thursday).yes().copy(needsUpdate = true))),
-        Case("agreed_challenge", facts(visit(time("2026-12-02T19:45", 90), own = staysC).yes().planned())),
-        Case("agreed_challenge_other", facts(visit(time("2026-12-02T19:45", 90), own = otherC).yes().planned()) { copy(move = SessionMove.To(LocalDate.parse("2026-12-03"))) }),
-        Case("agreed_on_test", facts(visit(time("2026-12-06T11:00")).yes().planned())),
+        Case("agreed_challenge", facts(visit(wednesday, own = staysC.otherwise(52, 3, 60)).yes().planned()) { copy(title = "Session C", plan = PlanCases.stays(), move = toThursday) }),
+        Case("agreed_challenge_other", facts(visit(wednesday, own = otherC.otherwise(17, 22, 59)).yes().planned()) { free().copy(plan = PlanCases.free("2026-12-02T19:45"), move = toThursday) }),
+        // The user just chose otherwise, and the plan that is there is of the choice before.
+        Case("agreed_challenge_switched", facts(visit(wednesday, own = otherC).yes().planned()) { copy(move = toThursday) }),
+        Case("agreed_challenge_too_long", facts(visit(time("2026-12-02T19:45", 60), own = otherC).yes().planned()) { free().copy(move = toThursday) }),
+        Case("agreed_on_test", facts(visit(time("2026-12-06T11:00")).yes().planned()) { free() }),
+        Case("day_planned", facts(visit(tonight, own = legsPush).yes().planned()) { free().copy(plan = PlanCases.free("2026-12-01T18:00")) }),
+        Case("day_no_plan", facts(visit(tonight).yes())),
+        Case("day_elsewhere", facts(visit(tonight).yes().planned()) { free().copy(mine = OwnSession.OTHER) }),
+        Case("day_friend_started", facts(visit(tonight, own = legsPush).yes().planned().copy(startedMs = now.toEpochMilli())) { free() }),
+        Case("day_friend_started_no_plan", facts(visit(tonight).yes().copy(startedMs = now.toEpochMilli()))),
+        Case("day_running", facts(visit(time("2026-12-01T08:00")).yes().planned().copy(startedMs = now.toEpochMilli())) { free().copy(mine = OwnSession.RUNNING) }),
+        Case("day_trained", facts(visit(time("2026-12-01T08:00")).yes().planned().copy(startedMs = now.toEpochMilli())) { free().copy(mine = OwnSession.FINISHED) }),
+        Case("day_late", facts(visit(time("2026-12-01T08:00")).yes())),
         Case("cancelled_by_friend", facts(visit(thursday).yes().closed(Who.FRIEND)) { copy(canKeep = true) }),
         Case("cancelled_by_friend_kept", facts(visit(thursday).yes().closed(Who.FRIEND)) { copy(canKeep = true, kept = true) }),
         Case("cancelled_by_friend_event", facts(visit(thursday, own = OwnPart(event = "1:")).yes().closed(Who.FRIEND))),
@@ -122,7 +144,8 @@ internal object VisitCases {
         Case("declined_by_me", facts(visit(thursday, invited = false).closed(Who.ME))),
         Case("not_answered", facts(visit(time("2026-12-01T09:00")))),
         Case("not_answered_by_me", facts(visit(time("2026-12-01T09:00"), invited = false))),
-        Case("missed", facts(visit(time("2026-12-01T08:00")).yes())),
+        Case("missed", facts(visit(time("2026-11-30T18:00")).yes())),
+        Case("missed_by_me", facts(visit(time("2026-11-30T18:00")).yes().planned().copy(startedMs = at("2026-11-30T18:02").toEpochMilli())) { free() }),
         Case("gone", facts(null) { copy(gone = true) }),
     )
 

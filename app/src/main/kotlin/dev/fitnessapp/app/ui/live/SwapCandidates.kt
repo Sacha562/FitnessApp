@@ -1,5 +1,7 @@
 package dev.fitnessapp.app.ui.live
 
+import dev.fitnessapp.algo.planning.together.Places
+import dev.fitnessapp.algo.planning.together.TogetherUse
 import dev.fitnessapp.algo.selection.catalog.CatalogExercise
 import dev.fitnessapp.algo.selection.elig.Elig
 import dev.fitnessapp.algo.selection.elig.EligContext
@@ -61,6 +63,20 @@ object SwapCandidates {
             SubCandidate(o.slug, 0.0, c.catalogModel.similarity(from, o), 0.0, 0.0, 0.0, 0.0, prefs[o.slug]?.tier ?: PrefTier.NEUTRAL)
         }
         return options(c, from, ranked + rest, session.id)
+    }
+
+    /**
+     * What to offer when the friend of a visit does [to] in place of [from], which both had (D174): that same exercise, else one on
+     * the same equipment, else nothing. The session's constraints and the user's preferences decide as in the Swap sheet.
+     */
+    suspend fun follow(
+        c: AppContainer, session: WorkoutSessionEntity, from: CatalogExercise, to: String, inSession: Set<String>, places: Places,
+    ): CatalogExercise? {
+        val prefs = c.selection.prefs(LocalDate.parse(session.local_date))
+        val ctx = ChallengeConstraints.eligContext(c, session, prefs)
+        val p = c.params.fork()
+        val input = SubInput(from, Elig.pool(c.catalogModel, ctx, p).pool, inSession, prefs = prefs, jointFlags = ctx.jointFlags)
+        return TogetherUse.follow(to, input, places, c.catalogModel, p)
     }
 
     /** The exercise detail's Alternatives (UX 13.3): no occupied context, stations and preferences only, up to 5. */

@@ -30,6 +30,7 @@ import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.det.Grid
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.PlanningFacts
+import dev.fitnessapp.app.together.DayVisit
 import dev.fitnessapp.app.ui.challenges.ChallengeTexts
 import dev.fitnessapp.app.ui.common.ChipButton
 import dev.fitnessapp.app.ui.common.ChoiceChips
@@ -52,8 +53,11 @@ data class PreAnswers(
     val soreness: Map<String, String> = emptyMap(),
 )
 
-/** A sheet waiting to be answered: the prompt plan, whether the template requires the elbow check, when it opened. */
-data class PreSheet(val plan: PromptPlan, val elbowRequired: Boolean, val openedAtMs: Long, val slot: String? = null)
+/**
+ * A sheet waiting to be answered: the prompt plan, whether the template requires the elbow check, when it opened, and the
+ * challenge session behind it with the [visit] with a friend it belongs to.
+ */
+data class PreSheet(val plan: PromptPlan, val elbowRequired: Boolean, val openedAtMs: Long, val slot: String? = null, val visit: DayVisit? = null)
 
 /**
  * What the elbow answer did: the [notice] to show (kind, text), and whether the challenge changed its mode. The mode decides
@@ -86,10 +90,13 @@ object PreSession {
     }
 
     /** Planned direct FS of a built session (D62): each exercise's sets times its group coefficients of 0.5 or more (C10). */
-    fun plannedFsOfBuilt(c: AppContainer, r: dev.fitnessapp.algo.pipeline.BuildResult): Map<String, Double> = sum(
-        r.exercises.mapNotNull { x ->
-            val e = c.catalogModel.exercise(x.slug) ?: return@mapNotNull null
-            Groups.CANONICAL.associateWith { g -> c.catalogModel.groupCoeff(e, g).let { if (it >= 0.5) it * x.sets else 0.0 } }
+    fun plannedFsOfBuilt(c: AppContainer, r: dev.fitnessapp.algo.pipeline.BuildResult): Map<String, Double> = plannedFsOf(c, r.exercises.map { it.slug to it.sets })
+
+    /** The same for the [exercises] of any plan, each with its sets. */
+    fun plannedFsOf(c: AppContainer, exercises: List<Pair<String, Int>>): Map<String, Double> = sum(
+        exercises.mapNotNull { (slug, sets) ->
+            val e = c.catalogModel.exercise(slug) ?: return@mapNotNull null
+            Groups.CANONICAL.associateWith { g -> c.catalogModel.groupCoeff(e, g).let { if (it >= 0.5) it * sets else 0.0 } }
         },
     )
 
