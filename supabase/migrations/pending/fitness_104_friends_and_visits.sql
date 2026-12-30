@@ -173,7 +173,7 @@ create table fitness.visit_progress (
 );
 create index visit_progress_user_idx on fitness.visit_progress (user_id);
 comment on table fitness.visit_progress is
-  'FitnessApp: the exercise and set each person of a visit is on (D173). No loads, repetitions or effort.';
+  'FitnessApp: the exercise and set each person of a visit is on (D174). No loads, repetitions or effort.';
 
 create table fitness.visit_changes (
   id             uuid primary key,
@@ -192,7 +192,7 @@ create table fitness.visit_changes (
 create index visit_changes_visit_idx on fitness.visit_changes (visit_id, created_at);
 create index visit_changes_user_idx on fitness.visit_changes (user_id);
 comment on table fitness.visit_changes is
-  'FitnessApp: exercises a person swapped or skipped during a visit, and whether the other did the same (D173). Never a reason.';
+  'FitnessApp: exercises a person swapped or skipped during a visit, and whether the other did the same (D174). Never a reason.';
 
 -- ---------------------------------------------------------------------------------------------------
 -- Helpers (never callable: fitness_private is not exposed, and nobody gets EXECUTE)

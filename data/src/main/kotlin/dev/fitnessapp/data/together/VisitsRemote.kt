@@ -52,6 +52,32 @@ data class VisitPlanRow(val version: Int, val user_id: String, val terms: Int, v
 @Serializable
 private data class RevRow(val rev: Int)
 
+/** Where one of the two is in the gym (DATA_MODEL 9.10.3). */
+@Serializable
+data class ProgressRow(
+    val user_id: String,
+    val state: String,
+    val exercise: String? = null,
+    val set_no: Int? = null,
+    val set_count: Int? = null,
+    @Serializable(with = EpochMsIso::class) val updated_at: Long,
+)
+
+@Serializable
+data class ChangeRow(
+    val id: String,
+    val user_id: String,
+    val kind: String,
+    val from_exercise: String,
+    val to_exercise: String? = null,
+    val answer: String? = null,
+    @Serializable(with = EpochMsIso::class) val created_at: Long,
+)
+
+/** What changes about a visit while the two train. */
+@Serializable
+data class GymRow(val state: String, val visit_progress: List<ProgressRow> = emptyList(), val visit_changes: List<ChangeRow> = emptyList())
+
 /** The steps by which two people agree (DATA_MODEL 9.10.2). */
 enum class StepKind(val code: String) { INVITE("invite"), PROPOSE("propose"), ACCEPT("accept"), KEEP("keep"), CLOSE("close") }
 
@@ -76,6 +102,18 @@ interface VisitsRemote {
     suspend fun sendInput(visitId: String, terms: Int, engineVersion: String, data: JsonObject): Int
 
     suspend fun sendPlan(visitId: String, engineVersion: String, plan: VisitPlanRow)
+
+    /** Where the two are now; null when the visit is gone. */
+    suspend fun gym(visitId: String): GymRow?
+
+    /** Says where this user is. The first progress of either person starts the visit. */
+    suspend fun sendProgress(visitId: String, progress: Progress)
+
+    /** Tells the friend about an exercise that changed. Sent again with the same id, the server ignores it. */
+    suspend fun sendChange(visitId: String, change: GymChange)
+
+    /** Answers a change of the friend's: this user did the [same], or kept their own. */
+    suspend fun answer(changeId: String, same: Boolean)
 }
 
 class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
@@ -114,6 +152,34 @@ class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
         calls.call { from("visit_plans").insert(listOf(row)) }
     }
 
+    override suspend fun gym(visitId: String): GymRow? = calls.call {
+        from("visits").select(GYM) { filter { eq("id", visitId) } }.decodeList<GymRow>().firstOrNull()
+    }
+
+    override suspend fun sendProgress(visitId: String, progress: Progress) {
+        // Every field each time: what is not there any more has to go.
+        val row = JsonObject(
+            mapOf(
+                "visit_id" to JsonPrimitive(visitId), "state" to JsonPrimitive(progress.state.code), "exercise" to JsonPrimitive(progress.exercise),
+                "set_no" to JsonPrimitive(progress.set), "set_count" to JsonPrimitive(progress.sets),
+            ),
+        )
+        calls.call { from("visit_progress").upsert(listOf(row)) { onConflict = "visit_id,user_id" } }
+    }
+
+    override suspend fun sendChange(visitId: String, change: GymChange) {
+        val row = row(
+            "id" to JsonPrimitive(change.id), "visit_id" to JsonPrimitive(visitId), "kind" to JsonPrimitive(change.kind.code), "from_exercise" to JsonPrimitive(change.from),
+            "to_exercise" to change.to?.let(::JsonPrimitive),
+        )
+        calls.call { from("visit_changes").insert(listOf(row)) }
+    }
+
+    override suspend fun answer(changeId: String, same: Boolean) {
+        val row = row("answer" to JsonPrimitive(if (same) "same" else "keep"))
+        calls.call { from("visit_changes").update(row) { filter { eq("id", changeId) } } }
+    }
+
     private fun row(vararg fields: Pair<String, JsonElement?>) = JsonObject(fields.mapNotNull { (k, v) -> v?.let { k to it } }.toMap())
 
     private companion object {
@@ -122,5 +188,6 @@ class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
                 "visit_actions(kind,terms,day,starts_at,minutes),visit_inputs(terms,user_id,rev,data)," +
                 "visit_plans(version,user_id,terms,inviter_rev,invitee_rev,plan)",
         )
+        val GYM = Columns.raw("state,visit_progress(user_id,state,exercise,set_no,set_count,updated_at),visit_changes(id,user_id,kind,from_exercise,to_exercise,answer,created_at)")
     }
 }

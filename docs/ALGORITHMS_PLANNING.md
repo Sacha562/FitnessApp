@@ -4370,4 +4370,13 @@ plan does not. When that one is replaced as well, from the same two inputs, it u
 long and near its limit, as SEL-1 counts one. They are committed volume and doses for the rest of the week (8.2). The items
 of a challenge session that stays are left out, because the challenge's coverage counts those.
 
+**Where the two are.** `Places` answers with the closeness of 27.1 what the screens and the live session ask: how close two
+exercises are, which station two different ones share, and `track`, the visit cut into stretches in which neither of the two
+changes exercise. The time in which nobody trains is left out.
+
+**After a swap.** `follow` says what to offer somebody whose friend replaced the exercise both had (D174): the friend's new
+exercise when it is in this person's pool, not in their session yet and not disliked; else SUB-1's best substitute on the
+same station as the friend; else nothing.
+
 `TogetherUseTest` checks each reason for a refusal, and that the planned sets give the volume the plan was made for.
+`PlacesTest` checks that the stretches hold the seconds the plan counted, and what is offered after a swap.

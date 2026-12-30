@@ -4931,6 +4931,7 @@ other person or of a visit.
 | `friend_removed` | "Remove" on the friends page, once the server has done it; the other phone writes nothing | none | (empty) |
 | `visit_step` | the user took a step to agree on a visit and the server did it or refused it; not written when there was no answer | none | `step` (invite, propose, accept, keep, close), `result` (ok, or the refusal of DATA_MODEL 9.10.2), `days_ahead`, `minutes`, `challenge` (none, stays, other), `wish[]` (the user's own parts) |
 | `visit_planned` | the week starts to count with a new joint plan | none | `version`, `made_here`, `minutes`, `value` (the share of the user's own best session), `left_out[]`, and the percent of the time `same`, `station`, `near`, `apart` |
+| `visit_change_answered` | a change of the friend's in the gym is answered (28.7) | none | `kind` (`swap`, `skip`), `offered` (`same` exercise, `beside` them, or `none`, which is answered without a question), `answer` (`same`, `keep`) |
 
 ---
 

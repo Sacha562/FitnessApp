@@ -24,6 +24,8 @@ class FakeVisitServer(private val now: () -> Long) {
         val asked = sortedMapOf(1 to time)
         val inputs = mutableMapOf<Pair<Int, String>, Input>()
         var plan: VisitPlanRow? = null
+        val progress = sortedMapOf<String, ProgressRow>()
+        val changes = linkedMapOf<String, ChangeRow>()
 
         fun isOf(user: String) = user == inviter || user == invitee
         fun pair() = setOf(inviter, invitee)
@@ -139,6 +141,50 @@ class FakeVisitServer(private val now: () -> Long) {
         v.plan = p.copy(user_id = user)
     }
 
+    /** The visit while the two train. */
+    private fun training(visitId: String, user: String, word: String): V {
+        val v = visits[visitId]?.takeIf { it.isOf(user) } ?: refuse(word)
+        if (v.state != "agreed" || v.time.startsMs < now() - 24 * HOUR) refuse("visit_closed")
+        return v
+    }
+
+    @Synchronized
+    private fun progress(user: String, visitId: String, p: Progress) {
+        val v = training(visitId, user, "no_visit")
+        if (v.startedAt == null) {
+            v.startedAt = now()
+            v.askOpen = false
+            v.inputs.clear()
+        }
+        if (p.state == GymState.DONE && v.progress.values.any { it.user_id != user && it.state == GymState.DONE.code }) {
+            v.state = "done"
+            v.progress.clear()
+            v.changes.clear()
+        } else {
+            v.progress[user] = ProgressRow(user, p.state.code, p.exercise, p.set, p.sets, now())
+        }
+    }
+
+    @Synchronized
+    private fun change(user: String, visitId: String, c: GymChange) {
+        val v = training(visitId, user, "visit_closed")
+        if (v.changes[c.id]?.user_id == user) return
+        v.changes[c.id] = ChangeRow(c.id, user, c.kind.code, c.from, c.to, null, now())
+    }
+
+    @Synchronized
+    private fun answer(user: String, changeId: String, same: Boolean) {
+        // Row level security shows a change to the two of the visit only; what is not there is not changed, and nobody is told.
+        val v = visits.values.firstOrNull { it.isOf(user) && changeId in it.changes } ?: return
+        val c = v.changes.getValue(changeId)
+        if (c.user_id == user || c.answer != null) refuse("already_answered")
+        v.changes[changeId] = c.copy(answer = if (same) "same" else "keep")
+    }
+
+    @Synchronized
+    private fun gym(user: String, visitId: String): GymRow? =
+        visits[visitId]?.takeIf { it.isOf(user) }?.let { v -> GymRow(v.state, v.progress.values.toList(), v.changes.values.toList()) }
+
     @Synchronized
     private fun read(user: String, sinceMs: Long): List<VisitRow> = visits.values.filter { it.isOf(user) && it.time.startsMs > sinceMs }.map { v ->
         VisitRow(
@@ -171,6 +217,10 @@ class FakeVisitServer(private val now: () -> Long) {
         override suspend fun step(step: VisitStep) = answer(step.kind.code) { this@FakeVisitServer.step(user, step) }
         override suspend fun sendInput(visitId: String, terms: Int, engineVersion: String, data: JsonObject): Int = answer("input") { input(user, visitId, terms, data) }
         override suspend fun sendPlan(visitId: String, engineVersion: String, plan: VisitPlanRow) = answer("plan") { plan(user, visitId, plan) }
+        override suspend fun gym(visitId: String): GymRow? = answer("gym") { gym(user, visitId) }
+        override suspend fun sendProgress(visitId: String, progress: Progress) = answer("progress") { progress(user, visitId, progress) }
+        override suspend fun sendChange(visitId: String, change: GymChange) = answer("change") { change(user, visitId, change) }
+        override suspend fun answer(changeId: String, same: Boolean) = answer("answer") { this@FakeVisitServer.answer(user, changeId, same) }
     }
 
     companion object {

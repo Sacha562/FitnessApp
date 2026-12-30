@@ -307,4 +307,5 @@ Each step ends with something that works and is tested on its own.
    train together; news arrives when the app opens. **Built on 2026-12-30 up to the week and the calendar, and tested between
    two accounts on the local server; the screen of the joint plan and the card of the day follow.**
 5. **Push.** The Edge Function and Firebase. Needs section 7.3 from you.
-6. **In the gym.** Progress, swaps and skips.
+6. **In the gym.** Progress, swaps and skips. **The exchange between the two phones was built on 2026-12-30 and tested between
+   two accounts on the local server; its screens (UX 28.5-28.7) are not built.**

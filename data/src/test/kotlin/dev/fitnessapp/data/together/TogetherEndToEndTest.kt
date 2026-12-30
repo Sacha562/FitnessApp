@@ -189,6 +189,7 @@ class TogetherEndToEndTest {
         s.sentAgainAfterALostAnswer()
         s.aPlanFromSomethingOlderIsRefused()
         s.onlyFriendsAndOnlyTwoWeeks()
+        s.inTheGym()
     }
 
     @Test

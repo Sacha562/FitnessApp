@@ -76,6 +76,12 @@ data class OwnPart(
 
     /** The user has seen how it ended. */
     val seen: Boolean = false,
+
+    /** The user's own workout session of this visit, once they started one. */
+    val session: String? = null,
+
+    /** The friend has been told that the user is done. */
+    val doneSent: Boolean = false,
 )
 
 /**

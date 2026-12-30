@@ -83,6 +83,38 @@ class VisitsRepository(
         }
     }
 
+    /** Where the friend is in the gym now. A visit that is gone is over. */
+    suspend fun friendNow(visitId: String): FriendNow {
+        val me = ctx.requireUser()
+        val row = remote.gym(visitId) ?: return FriendNow(null, null, emptyList(), over = true)
+        val theirs = row.visit_progress.firstOrNull { it.user_id != me }
+        val state = theirs?.let { GymState.of(it.state) }
+        return FriendNow(
+            progress = state?.let { Progress(it, theirs.exercise, theirs.set_no, theirs.set_count) }, sinceMs = theirs?.updated_at,
+            asks = row.visit_changes.filter { it.user_id != me && it.answer == null }.sortedWith(compareBy({ it.created_at }, { it.id }))
+                .mapNotNull { r -> ChangeKind.entries.firstOrNull { it.code == r.kind }?.let { GymChange(r.id, it, r.from_exercise, r.to_exercise) } },
+            over = STATES[row.state] != VisitState.AGREED,
+        )
+    }
+
+    suspend fun sendProgress(visitId: String, progress: Progress) = remote.sendProgress(visitId, progress)
+
+    suspend fun sendChange(visitId: String, change: GymChange) = remote.sendChange(visitId, change)
+
+    /**
+     * Answers [change] of the friend's. [offered] is what this user could do instead: the `same` as the friend, something
+     * `beside` them, or `none`, which answers without a question.
+     */
+    suspend fun answer(change: GymChange, same: Boolean, offered: String) {
+        try {
+            remote.answer(change.id, same)
+        } catch (e: TogetherException) {
+            // Answered before, and only the server's answer got lost.
+            if ((e.failure as? TogetherFailure.Refused)?.code != "already_answered") throw e
+        }
+        write("visit_change_answered", mapOf("kind" to JsonPrimitive(change.kind.code), "offered" to JsonPrimitive(offered), "answer" to JsonPrimitive(if (same) "same" else "keep")), GYM_SCREEN)
+    }
+
     /** Logs that the week now counts with the plan [version] of a visit (`visit_planned`). */
     suspend fun planned(visit: Visit, version: Int, plan: TogetherPlan) {
         val time = plan.seconds.values.sum()
@@ -160,13 +192,14 @@ class VisitsRepository(
         )
     }
 
-    private suspend fun write(type: String, payload: Map<String, JsonElement>) {
-        db.withTransaction { telemetry.write(EventDraft(type = type, entityType = "none", screen = SCREEN, payload = payload)) }
+    private suspend fun write(type: String, payload: Map<String, JsonElement>, screen: String = SCREEN) {
+        db.withTransaction { telemetry.write(EventDraft(type = type, entityType = "none", screen = screen, payload = payload)) }
         scheduler.request()
     }
 
     private companion object {
         const val SCREEN = "together.invite"
+        const val GYM_SCREEN = "session.live"
 
         /** How long a visit stays on the phone after its start time. */
         const val KEEP_MS = 2 * 24 * 3_600_000L

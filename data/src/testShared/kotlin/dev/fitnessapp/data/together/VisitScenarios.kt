@@ -188,6 +188,60 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
         a.take(StepKind.CLOSE, id)
     }
 
+    /** In the gym: each sees where the other is and what they changed, and the visit ends when both are done. */
+    suspend fun inTheGym() {
+        val id = agreed(0, 60)
+        a.visits.sendInput(a.see(id), 1, input("LEGS"))
+        a.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = false)
+
+        a.visits.sendProgress(id, Progress(GymState.WARMUP))
+        b.visits.friendNow(id).let {
+            it.progress shouldBe Progress(GymState.WARMUP)
+            it.sinceMs.shouldNotBeNull()
+            it.over shouldBe false
+        }
+        // The first one to start fixes the plan and the terms.
+        a.see(id).let {
+            it.visit.startedMs.shouldNotBeNull()
+            it.visit.state shouldBe VisitState.AGREED
+            it.inputs.mine(1).shouldBeNull()
+        }
+        refused { b.visits.sendInput(b.see(id), 1, input()) } shouldBe "visit_fixed"
+        refused { b.take(StepKind.PROPOSE, id, terms = 2, time = time(now(), 1)) } shouldBe "visit_started"
+
+        a.visits.sendProgress(id, Progress(GymState.REST, "leg_press_45", 2, 3))
+        b.visits.friendNow(id).progress shouldBe Progress(GymState.REST, "leg_press_45", 2, 3)
+        a.visits.sendProgress(id, Progress(GymState.SET)) // of an exercise only their own phone knows
+        b.visits.friendNow(id).progress shouldBe Progress(GymState.SET)
+        a.visits.friendNow(id).progress.shouldBeNull() // the other one has not started
+
+        val swap = GymChange(uuid(), ChangeKind.SWAP, "leg_press_45", "hack_squat")
+        repeat(2) { a.visits.sendChange(id, swap) } // the second time as after a lost answer
+        val skip = GymChange(uuid(), ChangeKind.SKIP, "cable_crunch")
+        b.visits.sendProgress(id, Progress(GymState.SET, "leg_press_45", 1, 3))
+        b.visits.sendChange(id, skip)
+        a.visits.friendNow(id).asks shouldBe listOf(skip)
+        b.visits.friendNow(id).asks shouldBe listOf(swap)
+        // Whoever changed it cannot answer it, an answer counts once, and one sent again is no error.
+        a.visits.answer(swap, same = true, offered = "same")
+        b.visits.friendNow(id).asks shouldBe listOf(swap)
+        b.visits.answer(swap, same = true, offered = "same")
+        b.visits.answer(swap, same = false, offered = "same")
+        b.visits.friendNow(id).asks.shouldBeEmpty()
+        a.visits.answer(skip, same = false, offered = "none")
+
+        c.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = true)
+        refused { c.visits.sendProgress(id, Progress(GymState.SET)) } shouldBe "no_visit"
+        refused { c.visits.sendChange(id, GymChange(uuid(), ChangeKind.SKIP, "leg_press_45")) } shouldBe "visit_closed"
+
+        a.visits.sendProgress(id, Progress(GymState.DONE))
+        b.visits.friendNow(id).let { it.progress shouldBe Progress(GymState.DONE); it.over shouldBe false }
+        b.visits.sendProgress(id, Progress(GymState.DONE))
+        a.visits.friendNow(id) shouldBe FriendNow(null, null, emptyList(), over = true)
+        a.see(id).visit.state shouldBe VisitState.DONE
+        refused { a.visits.sendProgress(id, Progress(GymState.SET)) } shouldBe "visit_closed"
+    }
+
     companion object {
         fun input(vararg wish: String) = VisitInput(
             TogetherSide("1.0.10", mapOf("quads" to "improve"), mapOf("quads" to 6.0), setOf("leg_press_45"), 4.0, 5.0, 1.0, 60.0, wish = wish.toSortedSet()), setOf("cable_station"),

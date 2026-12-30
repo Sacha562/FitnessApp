@@ -3,6 +3,10 @@ package dev.fitnessapp.algo.planning.together
 import dev.fitnessapp.algo.accounting.setcredit.CreditSet
 import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.selection.catalog.Catalog
+import dev.fitnessapp.algo.selection.catalog.CatalogExercise
+import dev.fitnessapp.algo.selection.pref.PrefTier
+import dev.fitnessapp.algo.selection.substitute.SubInput
+import dev.fitnessapp.algo.selection.substitute.Substitute
 import java.time.Instant
 
 /**
@@ -31,6 +35,19 @@ object TogetherUse {
                 )
             }
         }
+
+    /**
+     * What to offer someone whose friend swapped the exercise both had, [SubInput.from], for [to]: the friend's new exercise
+     * when this person may do it, else SUB-1's best substitute on the same station as the friend, else nothing. An exercise
+     * they dislike is never offered (D171), and neither is one that is in their session already.
+     */
+    fun follow(to: String, input: SubInput, places: Places, catalog: Catalog, params: ParamView): CatalogExercise? {
+        fun wanted(tier: PrefTier?) = tier != PrefTier.NEVER && tier != PrefTier.DISLIKE
+        val same = input.pool.firstOrNull { it.slug == to && it.slug !in input.inSession && it.slug != input.from.slug && wanted(input.prefs[it.slug]?.tier) }
+        if (same != null) return same
+        val beside = Substitute.scored(input, catalog, params).firstOrNull { wanted(it.tier) && places.closeness(it.slug, to) == Closeness.STATION }
+        return beside?.let { catalog.exercise(it.slug) }
+    }
 
     private val HOLDS = setOf("isometric", "hang")
 }

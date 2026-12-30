@@ -87,6 +87,7 @@ class VisitsRepositoryTest {
     @Test fun `a step sent again after a lost answer counts once`(): Unit = runBlocking { scenarios.sentAgainAfterALostAnswer() }
     @Test fun `a plan made from something older is refused`(): Unit = runBlocking { scenarios.aPlanFromSomethingOlderIsRefused() }
     @Test fun `only friends, and at most two weeks ahead`(): Unit = runBlocking { scenarios.onlyFriendsAndOnlyTwoWeeks() }
+    @Test fun `in the gym each sees where the other is`(): Unit = runBlocking { scenarios.inTheGym() }
 
     @Test
     fun `the phone keeps the visits and the user's own choices without a connection`(): Unit = runBlocking {

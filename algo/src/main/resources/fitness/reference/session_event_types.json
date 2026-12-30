@@ -2326,6 +2326,19 @@
       "description": "Emitted by UX 28.6 (D171: the week counts with a new joint plan)",
       "active": true,
       "sort": 1730
+    },
+    {
+      "event_type": "visit_change_answered",
+      "category": "system",
+      "payload_keys": [
+        "kind",
+        "offered",
+        "answer"
+      ],
+      "introduced_in": "1.0.0",
+      "description": "Emitted by UX 28.7 (D174: what the user did after a friend swapped or skipped an exercise)",
+      "active": true,
+      "sort": 1740
     }
   ]
 }
