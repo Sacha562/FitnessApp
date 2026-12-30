@@ -20,6 +20,7 @@ import dev.fitnessapp.algo.core.clock.Clock
 import dev.fitnessapp.algo.core.params.ParamView
 import dev.fitnessapp.algo.core.registry.SemVer
 import dev.fitnessapp.data.db.FitnessDatabase
+import dev.fitnessapp.data.db.entity.ChallengeEventEntity
 import dev.fitnessapp.data.device.DeviceIdentity
 import dev.fitnessapp.data.ids.UuidV7Generator
 import dev.fitnessapp.data.outbox.OutboxWriter
@@ -118,7 +119,7 @@ class ChallengeRepositoryTest {
     @Test
     fun `create folds the import and every decision and queues the rows`() = blocking {
         val f = start()
-        db.challengeDefinitions().all().map { it.version to it.source }.sortedBy { SemVer.parse(it.first) } shouldBe listOf("1.0.0" to "bundled", "1.0.1" to "bundled", "1.1.0" to "bundled", "1.2.0" to "bundled", "1.3.0" to "bundled", "1.4.0" to "bundled", "1.5.0" to "bundled", "1.6.0" to "bundled", "1.7.0" to "bundled", "1.8.0" to "bundled", "1.9.0" to "bundled", "1.10.0" to "bundled", "1.11.0" to "bundled", "1.12.0" to "bundled", "1.13.0" to "bundled", "1.14.0" to "bundled", "1.15.0" to "bundled", "1.16.0" to "bundled", "1.17.0" to "bundled", "1.18.0" to "bundled", "1.19.0" to "bundled")
+        db.challengeDefinitions().all().map { it.version to it.source }.sortedBy { SemVer.parse(it.first) } shouldBe listOf("1.0.0" to "bundled", "1.0.1" to "bundled", "1.1.0" to "bundled", "1.2.0" to "bundled", "1.3.0" to "bundled", "1.4.0" to "bundled", "1.5.0" to "bundled", "1.6.0" to "bundled", "1.7.0" to "bundled", "1.8.0" to "bundled", "1.9.0" to "bundled", "1.10.0" to "bundled", "1.11.0" to "bundled", "1.12.0" to "bundled", "1.13.0" to "bundled", "1.14.0" to "bundled", "1.15.0" to "bundled", "1.16.0" to "bundled", "1.17.0" to "bundled", "1.18.0" to "bundled", "1.19.0" to "bundled", "1.20.0" to "bundled")
         f.state.status shouldBe EnrollmentState.ACTIVE
         f.state.block.week shouldBe 2
         f.state.proposalDecisions.size shouldBe 29
@@ -224,10 +225,37 @@ class ChallengeRepositoryTest {
     }
 
     @Test
-    fun `a definition update moves the enrollment to the newest version and refolds across it (D44, D45, D47, D51, D52, D63, D90, D117, D119, D122, D134, D146, D158, D164)`() = blocking {
+    fun `a correction written on the server is folded after a pull and survives the definition update (D177)`() = blocking {
+        val f = start("1.19.0")
+        fun pallof(s: EnrollmentState) = (s.vars.getValue("pallofKg") as QV).v
+        pallof(f.state).compareTo(BigDecimal("11.34")) shouldBe 0
+        now += 60_000
+        // The row as the data migration writes it: the migration device, no engine facts.
+        db.challengeEvents().insertIgnore(
+            ChallengeEventEntity(
+                id = "11111111-2222-5333-8444-555555555555", user_id = f.enrollment.user_id, device_id = "ffffffff-ffff-ffff-ffff-ffffffffffff",
+                app_version = "migration", enrollment_id = f.enrollment.id, event_type = EventTypes.OVERRIDE, occurred_at = now, local_date = "2026-10-20",
+                payload = """{"reason_code":"loaded_different","target":"pallofKg","value":13.61}""",
+                definition_version = "1.19.0", definition_jcs_sha256 = f.def.jcsSha256, engine_version = "1.43.0",
+            ),
+        )
+        repo.reconcile()
+        val g = repo.folded(f.enrollment.id)
+        pallof(g.state).compareTo(BigDecimal("13.61")) shouldBe 0
+        val to = requireNotNull(repo.updateFor(f.enrollment.id))
+        now += 60_000
+        val today = LocalDate.parse("2026-10-20")
+        val preview = MigrationPreviews.preview(g.def, to, params, g.state, g.state.lastFacts!!, CatalogRepository.bundled().doc, listOf("A" to today.plusDays(3)), today, 5)
+        val out = repo.migrate(f.enrollment.id, to, preview)
+        out.folded.def.version shouldBe "1.20.0"
+        pallof(out.folded.state).compareTo(BigDecimal("13.61")) shouldBe 0
+    }
+
+    @Test
+    fun `a definition update moves the enrollment to the newest version and refolds across it (D44, D45, D47, D51, D52, D63, D90, D117, D119, D122, D134, D146, D158, D164, D177)`() = blocking {
         val f = start("1.4.0")
         val to = requireNotNull(repo.updateFor(f.enrollment.id))
-        to.version shouldBe "1.19.0"
+        to.version shouldBe "1.20.0"
         val facts = ChallengeFactsProvider(db, EquipmentRepository(db, OutboxWriter(db), TelemetryWriter(db, OutboxWriter(db), ctx, EventRegistry.bundled()), ctx, SyncScheduler({ error("off") }, SyncConfig(), enabled = false)), { CatalogRepository.bundled().doc }, params, { Instant.ofEpochMilli(now) })
         val today = LocalDate.parse("2026-10-20")
         val preview = MigrationPreviews.preview(
@@ -240,22 +268,22 @@ class ChallengeRepositoryTest {
         // D45: the elbow-trace rule widens; this gym has no cable, so the per-side Pallof press is not planned on either side.
         // D63: the two protective pin rules subtract the re-entry offset.
         // D117: the straight-arm rule counts the planned rows; the B rule's text says 5 x 2.
-        // D134: the four step rules count reps past the target as reps left. D146: prog.pallof adopts a heavier lifted load.
+        // D134: the four step rules count reps past the target as reps left. D146, D177: prog.pallof adopts a heavier lifted load.
         // D158: prog.A.top steps the assisted top hold.
         preview.rules.map { it.kind to it.id } shouldBe listOf(
             "changed" to "prog.A.pin.gated", "changed" to "prog.A.sth", "added" to "prog.A.top", "changed" to "prog.B.wpu", "changed" to "prog.C.pin.easy", "changed" to "prog.C.pin.hard", "changed" to "prog.pallof", "changed" to "prog.wpu.A", "changed" to "prog.wpu.C", "changed" to "safety.elbow.traceFromPain",
         )
         now += 60_000
         val out = repo.migrate(f.enrollment.id, to, preview)
-        out.folded.def.version shouldBe "1.19.0"
+        out.folded.def.version shouldBe "1.20.0"
         val row = db.enrollments().get(f.enrollment.id)!!
-        row.definition_version shouldBe "1.19.0"
-        row.definition_id shouldBe ChallengeLibrary.idOf("oap", "1.19.0").toString()
-        db.challengeEvents().forEnrollment(f.enrollment.id).last().let { it.event_type to it.definition_version } shouldBe (EventTypes.MIGRATED to "1.19.0")
+        row.definition_version shouldBe "1.20.0"
+        row.definition_id shouldBe ChallengeLibrary.idOf("oap", "1.20.0").toString()
+        db.challengeEvents().forEnrollment(f.enrollment.id).last().let { it.event_type to it.definition_version } shouldBe (EventTypes.MIGRATED to "1.20.0")
         repo.updateFor(f.enrollment.id) shouldBe null
         // A fresh repository folds the stored events across both versions to the same state.
         val g = make().folded(f.enrollment.id)
-        g.def.version shouldBe "1.19.0"
+        g.def.version shouldBe "1.20.0"
         g.enrollment.fold_generation shouldBe 0
         StateJson.hash(g.state) shouldBe row.state_hash
     }

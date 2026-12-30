@@ -32,6 +32,7 @@ import dev.fitnessapp.app.ui.common.StepperRow
 import dev.fitnessapp.app.ui.common.TileDivider
 import dev.fitnessapp.app.ui.theme.Fit
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 
 /**
@@ -56,16 +57,16 @@ fun CorrectDialog(targets: List<CorrectTarget>, onSave: (String, Value, String) 
                         if (i > 0) TileDivider()
                         Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { picked = x; value = x.current; dateText = (x.current as? DateV)?.d?.toString() ?: "" }.padding(vertical = 6.dp)) {
                             Text(x.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(shown(x.current), style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+                            Text(shown(x, x.current), style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
                         }
                     }
                 } else {
-                    Text("Now: ${shown(t.current)}", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
+                    Text("Now: ${shown(t, t.current)}", style = MaterialTheme.typography.bodySmall, color = Fit.Muted)
                     when {
                         t.type is Type.Q && t.step != null -> {
                             val q = (value as? QV) ?: QV((t.type as Type.Q).dim, BigDecimal.ZERO)
                             StepperRow(
-                                ChallengeTexts.value(q), null,
+                                shown(t, q), null,
                                 onMinus = { value = QV(q.dim, Dec.norm(q.v.subtract(t.step))) },
                                 onPlus = { value = QV(q.dim, Dec.norm(q.v.add(t.step))) },
                             )
@@ -93,8 +94,13 @@ fun CorrectDialog(targets: List<CorrectTarget>, onSave: (String, Value, String) 
     )
 }
 
-/** A current value as the dialog shows it: enum values by their readable name (D35). */
-private fun shown(v: Value?): String = (v as? StrV)?.let { ChallengeTexts.enumValue(it.s) } ?: ChallengeTexts.value(v)
+/** A value as the dialog shows it: enum values by their readable name (D35), a stack load also in lb (D177). */
+internal fun shown(t: CorrectTarget, v: Value?): String {
+    val text = (v as? StrV)?.let { ChallengeTexts.enumValue(it.s) } ?: ChallengeTexts.value(v)
+    return if (t.stackLb && v is QV) "$text (${v.v.multiply(LB_PER_KG).setScale(0, RoundingMode.HALF_EVEN).toPlainString()} lb)" else text
+}
+
+private val LB_PER_KG = BigDecimal("2.20462")
 
 /** Reason chips of a correction and their DATA_MODEL 9.1.3 codes (context `correction`, D34). */
 private val OVERRIDE_REASONS = listOf("Loaded a different weight" to "loaded_different", "The value was wrong" to "value_wrong", "Too hard" to "too_hard", "Too easy" to "too_easy")

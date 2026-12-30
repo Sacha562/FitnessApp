@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
 /**
- * D146: `prog.pallof` takes the load lifted on every Pallof set with its target reps as the base (the lightest set,
- * rounded down to the stack), adds the P28 step when every set had 4 or more reps left, and writes it only when it
+ * D146, D177: with every planned Pallof set at its target reps, `prog.pallof` takes the load of the last set of each
+ * side as the base (the lighter side, rounded down to the stack), adds the P28 step when every set had 4 or more reps left, and writes it only when it
  * is heavier than the stored load. The stored load starts at 25 lb (11.34 kg); the stack steps by 5 lb (2.27 kg).
  */
 class PallofLoggedLoadTest {
@@ -63,7 +63,37 @@ class PallofLoggedLoadTest {
     }
 
     @Test
-    fun `the lightest set is the lifted load`() {
+    fun `going up to 30 lb on the last set of each side makes 30 lb the next load (30 December)`() {
+        val step = apply(normal(), pallof(Triple(12, "4", "11.34"), Triple(12, "2", "11.34"), Triple(10, "2", "13.61"), Triple(10, "2", "13.61")))
+        check(step)
+        kg(step.state).compareTo(BigDecimal("13.61")) shouldBe 0
+        step.audits.single { it.ruleId == "prog.pallof" }.outcome shouldBe Outcome.APPLIED
+    }
+
+    @Test
+    fun `going up on one side only is not adopted`() {
+        val step = apply(normal(), pallof(Triple(10, "2", "11.34"), Triple(10, "2", "11.34"), Triple(10, "2", "13.61"), Triple(10, "2", "11.34")))
+        check(step)
+        kg(step.state).compareTo(BigDecimal("11.34")) shouldBe 0
+    }
+
+    @Test
+    fun `a heavier last set with a missed rep is not adopted`() {
+        val step = apply(normal(), pallof(Triple(12, "4", "11.34"), Triple(12, "2", "11.34"), Triple(10, "1", "13.61"), Triple(8, "0", "13.61")))
+        check(step)
+        kg(step.state).compareTo(BigDecimal("11.34")) shouldBe 0
+    }
+
+    @Test
+    fun `sets logged without a side use the lightest set`() {
+        val rows = listOf("11.34", "13.61").mapIndexed { i, kg -> row("both", i + 1, reps = 10, rir = "2", added = kg) }
+        val step = apply(normal(), item(rows, plannedRows = 2, targetReps = 10))
+        check(step)
+        kg(step.state).compareTo(BigDecimal("11.34")) shouldBe 0
+    }
+
+    @Test
+    fun `going down on the last sets takes the lighter load`() {
         val step = apply(normal(), pallof(Triple(10, "2", "15.88"), Triple(10, "2", "15.88"), Triple(10, "2", "13.61"), Triple(10, "2", "13.61")))
         check(step)
         kg(step.state).compareTo(BigDecimal("13.61")) shouldBe 0
