@@ -53,7 +53,7 @@ class SafetyTagsTest {
     }
 
     private fun resource(path: String) = requireNotNull(javaClass.getResource("/fitness/$path")) { path }.readText(Charsets.UTF_8)
-    private val params = ParamView.fromParamsFile(resource("params/default-params-1.0.10.json"))
+    private val params = ParamView.fromParamsFile(resource("params/default-params-1.0.11.json"))
     private val catalog = Catalog(
         CatalogDoc.parse(resource("catalog/catalog-1.0.10.json")),
         Taxonomy.parse(resource("reference/muscle_groups.json"), resource("reference/muscle_regions.json")),

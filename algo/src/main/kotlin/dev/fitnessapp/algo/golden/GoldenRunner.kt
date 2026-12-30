@@ -56,6 +56,7 @@ object GoldenRunner {
             "today" -> WeekGolden.today(payload(), params.fork())
             "planit" -> WeekGolden.planIt(payload(), params.fork())
             "rotate" -> RotateGolden.rotate(payload(), params.fork())
+            "together" -> TogetherGolden.together(payload(), params.fork())
             else -> throw IllegalArgumentException("no golden adapter for module $module")
         }
         return Result(outputs, Jcs.canonicalize(outputs), Jcs.sha256Hex(outputs))

@@ -1,9 +1,9 @@
 # Train together: design
 
-Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)), not built. A prototype of the matching
-(section 4) has run on the real engine. The screens were chosen from three drafts and are in `UX.md` section 28. When a
-part is built, its exact rules move to the document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`,
-`ANDROID.md`), and this file keeps the overview and the reasons.
+Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10. The
+matching (section 4) is built in the engine and not yet used by the app. The screens were chosen from three drafts and are in
+`UX.md` section 28. When a part is built, its exact rules move to the document that owns them (`ALGORITHMS_PLANNING.md`,
+`DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file keeps the overview and the reasons.
 
 ## 1. What it does
 
@@ -57,6 +57,8 @@ takes and offers another session instead (section 5).
 
 ## 4. How the app picks the exercises
 
+The exact rules are in `ALGORITHMS_PLANNING.md` section 27.
+
 ### 4.1 Closeness
 
 Every pair of exercises done at the same time has one of four levels:
@@ -66,18 +68,22 @@ Every pair of exercises done at the same time has one of four levels:
 3. **Near**: equipment in the same area of the gym, or an exercise that needs no equipment and can be done anywhere.
 4. **Apart**: anything else.
 
-Barbells and dumbbells do not make two exercises "same equipment", because they are not one place.
+Barbells, dumbbells and benches do not make two exercises "same equipment", because they are not one place.
 
 ### 4.2 What the plan maximises
 
-The score of a plan is the value of the session for each of you, plus a bonus for closeness, plus a small bonus for every
-wished part that is trained:
+The score of a plan is the value of the session for each of you, plus a bonus for closeness, plus a bonus for the wishes:
 
 `J(you) / norm(you) + J(friend) / norm(friend) + W · Σ level · like · share of the time + votes - waiting and order`
 
 `J` is the value the session builder already uses (SEL-1), with each person's own needs, recovery, likes and rest times.
 `norm` makes two people comparable, so that the one with more to train does not decide everything. `like` favours a shared
 exercise that both like. `W` is 3, which is the "together first" that was chosen: closeness usually wins over value.
+
+**A wish** works in three ways. What you asked for counts as due, even when your week plan has done enough of it, as long as
+your weekly maximum allows more. The parts you did not ask for count for a quarter of what they would otherwise count for
+you. And the plan earns the full bonus when at least half of your sets outside core are what you asked for. When both of you
+asked for something, the app first tries sessions that train nothing else.
 
 ### 4.3 What it never does
 
@@ -94,21 +100,23 @@ Two people on one station take turns. A round takes both sets plus two change-ov
 is longer. A change-over is short on a pin or cable station and longer when plates have to change. Dumbbells and benches
 are used side by side, so they cost no extra time. The whole plan fits the agreed length for both.
 
-### 4.5 Results of the prototype
+### 4.5 Results
 
-The prototype planned the five visits that the first and second user had made at the same time in November and December,
-with the needs, recovery and preferences of that moment, and compared the result with what they had really done. "Value" is
-the share of the best session for that person alone.
+The finished module planned the five visits that the first and second user had made at the same time in November and
+December, with the needs, recovery and preferences of that moment, and the result was compared with what they had really
+done. "Value" is the share of the best session for that person alone. The prototype on which `W` was chosen gave nearly the
+same: 90 % of the time the same exercise, and 63 % and 69 % of the value.
 
 **Both free**
 
-| Visit | Same exercise | Same equipment | Value, first user | Value, second user |
-|---|---|---|---|---|
-| 1 | 87 % | 13 % | 67 % | 54 % |
-| 2 | 100 % | 0 % | 55 % | 57 % |
-| 3 | 91 % | 9 % | 65 % | 77 % |
-| 4 | 86 % (really: 56 %) | 14 % (really: 26 %) | 58 % | 86 % |
-| 5 | 88 % | 12 % | 72 % | 69 % |
+| Visit | Same exercise | Same equipment | Near | Value, first user | Value, second user |
+|---|---|---|---|---|---|
+| 1 | 90 % | 0 % | 10 % | 88 % | 53 % |
+| 2 | 87 % | 13 % | 0 % | 69 % | 74 % |
+| 3 | 94 % | 0 % | 6 % | 81 % | 69 % |
+| 4 | 85 % (really: 56 %) | 15 % (really: 26 %) | 0 % | 58 % | 90 % |
+| 5 | 87 % | 13 % | 0 % | 70 % | 79 % |
+| Average | 89 % | 8 % | 3 % | 73 % | 73 % |
 
 Visit 4 is the only one that was not on a challenge day, so only there a comparison with reality makes sense.
 
@@ -116,22 +124,30 @@ Visit 4 is the only one that was not on a challenge day, so only there a compari
 
 | Visit | Same exercise | Same equipment | Near | Apart | Really same or same equipment | Value, second user |
 |---|---|---|---|---|---|---|
-| 1 | 38 % | 20 % | 7 % | 35 % | 11 % | 87 % |
-| 2 | 17 % | 11 % | 42 % | 31 % | 9 % | 72 % |
-| 3 | 12 % | 11 % | 50 % | 28 % | 9 % | 79 % |
-| 5 | 12 % | 6 % | 31 % | 52 % | 17 % | 83 % |
+| 1 | 47 % | 34 % | 16 % | 3 % | 11 % | 61 % |
+| 2 | 15 % | 9 % | 35 % | 40 % | 9 % | 100 % |
+| 3 | 10 % | 12 % | 35 % | 43 % | 9 % | 92 % |
+| 5 | 12 % | 7 % | 37 % | 44 % | 17 % | 92 % |
+| Average | 21 % | 16 % | 31 % | 32 % | 12 % | 86 % |
+
+In visits that last longer than the challenge session, the add-on is shared as well: with 15 or 30 minutes more, a third of
+all time is the same exercise.
+
+**With a wish.** When only one of the two asks for legs, push or pull, that part gets on average half to two thirds of their
+time outside core (36 to 81 % in single visits), and the other keeps on average 56 to 86 % of their value. When both ask for
+the same part, they train only that and core.
 
 **How strict "together first" is** is one number, and it can be changed later without new code:
 
 | `W` | Same exercise | Average value kept |
 |---|---|---|
-| 1 | 60 % | 83 % |
-| 2 | 82 % | 72 % |
-| 3 (chosen) | 90 % | 66 % |
+| 1 | 76 % | 83 % |
+| 2 | 86 % | 75 % |
+| 3 (chosen) | 89 % | 73 % |
 
-**What the prototype does not show.** It is one pair of people and five visits. The areas of the gym are assumed (section
-9). The add-on after a challenge session and two challenge sessions at once have not been tried. A plan takes 0.5 to 1
-second on the development PC and has not been timed on a phone.
+**What these results do not show.** They are from one pair of people and five visits, and the settings were chosen on the same
+visits. The areas of the gym are assumed (section 9). Two challenge sessions at once were only tried with made-up people. A
+plan takes 0.1 to 0.8 seconds on the development PC and has not been timed on a phone.
 
 ## 5. A challenge session on that day
 
@@ -222,10 +238,12 @@ the gym works without a connection.
 
 ### 8.2 What the phones exchange
 
-For one visit each phone sends what the plan needs: the muscle groups with how much each still needs and how recovered it
-is, which exercises that person likes, one list of exercises to leave out, rest and rep settings, the wish, and the
-challenge session when there is one. Exercises left out for pain, for "never", for missing equipment or because they are too
-heavy are in the same list, without a reason. Weights, records, bodyweight and the history itself are not in it.
+For one visit each phone sends what the plan needs: how much each muscle group still needs per kind of session, the list of
+exercises that are possible that day with a number for how well each suits, how long that person rests and takes to change
+over, the wish, the kinds of work the day rules out, and the challenge session with its exercises, sets and times when there is
+one. Each phone applies its own user's rules first. An exercise that is missing from the list for pain, for "never", for
+recovery or because it is too heavy is simply not there, without a reason. Weights, records, bodyweight and the history itself
+are not in it.
 
 The app never shows any of this. Someone who takes their own phone apart could read it for the time it exists. That is the
 price of making the plan on the phones instead of on a server, and it is why the data is deleted after the visit.
@@ -242,8 +260,8 @@ stays.
 - The visit is written to each calendar as the app's own event, with that person's exercises.
 - The week planner treats an agreed visit as a fixed event, also when no calendar is connected, and counts the sets of the
   joint plan on that day.
-- Starting it makes an ordinary session. The recommendation snapshot also stores the version of the joint plan, so a review
-  can replay it.
+- Starting it makes an ordinary session. The recommendation snapshot also stores the joint plan and its version, so a review
+  can see what was planned. It cannot compute the plan again, because the friend's needs and likes are deleted.
 - Entry points: "Change" on Today, a day in the Plan tab, and Friends in Settings.
 
 ## 9. Choices made for you
@@ -265,7 +283,7 @@ Each step ends with something that works and is tested on its own.
 
 1. **Matching.** Module `together` in `:algo`, its constants in a new params version, fixed examples as tests, a replay
    command in `:sim`, and a timing on a phone. Done when the results of 4.5 hold and a plan is ready within two seconds on
-   the older of the two phones.
+   the older of the two phones. **Built on 2026-12-30, not yet timed on a phone.**
 2. **Server.** One migration with the tables of 8.1, and tests that a third account can read, change or guess nothing.
 3. **Friends.** Friends page, code, QR code, names. Done when two phones become friends on the real server.
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can

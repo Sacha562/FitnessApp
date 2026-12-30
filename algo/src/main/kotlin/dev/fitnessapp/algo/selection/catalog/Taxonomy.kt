@@ -17,6 +17,9 @@ data class Taxonomy(val groups: List<MuscleGroup>, val regions: List<MuscleRegio
     val activeRegions: List<MuscleRegion> = regions.filter { it.active }.sortedWith(compareBy({ it.sort }, { it.id }))
 
     private val regionById: Map<String, MuscleRegion> = regions.associateBy { it.id }
+
+    /** The active regions per group: every group coefficient reads them, so they are looked up, not searched. */
+    private val regionsByGroup: Map<String?, List<MuscleRegion>> = activeRegions.groupBy { it.groupId }
     private val aliasToRegion: Map<String, String> =
         regions.flatMap { r -> r.aliases.map { it to r.id } }.toMap()
 
@@ -28,7 +31,7 @@ data class Taxonomy(val groups: List<MuscleGroup>, val regions: List<MuscleRegio
         else -> aliasToRegion[key]
     }
 
-    fun regionsOf(groupId: String): List<MuscleRegion> = activeRegions.filter { it.groupId == groupId }
+    fun regionsOf(groupId: String): List<MuscleRegion> = regionsByGroup[groupId].orEmpty()
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

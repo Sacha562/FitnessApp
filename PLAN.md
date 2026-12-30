@@ -206,7 +206,7 @@ Full specs: [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md) and
 | L2 Challenge | Active challenges run their rules and produce a **contract**: reserved sessions, blocked days, protected windows, owned muscles, committed volume, add-on slots. | `challenge.*` |
 | L3 Accounting & estimation | Every logged set becomes fractional volume, fatigue and tissue load; per-muscle readiness; per-exercise strength state (1RM level + trend + uncertainty) and personal rep curve; RIR bias. | `setcredit`, `readiness`, `rircal`, `rcm`, `sse`, `fatigue`, `hold`, `stall` |
 | L4 Targets | Your muscle goals become weekly targets (minus what the challenge already covers), with ramping, deload weeks and re-entry after breaks. | `targets`, `runs` |
-| L5 Planning | The week plan (which days, which session types, rest days) and the "train today?" ranking. | `allocator`, `weekplan`, `today` |
+| L5 Planning | The week plan (which days, which session types, rest days) and the "train today?" ranking; one plan for two people who train together. | `allocator`, `weekplan`, `today`, `together` |
 | L6 Session build | Choose exercises and sets, order them, fit them into the time budget, prescribe load/reps/RIR, warm-ups and rest, and attach warnings. | `elig`, `select`, `order`, `time`, `rx`, `warmup`, `rest`, `warnings` |
 | L7 In-session | Each logged set updates today's estimate; suggestions for the remaining sets; substitutions when equipment is occupied; challenge in-session rules; rest timer. | `reason`, `autoreg`, `substitute`, `challenge.eca` |
 | L8 Post-session | Estimator updates, challenge progression rules, readiness, replanning, snapshots, sync, calendar update. | all of the above |

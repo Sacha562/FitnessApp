@@ -946,7 +946,7 @@ A registry of `session_events.event_type` values (9.8.1, canonical by C39), used
 
 #### 9.1.9 `fitness.algorithm_versions`
 
-Registry of every module id@version (C30). Seeded with all 51 registry modules at `1.0.0`.
+Registry of every module id@version (C30). Seeded with the 51 registry modules of that time at `1.0.0`; `together` (D171) is the 52nd.
 
 | Column | Type | Null | Default | Check / FK | Notes |
 |--------|------|------|---------|-----------|-------|
@@ -963,7 +963,7 @@ Registry of every module id@version (C30). Seeded with all 51 registry modules a
 | `description` | text | null | | | |
 | `updated_at` | timestamptz | not null | `now()` | | `a_touch`. |
 
-Seed module ids (layer): core: `clock`, `load`, `bodyweight`, `calendar.classify`, `safety`; challenge: `challenge.cds`, `challenge.fitexpr`, `challenge.enrollment`, `challenge.eca`, `challenge.materialize`, `challenge.plan`, `challenge.contract`, `challenge.calendar`; accounting: `setcredit`, `readiness`; estimation: `rircal`, `rcm`, `sse`, `fatigue`, `hold`, `stall`; targets: `targets`, `runs`; planning: `allocator`, `today`, `weekplan`; selection: `catalog`, `pref`, `elig`, `select`, `order`, `substitute`, `rotate`, `time`, `injury`; prescription: `rx`, `warmup`, `rest`, `reason`, `autoreg`, `warnings`; ui: `ui.todaycard`, `ui.prefill`, `ui.reasonchips`, `ui.prompts`, `ui.volumebars`, `ui.warndisplay`, `ui.progress`; offline: `tuner`, `sim`, `replay`.
+Seed module ids (layer): core: `clock`, `load`, `bodyweight`, `calendar.classify`, `safety`; challenge: `challenge.cds`, `challenge.fitexpr`, `challenge.enrollment`, `challenge.eca`, `challenge.materialize`, `challenge.plan`, `challenge.contract`, `challenge.calendar`; accounting: `setcredit`, `readiness`; estimation: `rircal`, `rcm`, `sse`, `fatigue`, `hold`, `stall`; targets: `targets`, `runs`; planning: `allocator`, `today`, `weekplan` (and `together` since D171); selection: `catalog`, `pref`, `elig`, `select`, `order`, `substitute`, `rotate`, `time`, `injury`; prescription: `rx`, `warmup`, `rest`, `reason`, `autoreg`, `warnings`; ui: `ui.todaycard`, `ui.prefill`, `ui.reasonchips`, `ui.prompts`, `ui.volumebars`, `ui.warndisplay`, `ui.progress`; offline: `tuner`, `sim`, `replay`.
 
 Release rule: a new module version is registered by a data migration **before** the APK that uses it is installed. `recommendations` has no FK to this table (a missing registration must not block sync); the data-quality view (14.20) lists unregistered versions instead.
 

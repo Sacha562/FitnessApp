@@ -44,7 +44,7 @@ import java.time.ZoneId
 internal object TodayCases {
     val zone: ZoneId = ZoneId.of("Europe/Amsterdam")
     val monday: LocalDate = LocalDate.parse("2027-01-04")
-    private val params = ParamView.fromParamsFile(requireNotNull(javaClass.getResource("/fitness/params/default-params-1.0.10.json")).readText(Charsets.UTF_8))
+    private val params = ParamView.fromParamsFile(requireNotNull(javaClass.getResource("/fitness/params/default-params-1.0.11.json")).readText(Charsets.UTF_8))
     val labels: (String) -> String = { it.replace('_', ' ').replaceFirstChar(Char::uppercase) }
 
     /** One situation: what [UiToday] reads and what the screen shows around the card. */

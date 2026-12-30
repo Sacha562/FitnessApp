@@ -16,7 +16,7 @@ Companion documents:
 
 | Document | What it owns |
 |----------|--------------|
-| `docs/ALGORITHMS_PLANNING.md` | The core modules `calendar.classify` (section 1) and `safety` (section 2), accounting (`setcredit`, `readiness`), targets (`targets`, `runs`), planning (`allocator`, `today`, `weekplan`), the selection layer (`catalog`, `pref`, `elig`, `select`, `order`, `substitute`, `rotate`, `time`, `injury`), the specs of all `ui.*` deterministic functions (section 19, C53) and the offline tools `tuner`, `sim` and `replay` (section 20). |
+| `docs/ALGORITHMS_PLANNING.md` | The core modules `calendar.classify` (section 1) and `safety` (section 2), accounting (`setcredit`, `readiness`), targets (`targets`, `runs`), planning (`allocator`, `today`, `weekplan`, and `together` in section 27), the selection layer (`catalog`, `pref`, `elig`, `select`, `order`, `substitute`, `rotate`, `time`, `injury`), the specs of all `ui.*` deterministic functions (section 19, C53) and the offline tools `tuner`, `sim` and `replay` (section 20). |
 | `docs/CHALLENGE_ENGINE.md` | All `challenge.*` modules, FitExpr, the staged ECA engine including the in-session rules (D14, C46), the engine-fact snapshot that exposes `userK` to rules (section 3.9) and the OAP definition semantics. |
 | `docs/DATA_MODEL.md` | Tables, value domains (section 8, canonical for every stored code, C38), the event-type registry (section 9.8.1, C39), the `recommendations` envelope and the review keys (section 10.2, C58). |
 | `docs/ANDROID.md` | Gradle module boundaries, purity rules P1-P9 and their enforcement (section 6), the Room schema (section 8, C40), the engine gateway and params pinning (section 7.6), the platform rest timer and the platform constants in `PlatformConfig` (C54). |
@@ -107,7 +107,7 @@ the value for `algorithm_versions.spec_ref`.
 | estimation | `hold` | HOLD-1 | B8 | `#hold-1` |
 | estimation | `stall` | STALL-1 | B14 | `#stall-1` |
 | targets | `targets`, `runs` | WeeklyTargets + DeloadPolicy + re-entry, RunInterference | ALGORITHMS_PLANNING.md | |
-| planning | `allocator`, `today`, `weekplan` | | ALGORITHMS_PLANNING.md | |
+| planning | `allocator`, `today`, `together`, `weekplan` | | ALGORITHMS_PLANNING.md | |
 | selection | `catalog`, `pref`, `elig`, `select`, `order`, `substitute`, `rotate`, `time`, `injury` | CAT-1, PREF-1, ELIG-1, SEL-1, ORD-1, SUB-1, ROT-1, TIME-1, INJ-1 | ALGORITHMS_PLANNING.md sections 10-18 | |
 | prescription | `rx` | RX-1 | B9 | `#rx-1` |
 | prescription | `warmup` | WARMUP-1 | B10 | `#warmup-1` |

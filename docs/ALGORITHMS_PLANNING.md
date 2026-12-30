@@ -39,6 +39,7 @@ write-back). Those live in their own documents; this one states only the interfa
 | `allocator` (SessionDoseAllocator) | planning | L5 | `:algo` | §7 |
 | `weekplan` (WeeklyPlanner) | planning | L5 | `:algo` | §8 |
 | `today` (TodayRecommender) | planning | L5 | `:algo` | §9 |
+| `together` (TOG-1, one plan for two people) | planning | L5 | `:algo` | §27 |
 | `catalog` (CAT-1) | selection | L0 data + CI | `:algo` (+ seed JSON) | §10 |
 | `pref` (PREF-1) | selection | L6 | `:algo` | §11 |
 | `elig` (ELIG-1) | selection | L6 | `:algo` | §12 |
@@ -3973,6 +3974,44 @@ Superset rests are REST-1's keys (`rest.superset_between_s` 60 s, `rest.min_s`; 
 | `sim.seeds` | 50 | 1-500 | engineering-fact | tech-stack lens (1..200) | — |
 | `sim.weeks` | 26 | 4-104 | engineering-fact | critique (26-week personas) | — |
 
+### 23.21 `together`
+
+Added with params 1.0.11 (D171, D172).
+
+| Key | Default | Bounds | Evidence | Source | Tuned by |
+|---|---|---|---|---|---|
+| `together.along_beam` | 10 | 1-30 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.along_k` | 30 | 5-60 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.along_station_k` | 6 | 0-20 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.area` | 1 free weights, 2 cables and pull-up bars, 3 leg machines, 4 upper-body machines, per equipment key | 1-20 | assumption | D171 (user, 2026-12-30: "Roughly, start with it"; 1 free weights, 2 cables and pull-up bars, 3 leg machines, 4 upper-body machines) | user |
+| `together.beam_width` | 20 | 4-50 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.bucket_s` | 60 | 15-120 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.closeness` | apart 0, near 0.2, same 1, station 0.5 | 0-1 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.fill` | 0.6 | 0-1 | expert-opinion | D171 (someone with little left this week still gets a whole visit) | visit replay (`sim together`) and review |
+| `together.floor` | 0.5 | 0-1 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.group_k` | 2 | 0-5 | expert-opinion | as select.per_group_k (D56) | visit replay (`sim together`) and review |
+| `together.k` | apart 4, near 4, same 24, station 4 | 0-60 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.lead_k` | 3 | 1-8 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.max_wait_s` | 240 | 0-600 | expert-opinion | D172 (waiting to share a station) | visit replay (`sim together`) and review |
+| `together.min_gain` | pair 0.35, station 0.15 | 0-1 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.min_suit` | 0.1 | 0-1 | expert-opinion | guard: a joint with mild pain lowers an exercise, it does not turn it negative | visit replay (`sim together`) and review |
+| `together.min_tail_s` | 180 | 60-600 | expert-opinion | no exercise takes less time | visit replay (`sim together`) and review |
+| `together.norm_min` | 4 | 1-20 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.plate_equipment` | barbell, hack_squat, landmine, leg_press, smith_machine | — | engineering-fact | loaded with plates, so a change-over takes longer | review |
+| `together.setup_ref_s` | 45 | 0-300 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.side_by_side` | adjustable_bench | — | engineering-fact | a gym has several, so two people do not take turns | review |
+| `together.swap_s` | pin 8, plates 30, setup 20 | 0-120 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.tune_eps` | 0.002 | 0-0.1 | expert-opinion | as select.tune_eps on the shared scale | visit replay (`sim together`) and review |
+| `together.unasked` | 0.25 | 0-1 | expert-opinion | D171 (user: "Parts as a vote"; the wisher gets about half the sets in five replayed visits) | visit replay (`sim together`) and review |
+| `together.vote_share` | 0.5 | 0.1-1 | expert-opinion | D171 (user: "Parts as a vote") | visit replay (`sim together`) and review |
+| `together.w` | 3 | 0-10 | assumption | D171 (user, 2026-12-30: "90 % the same") | user |
+| `together.w_chain` | 0.02 | 0-0.5 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.w_floor` | 4 | 0-20 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.w_idle` | 0.15 | 0-2 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.w_order` | axial 0.005, class 0.03, goal 0.01, pre_fatigue 0.12 | 0-0.5 | expert-opinion | ORD-1 (14.1) as a price, since two people share one order | visit replay (`sim together`) and review |
+| `together.w_planned` | 0.06 | 0-1 | expert-opinion | D171 (prototype on five visits of two users) | visit replay (`sim together`) and review |
+| `together.w_vote` | 1 | 0-2 | expert-opinion | D171 (user: "Parts as a vote") | visit replay (`sim together`) and review |
+
 ---
 
 ## 24. Golden fixtures and tests
@@ -4033,6 +4072,7 @@ and TEST on Sun 2026-10-25 11:00 CET; a general session on Sat is blocked (rest 
 | `DST_W43_windows` | F-DST-W43 | the hard window "24 h before TEST" starts Sat 2026-10-24 12:00 CEST (= 2026-10-25T10:00Z − 24 h), not 11:00; Saturday blocked by the rest-day rule anyway |
 | `DST_W43_readiness` | F-DST-W43 | a quads dose at Sat 20:00 CEST read at Sun 20:00 CET → 25 h elapsed (R 0.565 for dose 8) |
 | `DST_W43_week` | F-DST-W43 | 7 local dates, ISO week 2026-W43 for all of them; the Sunday has 25 hours |
+| `GF-TOG-FREE`, `GF-TOG-BLOCK` | two made-up pairs on 42 catalog rows | one joint plan each (27): both free with a wish for legs, and a challenge session with a shared add-on |
 | `determinism` | all | outputs byte-identical under input permutations and across JVM / ART (StrictMath) |
 | `goldenReplay` | all snapshots | `replay` diff empty |
 
@@ -4087,6 +4127,7 @@ ANDROID 27.1 and C68 (application id `dev.fitnessapp`, F22; all packages under `
 | `core.safety` | `SafetyEvaluator`, `SafetyState`, `JointForbidTags` |
 | `accounting.setcredit`, `accounting.readiness` | `SetCredit`, `PlannedCredit`, `WeekAccount`; `ReadinessModel`, `Readiness`, `NextReady` |
 | `targets`, `targets.runs` | `WeeklyTargetsCalculator`, `DeloadPolicy`, `Reentry`, `Ramp`, `Utility`, `GoalPresets`; `RunInterference` |
+| `planning.together` (§27), `pipeline` | `Together`, `JointSearch`, `TogetherJson`; `TogetherSides` |
 | `planning.allocator`, `planning.weekplan`, `planning.today` | `SessionDoseAllocator`, `DoseEstimator`; `WeeklyPlanner`, `PlanSimulator`, `PlanObjective`, `TieBreak`; `TodayRecommender`, `ReasonCodes`, `SessionLabel` |
 | `selection.catalog`, `.pref`, `.elig`, `.select`, `.order`, `.substitute`, `.rotate`, `.time`, `.injury` | `Catalog`, `CatalogValidator`, `DerivedTags`; `PreferenceModel`; `Eligibility`; `BeamSelector`; `Ordering`, `Supersets`; `Substitution`; `Rotation`; `TimeModel`, `TimeTrimmer`; `InjuryFilter` |
 | `common` | `Rounding` (`ceilHalf`, `roundHalf`, grid rounding), `Groups` (canonical order, families), `Ids` |
@@ -4140,3 +4181,162 @@ necessity gate), `substitute`, the `rx` source of `ui.prefill`, `ui.warndisplay`
 filter, the C52 tie key and H6 counted on credited FS). Port the fixture first (F-W41), implement the modules, and
 compare with §21: allow a 1e-3 tolerance on `J` and readiness while the catalog seed is being finalised, then freeze
 the goldens (OI-16).
+
+---
+
+## 27. `together` — TOG-1, one plan for two people (D170-D172)
+
+`together@1.0.0` plans one gym visit for two people who both use the app. The overview and the reasons are in
+[`TOGETHER.md`](TOGETHER.md); this section holds the exact rules. The module belongs to the planning layer (L5) and is
+pure: it reads two *sides* (27.2) and the agreed length, and returns one timeline per person. Loads, reps and rests are not
+part of it. Each phone prescribes them for its own user as in any session. Because the module only reads the two sides, both
+phones make the same plan.
+
+### 27.1 Closeness
+
+```
+closeness(x, y) =
+  SAME     if x = y
+  STATION  if they share a station (equipment_types.category = station) that is not in together.side_by_side
+  NEAR     if one of them needs no equipment, or their equipment stands in one area of together.area
+  APART    otherwise
+```
+
+Barbells and dumbbells are implements and not stations, so two people with one of those are near each other. A gym has
+several benches side by side, so the bench does not count as a shared station either. The areas are an assumption about the
+gym (TOGETHER 9) and only decide what is near.
+
+### 27.2 The sides
+
+Each phone makes the side of its own user (`TogetherSides`, pipeline), so every rule about a person is applied where the
+facts are. What leaves the phone is the result without a reason: the exercises that are possible, how well each suits, and
+what each kind of session still needs.
+
+```
+requests = the person's own build requests for the eight session types (7, 12, 13) at the visit's start and length
+top-up(G): for g in G with goal improve or maintain and V_before(g) + min_touch(g) ≤ MRV(g):
+             V_before(g) = min(V_before(g), max(0, T(g) − min_touch(g))); one opportunity for g
+  1. top-up(the groups of the wished parts)
+  2. if no type then fills together.fill of the length: top-up(all groups)
+need(type) = the allocator's credit per group (7) after the gate (12.3)
+  with a wish for legs, push or pull of which something can be trained:
+             groups of the parts that were not asked for keep together.unasked of their need; core keeps all of it
+pool       = the gate pools of all types that pass usable(), without the disliked exercises
+unlocked   = per type: the disliked exercises the gate let in for a gap (C26) that pass usable()
+usable(e)  = e is a bundled exercise and not in the person's challenge block
+             and (e is no compound with the full bodyweight, or the person has logged it before)
+             and no group with readiness < readiness.r_exclude has a coefficient ≥ elig.avail_coeff in e
+             and the main group of e is not covered or protected by the challenge
+suits(e)   = PREF-1's multiplier · max(together.min_suit, 1 − SEL-1's penalty for joints with mild pain (18.2))
+norm       = max(together.norm_min, max over types of Σ_g w(g) · need(g))
+own        = max J / norm of SEL-1's own build over the together.lead_k most promising types
+             (only types inside the wish, when there are any)
+```
+
+The top-up exists because someone whose week is nearly done has still agreed to a whole visit. It only moves the week's
+count: groups that are covered, protected, recovering or unavailable stay out, because the allocator checks those apart from
+the target. `usable` is stricter than ELIG-1 on purpose. Alone, SEL-1 has no reason to pick such an exercise. In a joint plan
+the wish to do the same exercise would be one.
+
+For a person who keeps a challenge session, `block` holds its items with TIME-1's seconds at their own pace, and the needs
+are those of the add-on types (17.6, C49) with the slot's allowed exercises, its set cap and its minutes. Without the add-on
+limits of the challenge there is no add-on. The side also carries the person's own pace (17.4), the exercises of the running
+mesocycle, the session tags the day forbids with the rules that count them, the wish, and the parts the week plan has that
+day.
+
+### 27.3 Time and taking turns
+
+An exercise done alone takes TIME-1's time (17.3) at the person's own pace. When two people share a station, or do the same
+exercise with one loaded bar or machine, they take turns:
+
+```
+swap    = together.swap_s.plates if the equipment is in together.plate_equipment, else .pin; + .setup for two exercises
+round   = max(work_a + swap + work_b + swap, work_a + rest_a, work_b + rest_b)
+seconds = setup + (min(s_a, s_b) − 1) · round
+          + work_a + swap + work_b                     when both do the same number of sets
+          + round + the sets one has left, at that person's own pace, otherwise
+          + max(transition_a, transition_b)
+setup   = max(setup_a, setup_b), or order.chain_setup_s when both were on that station already
+```
+
+Everything else runs side by side and takes the longer of the two times. A part of the visit is called a *slot*: one
+exercise for each.
+
+### 27.4 Both choose freely
+
+```
+total(plan) = value_a + value_b + closeness − short_a − short_b + parts_a + parts_b
+value_p     = J(p's exercises) / norm_p            (SEL-1's objective, 13.3, with that person's need, suits and pace)
+closeness   = W · Σ_slot tier · like · (seconds − setup + together.setup_ref_s) / length without warm-up
+like        = √(suits_a · suits_b) for a shared exercise, else 1
+short_p     = together.w_floor · max(0, together.floor · own_p − value_p)
+parts_p     = w_vote · min(1, share / together.vote_share) · (wished parts that are trained / wished parts)
+              share = the part of the sets outside core that belongs to a wished part
+              without a wish: w_planned · (parts of the week plan that are trained − other parts)
+```
+
+The fixed setup time in `closeness` keeps an exercise from earning more only because its setup takes long.
+
+Both get the same session type, unless no type fits both. When both asked for legs, push or pull, the types that train
+nothing else are tried first, and the other types only when those fill less than `together.fill` of the visit. For each type:
+
+1. **Candidates.** Shared exercises that are worth something to at least one of the two and disliked by neither: the best
+   `together.k.same`, and `together.group_k` per group with work left. Then pairs of two exercises on each station, in each
+   area and anywhere, from each person's best `k` that reach `together.min_gain.pair` of their best single exercise.
+2. **Beam.** Slot by slot, `together.beam_width` plans, under SEL-1's limits per person (`select.max_ex`,
+   `select.max_per_pattern`, `select.dedup_cos`, set bounds, set cap, forbidden session tags) and within the length. A shared
+   exercise gets the same number of sets for both: the larger of what the two need, where the bounds of both allow it.
+3. **Tuning.** One set more or less per slot, for both on a shared exercise, while the total improves by
+   `together.tune_eps`.
+4. **Order** (27.5), then the two timelines. A slot on a shared station starts for both at once.
+5. **The rest.** Whoever has at least `together.min_tail_s` left goes on beside the other, as in 27.5.
+
+### 27.5 Order, and a session that stays
+
+**Order.** The two share one order, so ORD-1's rules (14.1) become prices: `together.w_order` for a class that comes too
+early (`class`), for pre-fatigue (`pre_fatigue`), for less improve work first (`goal`) and for less axial load first
+(`axial`), minus `together.w_chain` for staying on a station. The cheapest order of the at most eight slots is found exactly.
+
+**A challenge session stays** (D172). Its items, sets, order and times are never changed. When both have one, both start
+together, and the one that ends last is the *host*. The other person, the *guest*, is laid along it:
+
+- The guest starts after the general warm-up, or after their own block and the add-on warm-up.
+- At each moment the guest may start an exercise at once, or wait up to `together.max_wait_s` to start together with an item
+  of the host on the same station. Waiting costs `together.w_idle` per share of the visit.
+- The search keeps the best `together.along_beam` plans per `together.bucket_s` of the clock. It chooses from the
+  `together.along_k` best exercises, two kinds of best per group (by value and by value per minute), and per item of the host
+  the exercise itself and the best `together.along_station_k` on its station. An exercise may get one set more than the need
+  asks for when that means more time together.
+- Closeness counts by the seconds in which both train. A warm-up item earns none.
+
+**The add-on after it.** For each add-on type of the host, and each of the guest's `together.lead_k` best types, the time
+after the block is planned for both with the search of 27.4. It starts from guest plans that finish an exercise at about the
+moment the block ends, with room for one to `lead_k` more exercises. An add-on beside what the guest does anyway is tried as
+well. The host's limits (set cap, minutes, allowed exercises, session tags) hold as in every add-on.
+
+**No plan.** When nothing can be trained by one of two people who choose freely, there is no plan, and the app says so.
+
+### 27.6 The result
+
+Per person: the session type, or none when a challenge session stays, with the add-on type; the label (7.5); the steps with
+start, end and sets; per step the other person's step it goes along with and how close that is; `value`, the share of the
+own best session (at most 1); and `left_out`, the wished parts that are not trained. For both: the score, the length in
+minutes, and the seconds at each closeness.
+
+### 27.7 JSON
+
+`TogetherJson` writes sides and plans with a version `v` (1), sorted keys and numbers on the ratio and seconds grids, so
+`decode(encode(x)) = x`. Another version is refused. Exercises the reading phone does not know are ignored in the other
+person's pool. A person can never get an exercise their own phone does not know, because their own phone made the pool.
+
+### 27.8 Limits and tests
+
+Constants: 23.21. Not in the joint plan: supersets (F13), REASON-1's busy stations, ORD-1's rule against two demanding grips
+in a row (14.1 b), and pinned mesocycle anchors; the exercises of the running mesocycle only get SEL-1's consistency bonus.
+
+`TogetherTest` checks every plan of made-up pairs: the block unchanged, one exercise at a time, the agreed length, nothing
+outside a person's own pool, limits per pattern, set caps and session tags; and the cases of this section one by one.
+`GF-TOG-FREE` and `GF-TOG-BLOCK` freeze one plan each and also run on the phone. `sim together` replays real visits (the
+files with training data stay outside the repository). Results: TOGETHER 4.5.
+
+A plan takes 0.1 to 0.8 seconds on the development PC. It has not been timed on a phone.
