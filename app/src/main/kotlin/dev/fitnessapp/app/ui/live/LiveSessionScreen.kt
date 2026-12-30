@@ -132,13 +132,13 @@ import dev.fitnessapp.app.ui.common.Tile
 import dev.fitnessapp.app.ui.common.TileDivider
 import dev.fitnessapp.app.ui.common.TonalButton
 import dev.fitnessapp.app.ui.common.dutchNames
+import dev.fitnessapp.app.ui.common.UNDO_STOP_BASE_MS
 import dev.fitnessapp.app.ui.common.undoTimeoutMs
 import dev.fitnessapp.app.ui.equipment.Checklist
 import dev.fitnessapp.app.ui.exercises.CatalogQuery
 import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitType
 import dev.fitnessapp.app.uidet.ChipContext
-import dev.fitnessapp.app.uidet.ChipRoute
 import dev.fitnessapp.app.uidet.UiReasonChips
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -146,11 +146,8 @@ import kotlin.math.roundToInt
 
 private sealed interface Sheet {
     data object Add : Sheet
-    data class Skip(val seId: String) : Sheet
-    data class Occupied(val seId: String) : Sheet
-    data class Swap(val seId: String, val reason: String?, val trigger: String) : Sheet
+    data class Swap(val seId: String) : Sheet
     data class SwapSearch(val seId: String, val reason: String?) : Sheet
-    data class End(val seId: String) : Sheet
     /** [fromList]: opened from a finished row in "N done" (D141); a reopening count switches to the exercise view. */
     data class Sets(val seId: String, val fromList: Boolean = false) : Sheet
     data object Finish : Sheet
@@ -162,7 +159,6 @@ private sealed interface Sheet {
     data class Why(val content: dev.fitnessapp.app.ui.common.WhyContent) : Sheet
     data object Notes : Sheet
     data object TimeBudget : Sheet
-    data object AddOnSkip : Sheet
     data object Reasons : Sheet
 }
 
@@ -236,7 +232,7 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
                         ui, Modifier.fillMaxSize(), onFocus = { id -> vm.focus(id); showPage(0) },
                         onSets = { id -> sheet = Sheet.Sets(id, fromList = true) }, onAdd = { sheet = Sheet.Add },
                         onReorder = { ids, moved -> vm.reorder(ids, moved, via = "drag") },
-                        onAddOnSkip = { sheet = Sheet.AddOnSkip }, onAddOnFamily = { vm.setAddOnFamily(it) },
+                        onAddOnSkip = { vm.skipAddOn() }, onAddOnFamily = { vm.setAddOnFamily(it) },
                     )
                     return@HorizontalPager
                 }
@@ -293,9 +289,9 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
                                 )
                             } else SetCard(card, vm, intervalRunning, onMenu = { action ->
                                 when (action) {
-                                    "skip" -> sheet = Sheet.Skip(card.item.se.id)
-                                    "swap" -> sheet = Sheet.Swap(card.item.se.id, null, "user")
-                                    "end" -> sheet = Sheet.End(card.item.se.id)
+                                    "skip" -> vm.skip(card.item.se.id) // D176: no reason asked
+                                    "swap" -> sheet = Sheet.Swap(card.item.se.id)
+                                    "end" -> vm.endExercise(card.item.se.id)
                                     "sets" -> sheet = Sheet.Sets(card.item.se.id)
                                     "pain" -> sheet = Sheet.Pain
                                     "stack" -> sheet = Sheet.Stack
@@ -323,31 +319,16 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
 
     when (val s = sheet) {
         Sheet.Add -> AddExerciseSheet(c, onDismiss = { sheet = null }) { ex -> vm.addExercise(ex); sheet = null }
-        is Sheet.Skip -> ReasonSheet(c, ChipContext.SKIP, "Skip ${nameOf(ui, s.seId)}?", onDismiss = { sheet = null }) { code, pos ->
-            when (UiReasonChips.route(code, ChipContext.SKIP)) {
-                ChipRoute.DO_LATER -> sheet = Sheet.Occupied(s.seId)
-                ChipRoute.PAIN_SHEET -> { vm.skip(s.seId, code, pos); sheet = Sheet.Pain }
-                else -> { vm.skip(s.seId, code, pos); sheet = null }
-            }
-        }
-        is Sheet.Occupied -> OccupiedSheet(
-            nameOf(ui, s.seId), canSwap = vm.canSwap(s.seId), swapPrimary = vm.swapPrimary(s.seId),
-            doNow = vm.doNowTarget(s.seId)?.ex?.nameEn, onDismiss = { sheet = null }, onDoNow = { vm.doNow(s.seId); sheet = null },
-            onSwap = { sheet = Sheet.Swap(s.seId, "occupied", "occupied") }, onSkip = { vm.skip(s.seId, "occupied", 1); sheet = null },
-        )
         is Sheet.Swap -> SwapSheet(
-            nameOf(ui, s.seId), s.reason, s.trigger, options = { vm.swapOptions(s.seId, s.trigger) }, onDismiss = { sheet = null },
+            nameOf(ui, s.seId), doNow = vm.doNowTarget(s.seId)?.ex?.nameEn, options = { trigger -> vm.swapOptions(s.seId, trigger) },
+            onDismiss = { sheet = null }, onDoNow = { vm.doNow(s.seId); sheet = null },
             onPick = { option, reason -> vm.swap(s.seId, option.ex, reason, option); sheet = null },
             // D118: a challenge item swaps only within its options, so its sheet has no catalog search.
             onSearch = if (vm.swapPinned(s.seId)) null else { reason -> sheet = Sheet.SwapSearch(s.seId, reason) },
-            onSkip = { reason -> if (reason != null) { vm.skip(s.seId, reason, 1); sheet = null } else sheet = Sheet.Skip(s.seId) },
+            onSkip = { reason -> vm.skip(s.seId, reason); sheet = null },
         )
         is Sheet.SwapSearch -> AddExerciseSheet(c, onDismiss = { sheet = null }, title = "Replace ${nameOf(ui, s.seId)}") { ex ->
             vm.swap(s.seId, ex, s.reason, null); sheet = null
-        }
-        is Sheet.End -> ReasonSheet(c, ChipContext.SKIP, "End ${nameOf(ui, s.seId)}? Logged sets stay.", onDismiss = { sheet = null }) { code, _ ->
-            vm.endExercise(s.seId, code)
-            sheet = if (code == "pain") Sheet.Pain else null
         }
         Sheet.Finish -> FinishSheet(c, vm.openExercises().map { it.ex.nameEn }, onDismiss = { sheet = null }) { reason ->
             sheet = null
@@ -398,10 +379,6 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
             routeScope.launch { trimNotice = vm.setTimeBudget(minutes) ?: "Time budget: $minutes min. Everything still fits." }
         }
         Sheet.Reasons -> ui.card?.let { card -> ReasonFlagSheet(card, vm, onDismiss = { sheet = null }, onPain = { sheet = Sheet.Pain }) }
-        Sheet.AddOnSkip -> ReasonSheet(c, ChipContext.SKIP, "Skip the add-on?", onDismiss = { sheet = null }) { code, _ ->
-            vm.skipAddOn(code)
-            sheet = null
-        }
         null -> {}
     }
 }
@@ -1270,15 +1247,14 @@ private fun HoldSection(card: Card, vm: LiveSessionViewModel, reveal: suspend (L
 @Composable
 private fun UndoBar(ui: LiveUi, vm: LiveSessionViewModel) {
     val context = LocalContext.current
+    ui.stopUndo?.let { u ->
+        LaunchedEffect(u) { delay(undoTimeoutMs(context, UNDO_STOP_BASE_MS)); vm.dismissStopUndo() }
+        UndoRow(u.text, vm::undoStop)
+        return
+    }
     ui.swapUndo?.let { u ->
         LaunchedEffect(u.newId) { delay(undoTimeoutMs(context)); vm.dismissSwapUndo() }
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(CircleShape).background(Fit.Line).padding(start = 18.dp, end = 4.dp).heightIn(min = 52.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Swapped to ${u.label}", style = MaterialTheme.typography.bodyMedium, color = Fit.Ink, modifier = Modifier.weight(1f))
-            LinkButton("Undo", vm::undoSwap)
-        }
+        UndoRow("Swapped to ${u.label}", vm::undoSwap)
         return
     }
     val l = ui.lastLogged ?: return
@@ -1290,6 +1266,17 @@ private fun UndoBar(ui: LiveUi, vm: LiveSessionViewModel) {
         Icon(Icons.Rounded.Check, null, tint = Fit.Accent, modifier = Modifier.size(18.dp))
         Text("Logged: ${l.label}", style = MaterialTheme.typography.bodyMedium, color = Fit.Ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
         LinkButton("Undo", vm::undoLast)
+    }
+}
+
+@Composable
+private fun UndoRow(text: String, onUndo: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(CircleShape).background(Fit.Line).padding(start = 18.dp, end = 4.dp).heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Fit.Ink, modifier = Modifier.weight(1f))
+        LinkButton("Undo", onUndo)
     }
 }
 
@@ -1316,70 +1303,31 @@ fun AddExerciseSheet(c: AppContainer, onDismiss: () -> Unit, title: String = "Ad
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ReasonSheet(c: AppContainer, context: ChipContext, title: String, onDismiss: () -> Unit, onChoose: (String, Int) -> Unit) {
-    val chips = remember(context) { UiReasonChips.chipsFor(context, dev.fitnessapp.app.uidet.ExerciseFlags(emptyList()), c.reasons, c.params.fork()).value }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(SheetPadding), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (chips.visible + chips.more).forEach { chip ->
-                    ChipButton(chip.label, selected = false, onClick = { onChoose(chip.code, chip.position) }, role = Role.Button)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OccupiedSheet(
-    name: String, canSwap: Boolean, swapPrimary: Boolean, doNow: String?, onDismiss: () -> Unit,
-    onDoNow: () -> Unit, onSwap: () -> Unit, onSkip: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(SheetPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("$name is occupied", style = MaterialTheme.typography.titleLarge)
-            val now = doNow?.let { "Do $it now, come back after" }
-            // UX 11.12, D88: Do k now first; Swap becomes primary after `max_defers` defers or with nothing to do instead.
-            if (canSwap && (swapPrimary || now == null)) {
-                PrimaryButton("Swap", onSwap, Modifier.fillMaxWidth())
-                now?.let { TonalButton(it, onDoNow, Modifier.fillMaxWidth()) }
-            } else {
-                now?.let { PrimaryButton(it, onDoNow, Modifier.fillMaxWidth()) }
-                if (canSwap) TonalButton("Swap", onSwap, Modifier.fillMaxWidth())
-            }
-            LinkButton("Skip anyway", onSkip)
-        }
-    }
-}
-
 /**
  * UX 16.5: up to three SUB-1 candidates with tags and how the first set is found, "Search catalog" and "Skip instead".
- * A swap from the exercise menu ([trigger] `user`) may name a reason (the `substitute` chips, C69); it is optional.
+ * It may name a reason (the `substitute` chips, C69), which loads the candidates again; "Occupied" also offers [doNow]
+ * (D88, D176).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SwapSheet(
-    name: String, reason: String?, trigger: String, options: suspend () -> List<SwapOption>, onDismiss: () -> Unit,
+    name: String, doNow: String?, options: suspend (String) -> List<SwapOption>, onDismiss: () -> Unit, onDoNow: () -> Unit,
     onPick: (SwapOption, String?) -> Unit, onSearch: ((String?) -> Unit)?, onSkip: (String?) -> Unit,
 ) {
     var list by remember { mutableStateOf<List<SwapOption>?>(null) }
-    var why by remember { mutableStateOf(reason) }
-    LaunchedEffect(Unit) { list = options() }
+    var why by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(why) { list = null; list = options(why ?: "user") }
     // No half-height stop (D163): one back closes the sheet.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(SheetPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val suffix = when (reason) { "occupied" -> " (occupied)"; "equipment_missing" -> " (equipment missing)"; else -> "" }
+            val suffix = when (why) { "occupied" -> " (occupied)"; "equipment_missing" -> " (equipment missing)"; else -> "" }
             Text("Replace ${name.replaceFirstChar { it.lowercase() }}$suffix", style = MaterialTheme.typography.titleLarge)
-            if (trigger == "user") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("occupied" to "Occupied", "equipment_missing" to "Equipment missing").forEach { (code, label) ->
-                        FilterChip(selected = why == code, onClick = { why = if (why == code) null else code }, label = { Text(label) })
-                    }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("occupied" to "Occupied", "equipment_missing" to "Equipment missing").forEach { (code, label) ->
+                    FilterChip(selected = why == code, onClick = { why = if (why == code) null else code }, label = { Text(label) })
                 }
             }
+            if (why == "occupied" && doNow != null) TonalButton("Do $doNow now, come back after", onDoNow, Modifier.fillMaxWidth())
             val l = list
             when {
                 l == null -> Text("Finding alternatives…", style = MaterialTheme.typography.bodyMedium, color = Fit.Muted)

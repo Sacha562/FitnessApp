@@ -2257,6 +2257,7 @@ else:                                                                           
    z = Σ_{ev} w(ev) · 0.5^(ageDays(ev) / IMPLICIT_HALF_LIFE_D)
        w: manual add +W_ADD; swap away with a non-external reason −W_SWAP; skip with reason `other` −W_SKIP
        external reasons (never count): occupied, equipment_missing, pain, no_time, feeling_bad, too_tired
+       a skip without a reason (Skip exercise, D176) never counts
    z = clamp(z, −IMPLICIT_CLAMP, +IMPLICIT_CLAMP); tier = neutral; m = 1.0 · (1 + z)    // tier unchanged: no gate effect
 hidden = row?.unavailable_until > today                                               // not a preference; hidden from pools
 prompt "Lower your preference for {exercise}?" when ≥ PROMPT_SWAPS swap-aways with non-external reasons in PROMPT_WINDOW_D
@@ -2561,7 +2562,7 @@ substitute(e, reason, session):
      inj = max over flagged joints j of (js_j(c) / 3) · (severity_j / 3)
      score = W_SIM·sim + W_PATTERN·pm + W_PREF·pn + W_SETUP·sp − W_INJ·inj
   disliked candidates only if no non-disliked candidate has sim ≥ SIM_MIN; `never` never
-  return top 3 by (busy station last, score desc, slug asc) + "skip (choose a reason)" + "search catalog"
+  return top 3 by (busy station last, score desc, slug asc) + "skip" + "search catalog"
      (busy: REASON-1's `occupied` rule at this weekday and hour, D62)
 start prescription of the chosen substitute: the user's own history (RX-1), else load(to) = ratio · load(from) from
   `exercise_transfer_ratios`, else a calibration first set aimed at target RIR + 2 (C27)
@@ -2920,11 +2921,12 @@ belong to REASON-1 (C16; `too_tired` has the same effect as `feeling_bad`, C57).
 easier:      [too_easy, feeling_good, other]
 harder:      [too_hard, feeling_bad, too_tired, pain, grip_failure, torso_rotation (only when the exercise offers that flag),
               technique_breakdown, no_time, occupied, other]
-skip:        [no_time, occupied, pain, feeling_bad, too_tired, equipment_missing, other]   // one tap completes the skip
+skip:        [no_time, occupied, pain, feeling_bad, too_tired, equipment_missing, other]   // not shown since D176: skipping and ending ask for no reason
 session end: [no_time, pain, other]
 substitute:  [occupied, equipment_missing]          // swap from the exercise menu without a skip (C69); optional
 chips are optional for non-skip deviations (untouched → none)
-occupied on a skip → DO_LATER: move the exercise after the next not-done exercise; deferCount += 1;
+occupied in the Swap sheet → "Do {k} now" (SUB-1, D88, D176)
+Do later (exercise menu): move the exercise after the next not-done exercise; deferCount += 1;
    deferCount ≥ MAX_DEFERS → open the Swap sheet (SUB-1)
 pain → Pain sheet → PainEvent → safety (C33); an active challenge pain rule decides its own protocol
 other → optional free text (never required, never copied into telemetry)
