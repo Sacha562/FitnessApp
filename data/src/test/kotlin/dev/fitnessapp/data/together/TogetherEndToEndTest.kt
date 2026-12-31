@@ -239,7 +239,7 @@ class TogetherEndToEndTest {
 
     // ------------------------------------------------------------------------------------------ push messages
 
-    /** What the Edge Function does with a call is tested with the function itself; here it is not there (17.8). */
+    /** What the Edge Function does with a call is tested with the function itself (DATA_MODEL 19.12); here it is not there. */
     @Test
     fun `a phone registers for the account that signed in last`() = blocking {
         val (a, b) = phones("Robin", "Sanne")

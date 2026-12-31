@@ -4,6 +4,7 @@ import android.content.Context
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import dev.fitnessapp.app.BuildConfig
 import kotlin.coroutines.resume
@@ -18,7 +19,7 @@ interface PushGateway {
     /** Asks for messages to this phone. What Google knows it as comes to [PushService.onRegistered], also when that is as before. */
     suspend fun register()
 
-    /** Google has no messages for this phone any more. */
+    /** Google has no messages for this phone any more, and forgets what it knew it as. */
     suspend fun unregister()
 }
 
@@ -34,7 +35,10 @@ class FirebaseGateway(private val context: Context) : PushGateway {
     }
 
     override suspend fun unregister() {
-        if (start(context)) FirebaseMessaging.getInstance().unregister().done()
+        if (!start(context)) return
+        FirebaseMessaging.getInstance().unregister().done()
+        // Google would keep the id itself for 270 days. The next registration gets a new one.
+        FirebaseInstallations.getInstance().delete().done()
     }
 
     private suspend fun Task<*>.done(): Unit = suspendCancellableCoroutine { cont ->

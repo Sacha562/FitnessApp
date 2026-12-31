@@ -216,6 +216,19 @@ class PushTest {
         c.settings.pushPhone.shouldBeNull()
     }
 
+    @Test
+    fun `an erase takes the phone back and leaves no news behind`(): Unit = runBlocking {
+        push.settle()
+        message(phone.friendInvites())
+        notes().size shouldBe 1
+        c.localWiper.wipe()
+        pushes.phones.shouldBeEmpty()
+        google.calls.last() shouldBe "unregister"
+        notes().shouldBeEmpty()
+        c.settings.pushPhone.shouldBeNull()
+        c.visits.all().shouldBeEmpty()
+    }
+
     // ---- News for the friend ----
 
     @Test

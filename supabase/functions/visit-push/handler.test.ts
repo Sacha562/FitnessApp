@@ -1,4 +1,4 @@
-// Tests of the Edge Function `visit-push` (DATA_MODEL 17.8). They run in Node (22.18 or later, which reads TypeScript):
+// Tests of the Edge Function `visit-push` (DATA_MODEL 19.12). They run in Node (22.18 or later, which reads TypeScript):
 //   node --test supabase/functions/visit-push/handler.test.ts
 // Google is always made up here, with a key pair made for the run. The last part runs against the real database rules of the
 // local stack; supabase/tests/run_sync_e2e.sh starts it with the stack's address and keys, otherwise it is skipped.
