@@ -112,7 +112,15 @@ class TogetherPhone : ExternalResource() {
 
     /** What the user does in the app. */
     suspend fun step(kind: StepKind, id: String, terms: Int? = null, time: VisitTime? = null, own: OwnPart? = null) =
-        c.visitSync.step(VisitStep(FakeVisitServer.uuid(), id, kind, terms, time, SANNE.takeIf { kind == StepKind.INVITE }), own)
+        c.visitSync.step(VisitStep(FakeVisitServer.uuid(), id, kind, terms, time, SANNE.takeIf { kind == StepKind.INVITE }), own?.let { { _ -> it } })
+
+    /** One more friend, Tim: Tim's phone. */
+    suspend fun tim(): FakeVisitServer.Phone {
+        server.befriend(c.writeContext.userId()!!, TIM)
+        people.rows += FriendRow(TIM, "Tim", now)
+        c.db.friends().upsert(listOf(FriendEntity(TIM, "Tim", now)))
+        return server.phone(TIM)
+    }
 
     suspend fun invite(time: VisitTime, own: OwnPart = OwnPart()): String = FakeVisitServer.uuid().also { step(StepKind.INVITE, it, time = time, own = own) }
 
@@ -154,7 +162,12 @@ class TogetherPhone : ExternalResource() {
             return rows
         }
 
-        override suspend fun remove(friendId: String) = error("not in these tests")
+        override suspend fun remove(friendId: String) {
+            failure?.let { throw TogetherException(it) }
+            rows = rows.filter { it.friend_id != friendId }
+            server.part(userId()!!, friendId)
+        }
+
         override suspend fun openCode(): FriendCodeRow? = error("not in these tests")
         override suspend fun makeCode(name: String): FriendCodeRow = error("not in these tests")
         override suspend fun useCode(id: String, name: String, code: String): CodeUseRow = error("not in these tests")
@@ -165,6 +178,7 @@ class TogetherPhone : ExternalResource() {
 
     companion object {
         const val SANNE = "00000000-0000-4000-8000-00000000000b"
+        const val TIM = "00000000-0000-4000-8000-00000000000c"
     }
 }
 

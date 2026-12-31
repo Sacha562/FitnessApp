@@ -3,6 +3,9 @@ package dev.fitnessapp.app.ui.together
 import android.app.Application
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,10 +13,15 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import dev.fitnessapp.app.breakChallenge
 import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.together.TogetherPhone
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
@@ -48,12 +56,17 @@ class VisitRouteTest {
     val compose = createComposeRule()
     private val c get() = phone.c
     private var closed = false
+    private var started: String? = null
 
-    private fun open(visitId: String? = null, day: String? = null) = compose.setContent {
-        FitnessTheme {
-            Surface(Modifier.fillMaxSize(), color = Fit.Ground) {
-                VisitRoute(c, visitId, day?.let(LocalDate::parse), FriendAccess.OK, onClose = { closed = true }, onAddFriend = {}, onSetUpAccount = {}, onSignIn = {})
-            }
+    private fun open(visitId: String? = null, day: String? = null) = compose.setContent { Page(visitId, day) }
+
+    @Composable
+    private fun Page(visitId: String?, day: String?) = FitnessTheme {
+        Surface(Modifier.fillMaxSize(), color = Fit.Ground) {
+            VisitRoute(
+                c, visitId, day?.let(LocalDate::parse), FriendAccess.OK, onClose = { closed = true }, onAddFriend = {}, onSetUpAccount = {}, onSignIn = {},
+                onStart = { started = it },
+            )
         }
     }
 
@@ -85,7 +98,7 @@ class VisitRouteTest {
         return runBlocking { work.await() }
     }
 
-    private fun onServer(): VisitRow = beside { phone.sanne.visits(0).single() }
+    private fun onServer(): VisitRow = beside { onServerNow() }
 
     @Test
     fun `from the invite to an agreed plan, and off again`() {
@@ -124,6 +137,7 @@ class VisitRouteTest {
 
         press("Cancel the visit")
         await("Cancel the visit?")
+        shows("Sanne sees that you can't make it, and the session leaves your calendar.") shouldBe true
         press("Cancel the visit")
         await("You cancelled the visit with Sanne.")
         onServer().state shouldBe "closed"
@@ -149,6 +163,70 @@ class VisitRouteTest {
         press("Yes, train together")
         await("Agreed")
         beside { phone.visit(id) }.own.days.getValue("2026-12-02").let { (it.slot to it.other) shouldBe ("C" to true) }
+    }
+
+    @Test
+    fun `the page that sent the invite can also start the visit`() {
+        open(day = "2026-12-01")
+        press("Ask Sanne")
+        await("Waiting for Sanne")
+        val id = onServer().id
+        beside {
+            phone.friend(StepKind.ACCEPT, id, terms = 1)
+            c.visitSync.refresh()
+        }
+        press("Start with Sanne")
+        await("the start") { started == id }
+    }
+
+    @Test
+    fun `what was not sent yet is there again after Android closed the app`() {
+        val screen = StateRestorationTester(compose)
+        screen.setContent {
+            // The view model goes with the app; what the page saved does not.
+            val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { Page(null, "2026-12-03") }
+        }
+        await("Ask Sanne")
+        press(word("Length", "75 min"))
+        press("60 min")
+        press(word("What you would like", "anything"))
+        press("Legs")
+        await(word("What you would like", "legs"))
+        screen.emulateSavedInstanceStateRestore()
+        await(word("Length", "60 min"))
+        press(word("What you would like", "legs"))
+        press("Ask Sanne")
+        await("Waiting for Sanne")
+        screen.emulateSavedInstanceStateRestore()
+        // It is the page of that invite, and not one for another.
+        await("Waiting for Sanne")
+        onServer().minutes shouldBe 60
+
+        press("Change the invite")
+        press(word("Length", "60 min"))
+        press("90 min")
+        await("Suggest 90 min")
+        // Sanne answers in the meantime: the change was about terms that are no longer on the table.
+        screen.emulateSavedInstanceStateRestore()
+        await("Suggest 90 min")
+        beside {
+            phone.friend(StepKind.PROPOSE, onServerNow().id, terms = 2, time = phone.time("2026-12-04T18:00", 60))
+            c.visitSync.refresh()
+        }
+        await("Sanne suggests another day")
+    }
+
+    private suspend fun onServerNow(): VisitRow = phone.sanne.visits(0).single()
+
+    @Test
+    fun `a challenge that cannot be read does not stop a visit`() {
+        runBlocking { c.enrollInOap() }
+        c.breakChallenge()
+        open(day = "2026-12-02")
+        await("Your challenge could not be read")
+        press("Ask Sanne")
+        await("Waiting for Sanne")
     }
 
     @Test

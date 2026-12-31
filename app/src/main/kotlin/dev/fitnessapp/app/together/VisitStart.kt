@@ -7,12 +7,14 @@ import dev.fitnessapp.data.repo.BuiltItem
 import dev.fitnessapp.data.together.JointPlan
 import dev.fitnessapp.data.together.Visit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
  * Starting the user's session of a visit with a friend (D172, D174). What starts is the plan the user sees: nothing is planned
  * again then. But the friend may have changed something a moment ago, and what the user may train may have changed since the plan
- * was made, so both are looked at before anything starts.
+ * was made, so both are looked at before anything starts. A start goes on to its end when the user leaves the page, and the
+ * session belongs to the visit before anything else is written for it.
  */
 object VisitStart {
     /** The visit as the server has it now, or null when that is something else than [shown], which the user has in front of them. */
@@ -40,19 +42,20 @@ object VisitStart {
     }
 
     /** The user's half of the plan as a session of its own; for a visit in which no challenge session stays. */
-    suspend fun session(c: AppContainer, v: Visit): String {
+    suspend fun session(c: AppContainer, v: Visit): String = withContext(NonCancellable) {
         val (plan, lane) = half(v)
         val (sessionId, blockId) = c.sessionRepository.startBuilt(c.params, items(c, lane), lane.type!!.families, v.time.minutes, "calendar")
-        c.sessionPlans.recordVisit(sessionId, blockId, v.id, plan, lane, v.time.minutes, c.defaultParams.fork())
         c.visitSync.started(v.id, sessionId)
-        return sessionId
+        c.sessionPlans.recordVisit(sessionId, blockId, v.id, plan, lane, v.time.minutes, c.defaultParams.fork())
+        sessionId
     }
 
     /**
      * Makes the challenge session [sessionId] the user's session of [v]. What both planned to do after it becomes its add-on; false
      * when there is no plan, so that the add-on of a session alone still has to be found.
      */
-    suspend fun challenge(c: AppContainer, v: Visit, sessionId: String): Boolean {
+    suspend fun challenge(c: AppContainer, v: Visit, sessionId: String): Boolean = withContext(NonCancellable) {
+        c.visitSync.started(v.id, sessionId)
         val planned = v.jointPlan() != null
         if (planned) {
             val (plan, lane) = half(v)
@@ -63,8 +66,7 @@ object VisitStart {
                 c.sessionPlans.recordVisit(sessionId, blockId, v.id, plan, lane, minutes, c.defaultParams.fork())
             }
         }
-        c.visitSync.started(v.id, sessionId)
-        return planned
+        planned
     }
 
     private fun half(v: Visit): Pair<JointPlan, TogetherLane> = v.checked!! to v.lanes(v.jointPlan()!!).first

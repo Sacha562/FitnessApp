@@ -135,7 +135,7 @@ data class Visit(
     val asked: VisitTime? = null,
     val askedBy: Who = Who.ME,
 
-    /** What [asked] would replace: the agreed terms, or the ones proposed before them. */
+    /** What [asked] would replace: the agreed terms, or what the other person proposed last; null when it answers nothing. */
     val before: VisitTime? = null,
     val startedMs: Long? = null,
     val closedBy: Who? = null,
@@ -164,8 +164,8 @@ data class Visit(
     /** The state at [nowMs]: an invite nobody answered until half an hour after its start is over, also before the server says so. */
     fun stateAt(nowMs: Long): VisitState = if (state == VisitState.OPEN && nowMs > time.startsMs + ANSWER_UNTIL_MS) VisitState.CLOSED else state
 
-    /** Whether the terms in [asked] can still be accepted. */
-    fun answerable(nowMs: Long): Boolean = asked != null && startedMs == null && nowMs <= asked.startsMs + ANSWER_UNTIL_MS && stateAt(nowMs) != VisitState.CLOSED
+    /** [asked] while somebody can still say yes to it: until half an hour after the start it asks for. */
+    fun asking(nowMs: Long): VisitTime? = asked?.takeIf { startedMs == null && nowMs <= it.startsMs + ANSWER_UNTIL_MS && stateAt(nowMs) != VisitState.CLOSED }
 
     companion object {
         /** `visit_passed` of the server (DATA_MODEL 9.10.2). */

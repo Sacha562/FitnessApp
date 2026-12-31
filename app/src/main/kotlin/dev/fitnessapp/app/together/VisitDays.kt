@@ -1,5 +1,6 @@
 package dev.fitnessapp.app.together
 
+import android.util.Log
 import dev.fitnessapp.algo.challenge.enrollment.EnrollmentState
 import dev.fitnessapp.algo.challenge.plan.ChallengeWeekPlan
 import dev.fitnessapp.algo.challenge.plan.PlacedSession
@@ -12,6 +13,7 @@ import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.VisitTime
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -52,21 +54,33 @@ data class VisitDay(
 object VisitDays {
     private val ZONE = PlanningFacts.ZONE
 
+    /** The days a visit can be on, and how long their challenge sessions take. [unread]: without the challenge, which could not be read. */
+    class Ahead(val days: List<VisitDay>, val needs: Map<LocalDate, Int> = emptyMap(), val unread: Boolean = false)
+
     /** Today until the end of next week, without the visit [visitId] (null for a new one). */
-    suspend fun ahead(c: AppContainer, visitId: String?): List<VisitDay> {
+    suspend fun ahead(c: AppContainer, visitId: String?): Ahead {
         val today = Week.localDate(c.clock.now(), ZONE)
         val last = Week.isoWeekStart(today).plusDays(13)
-        return days(c, visitId, generateSequence(today) { d -> d.plusDays(1).takeIf { !it.isAfter(last) } }.toList())
+        val dates = generateSequence(today) { d -> d.plusDays(1).takeIf { !it.isAfter(last) } }.toList()
+        return try {
+            val days = days(c, visitId, dates)
+            Ahead(days, days.mapNotNull { d -> minutes(c, d)?.let { d.date to it } }.toMap())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("VisitDays", "challenge not read", e)
+            Ahead(days(c, visitId, dates, challenge = false), unread = true)
+        }
     }
 
     suspend fun one(c: AppContainer, visitId: String?, date: LocalDate): VisitDay = days(c, visitId, listOf(date)).single()
 
-    private suspend fun days(c: AppContainer, visitId: String?, dates: List<LocalDate>): List<VisitDay> {
+    private suspend fun days(c: AppContainer, visitId: String?, dates: List<LocalDate>, challenge: Boolean = true): List<VisitDay> {
         val view = VisitView(visitId.orEmpty())
         val taken = c.calendar.visits(view).associateBy { it.date(ZONE) }
         val gym = c.calendar.anchors(view).filter { it.kind == AnchorKind.PLANNED_GYM || it.kind == AnchorKind.CHALLENGE_SESSION }.associateBy { it.localDate }
         val usual = TrainingWindows.effective(c.profiles.get()?.availability)
-        val plans = dates.map { offset(c, it) }.distinct().associateWith { w -> plan(c, w, view) }
+        val plans = dates.map { offset(c, it) }.distinct().associateWith { w -> if (challenge) plan(c, w, view) else null }
         return dates.map { d ->
             val (f, plan) = plans.getValue(offset(c, d)) ?: (null to null)
             val test = f?.def?.doc?.structure?.block?.testSlot
@@ -76,10 +90,9 @@ object VisitDays {
             VisitDay(
                 date = d,
                 block = when {
-                    taken[d] != null -> DayBlock.Taken(taken.getValue(d).friend)
                     placed != null && placed.slot == test -> DayBlock.Test
                     rest -> DayBlock.RestBeforeTest
-                    else -> null
+                    else -> taken[d]?.let { DayBlock.Taken(it.friend) }
                 },
                 enrollmentId = session?.let { f?.enrollment?.id }, slot = session?.slot,
                 gymAt = gym[d]?.startLocal ?: session?.let { Week.localTime(it.interval.start, ZONE) }, usual = usual[TrainingWindows.DAYS[d.dayOfWeek.value - 1]]?.first,

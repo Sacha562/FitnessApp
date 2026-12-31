@@ -82,6 +82,7 @@ import dev.fitnessapp.data.sync.PendingStatus
 import dev.fitnessapp.data.sync.SyncState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -179,14 +180,17 @@ fun TodayRoute(
         }
     }
     LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, calendar.visits, planTick, today) { vm.refresh() }
-    // Today's visit with a friend, with its plan in words. While it is made again the card keeps what it has.
-    var day by remember(today) { mutableStateOf<DayVisit?>(null) }
-    var dayRead by remember(today) { mutableStateOf(false) }
+    // Today's visits with friends, with their plans in words. While they are made again the card keeps what it has. It is about
+    // the one that the user asked to start, or else about the first.
+    var days by remember(today) { mutableStateOf<List<DayVisit>?>(null) }
+    var wanted by rememberForDay<String>(today)
+    val day = days?.let { all -> all.firstOrNull { it.visit.id == wanted } ?: all.firstOrNull() }
     LaunchedEffect(visits, friends, active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, calendar.visits, planTick, today) {
         val all = visits ?: return@LaunchedEffect
         val names = friends?.associate { it.friend_id to it.name } ?: return@LaunchedEffect
-        day = withContext(Dispatchers.Default) { DayVisit.of(c, all, names, today) }
-        dayRead = true
+        val r = withContext(Dispatchers.Default) { runCatching { DayVisit.all(c, all, names, today) } }
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it else android.util.Log.w("Today", "the visits of today failed", it) }
+        days = r.getOrDefault(emptyList())
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(day?.visit?.id) { if (day != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { c.visitSync.watch(MINUTE_MS) } }
@@ -234,7 +238,7 @@ fun TodayRoute(
             OwnFacts(ownTitle(p, plan), ownBuilt?.let(builds::facts), UiToday.pickWarning(risk, families))
         },
         trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names, visits = calendar.visits,
-        visit = day?.facts(now, visitStatus), visitRead = dayRead,
+        visit = day?.facts(now, visitStatus), visitRead = days != null,
     )
     val hero = UiToday.hero(inputs)
     val hard = if (hero.hard) UiToday.hardBanner(plan?.options) else null
@@ -266,7 +270,7 @@ fun TodayRoute(
                 starting = false
                 return@launch
             }
-            val id = if (plan != null) VisitStart.session(c, plan.visit) else if (g.built != null) {
+            suspend fun general(): String = if (g.built != null) {
                 val b = g.built
                 c.sessionRepository.startBuilt(c.params, SessionBuild.items(c, b.result), SessionBuild.families(b.result, c, b.pick), b.budgetMin, b.budgetSource)
                     .also { (sid, blockId) ->
@@ -277,7 +281,10 @@ fun TodayRoute(
             } else {
                 c.sessionRepository.start(c.params, repeatOf = g.repeatOf)
             }
-            if (g.visit != null && plan == null) c.visitSync.started(g.visit.visit.id, id)
+            // To its end, also when the user leaves Today: a session never stands without the visit it belongs to.
+            val id = withContext(NonCancellable) {
+                if (plan != null) VisitStart.session(c, plan.visit) else general().also { sid -> g.visit?.let { c.visitSync.started(it.visit.id, sid) } }
+            }
             SessionService.start(context) // user action while the activity is resumed (ANDROID.md 11.3)
             starting = false
             onOpenSession(id, false)
@@ -358,10 +365,13 @@ fun TodayRoute(
             StartAction.NONE -> Unit
         }
     }
-    // Asked on the page of the visit: the user's own choice for today was something else, so it makes way.
-    LaunchedEffect(startVisit, hero.kind, hero.action, ownCode) {
+    // Asked on the page of the visit: what the card is about, the user's own choice for today or another visit, makes way.
+    LaunchedEffect(startVisit, hero.kind, hero.action, ownCode, wanted) {
         if (startVisit == null) return@LaunchedEffect
-        if (ownCode != null) ownCode = null else if (hero.kind != TodayKind.LOADING) {
+        if (ownCode != null || wanted != startVisit) {
+            ownCode = null
+            wanted = startVisit
+        } else if (hero.kind != TodayKind.LOADING) {
             onStartUsed()
             if (hero.kind == TodayKind.VISIT && day?.visit?.id == startVisit) start()
         }
@@ -397,10 +407,10 @@ fun TodayRoute(
         messages = listOfNotNull(
             challengeNotice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn", vm::dismissNotice) },
         ),
-        visits = listOfNotNull(
-            // The card cannot be about today's visit, so a line of its own says that it is there.
-            day?.takeIf { it.closed || challengeFailed }?.let { d -> NoticeUi(UiVisit.aside(d.friend, d.visit.time.start, d.block, zone), Icons.Rounded.Group, "Open") { onOpenVisit(d.visit.id) } },
-        ) + visits.orEmpty().mapNotNull { v ->
+        // A visit of today that the card is not about has a line of its own, until its session runs.
+        visits = days.orEmpty().filter { d -> hero.kind != TodayKind.LOADING && (hero.kind != TodayKind.VISIT || d !== day) && (active == null || active?.id != d.visit.own.session) }.map { d ->
+            NoticeUi(UiVisit.aside(d.friend, d.visit.time.start, d.block, zone), Icons.Rounded.Group, "Open") { onOpenVisit(d.visit.id) }
+        } + visits.orEmpty().mapNotNull { v ->
             val friend = friends?.firstOrNull { it.friend_id == v.friendId }?.name ?: return@mapNotNull null
             UiVisit.notice(v, friend, now, zone)?.let { (text, action) -> NoticeUi(text, Icons.Rounded.Group, action) { onOpenVisit(v.id) } }
         },

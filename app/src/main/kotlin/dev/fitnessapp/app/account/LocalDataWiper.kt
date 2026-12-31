@@ -40,8 +40,8 @@ import java.io.File
  * files and the account keys of `local_settings` are cleared; the device id is rotated
  * ([DeviceIdentity.rotate]: the pull skips rows with the phone's own device id, so with the old id a later sign-in
  * would get back nothing this phone wrote; the LWW clock's high-water mark stays); every Room table is cleared; the
- * database backups of earlier migrations (copies of the old account's rows) are deleted; the TIME-1 calibration cached
- * in memory is rebuilt from the now empty history; the erase is no longer recorded.
+ * database backups of earlier migrations (copies of the old account's rows) are deleted; what the app keeps in memory of the
+ * tables (the TIME-1 calibration, the agreed visits with friends) is read again; the erase is no longer recorded.
  *
  * The preference files (DATA_MODEL 11.10), decided one by one; `PreferenceFilesTest` fails when a new one appears:
  * - `account` (AccountStore): who the rows belong to; forgotten, with the erase marker until the erase ends.
@@ -77,8 +77,8 @@ class LocalDataWiper internal constructor(private val d: Deps) {
         /** `LocalSettings.forgetAccount()`. */
         fun forgetSettings()
 
-        /** Rebuilds the in-memory TIME-1 calibration from the history. */
-        suspend fun recalibrate()
+        /** Reads again what the app keeps in memory of the tables; never throws. */
+        suspend fun reread()
     }
 
     private val mutex = Mutex()
@@ -109,7 +109,7 @@ class LocalDataWiper internal constructor(private val d: Deps) {
                 else -> {
                     d.stopAccountWork()
                     clearData()
-                    runCatching { d.recalibrate() }
+                    d.reread()
                     true
                 }
             }
@@ -142,7 +142,7 @@ class LocalDataWiper internal constructor(private val d: Deps) {
         d.account.beginWipe()
         d.stopAccountWork()
         clearData()
-        runCatching { d.recalibrate() }
+        d.reread()
         d.account.endWipe()
     }
 
@@ -174,8 +174,9 @@ class LocalDataWiper internal constructor(private val d: Deps) {
 
         override fun forgetSettings() = c.settings.forgetAccount()
 
-        override suspend fun recalibrate() {
-            c.recalibrateTime()
+        override suspend fun reread() {
+            runCatching { c.visitSync.show() }
+            runCatching { c.recalibrateTime() }
         }
 
         /** The reminder and idle alarms of `scheduled_alarm`, read before the table empties (the alarms would fire anyway). */

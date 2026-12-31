@@ -48,6 +48,7 @@ import dev.fitnessapp.app.uidet.SlotFacts
 import dev.fitnessapp.app.uidet.UiTrim
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -318,9 +319,12 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
             return null
         }
         val eventMin = eventMinutes(u.enrollmentId, slot, today())
-        val id = runCatching { withContext(Dispatchers.Default) { c.challengeSessions.start(u.enrollmentId, slot, eventMin) } }
-            .onFailure { _notice.value = "warn" to (it.message ?: "The session could not start.") }.getOrNull()
-        val planned = id != null && visit != null && withContext(Dispatchers.Default) { runCatching { VisitStart.challenge(c, visit.visit, id) }.getOrDefault(false) }
+        // Both or neither, also when the user leaves the page: the session belongs to the visit from its start.
+        val (id, planned) = withContext(NonCancellable + Dispatchers.Default) {
+            val id = runCatching { c.challengeSessions.start(u.enrollmentId, slot, eventMin) }
+                .onFailure { _notice.value = "warn" to (it.message ?: "The session could not start.") }.getOrNull()
+            id to (id != null && visit != null && runCatching { VisitStart.challenge(c, visit.visit, id) }.getOrDefault(false))
+        }
         _busy.value = false
         if (id != null) {
             SessionService.start(c.appContext)

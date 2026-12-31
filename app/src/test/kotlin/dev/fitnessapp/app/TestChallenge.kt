@@ -6,6 +6,9 @@ import dev.fitnessapp.algo.challenge.fitexpr.Values
 import dev.fitnessapp.algo.core.registry.SemVer
 import java.util.TreeMap
 
+/** From now on the challenge cannot be read, as when a definition is missing on this phone. */
+fun AppContainer.breakChallenge() = db.openHelper.writableDatabase.execSQL("UPDATE challenge_enrollments SET state_rev = state_rev + 1, definition_version = '0.0.1'")
+
 /** Takes on the bundled one-arm pull-up challenge, in the second week of a block: on 1 December 2026 session C is planned for the next day. */
 suspend fun AppContainer.enrollInOap(block: ImportBlock = ImportBlock(blockWeek = 2, mode = "normal", weekOrdinal = 7)) {
     challenges.ensureBundled()

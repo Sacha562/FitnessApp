@@ -27,7 +27,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
     private suspend fun Person.see(id: String): LiveVisit = visits.refresh().single { it.visit.id == id }
 
     private suspend fun Person.take(kind: StepKind, id: String, terms: Int? = null, time: VisitTime? = null, friend: Person? = null, own: OwnPart? = null, step: String = uuid()): LiveVisit =
-        visits.step(VisitStep(step, id, kind, terms, time, friend?.id), own).single { it.visit.id == id }
+        visits.step(VisitStep(step, id, kind, terms, time, friend?.id), own?.let { { _ -> it } }).single { it.visit.id == id }
 
     private suspend fun refused(block: suspend () -> Unit): String = (shouldThrow<TogetherException> { block() }.failure as TogetherFailure.Refused).code
 
@@ -57,7 +57,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it.askedBy shouldBe Who.FRIEND
             it.friendWish shouldBe setOf("LEGS")
             it.before.shouldBeNull()
-            it.answerable(now()) shouldBe true
+            it.asking(now()) shouldBe asked
             it lastStepWas (StepKind.INVITE to Who.FRIEND)
         }
         c.visits.refresh().shouldBeEmpty()
@@ -146,6 +146,28 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it lastStepWas (StepKind.CLOSE to Who.FRIEND)
         }
         refused { a.take(StepKind.PROPOSE, id, terms = 4, time = next) } shouldBe "visit_closed"
+    }
+
+    /** Whoever changes what they asked for themself answers nothing with it. */
+    suspend fun anInviteChangedBeforeItsAnswer() {
+        val id = uuid()
+        a.take(StepKind.INVITE, id, time = time(now(), 9), friend = b)
+        val next = time(now(), 10, 60)
+        a.take(StepKind.PROPOSE, id, terms = 2, time = next).visit.before.shouldBeNull()
+        b.see(id).visit.let {
+            it.askedBy shouldBe Who.FRIEND
+            it.asked shouldBe next
+            it.before.shouldBeNull()
+        }
+        // The same with an answer: it stays one to what the other person said last.
+        for (terms in 3..4) {
+            b.take(StepKind.PROPOSE, id, terms = terms, time = next.copy(minutes = 30 * terms))
+            a.see(id).visit.let {
+                it.asked!!.minutes shouldBe 30 * terms
+                it.before shouldBe next
+            }
+        }
+        b.take(StepKind.CLOSE, id)
     }
 
     suspend fun twoAtOnce() {

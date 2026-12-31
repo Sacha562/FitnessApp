@@ -185,6 +185,7 @@ class TogetherEndToEndTest {
         s.invitedAcceptedAndPlanned()
         s.anotherLengthIsConfirmed()
         s.aChangeAfterAgreeing()
+        s.anInviteChangedBeforeItsAnswer()
         s.twoAtOnce()
         s.sentAgainAfterALostAnswer()
         s.aPlanFromSomethingOlderIsRefused()
@@ -286,7 +287,6 @@ class TogetherEndToEndTest {
         val client = SupabaseFactory.create(LocalSupabaseStack.URL, LocalSupabaseStack.publishableKey) {
             sessionManager = MemorySessionManager()
             codeVerifierCache = MemoryCodeVerifierCache()
-            enableLifecycleCallbacks = false
         }
         private val ctx = WriteContext(
             DeviceIdentity(context), "0.0.0-e2e", Clock { Instant.now() }, { ZoneId.of("Europe/Amsterdam") }, UuidV7Generator({ System.currentTimeMillis() }), { uid },

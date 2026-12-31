@@ -2,9 +2,14 @@ package dev.fitnessapp.data.together
 
 import dev.fitnessapp.data.remote.AuthSession
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.exception.TokenExpiredException
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.SerializationException
 
 /** Why a request about friends or a visit did not work (DATA_MODEL 9.10.2). */
 sealed interface TogetherFailure {
@@ -55,6 +60,8 @@ internal class TogetherCalls(client: () -> SupabaseClient) {
 
     private suspend fun <T> attempt(me: String, block: suspend SupabaseClient.(me: String) -> T): T = try {
         client.block(me)
+    } catch (e: TogetherException) {
+        throw e
     } catch (e: PostgrestRestException) {
         throw TogetherException(failure(e.statusCode, e.code, e.error), e)
     } catch (e: RestException) {
@@ -63,6 +70,16 @@ internal class TogetherCalls(client: () -> SupabaseClient) {
         throw TogetherException(TogetherFailure.Offline, e)
     } catch (e: java.io.IOException) {
         throw TogetherException(TogetherFailure.Offline, e)
+    } catch (e: TokenExpiredException) {
+        // The library could not renew the sign-in before the request. It says so as well when the request itself was cancelled.
+        currentCoroutineContext().ensureActive()
+        throw TogetherException(if (session.userId() == null) signedOutOrOffline() else TogetherFailure.Offline, e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: SerializationException) {
+        throw TogetherException(TogetherFailure.Other("unreadable"), e)
+    } catch (e: Exception) {
+        throw TogetherException(TogetherFailure.Other(e.javaClass.simpleName), e)
     }
 
     companion object {

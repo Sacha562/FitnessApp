@@ -74,7 +74,7 @@ fun FriendsRoute(
     onInvite: () -> Unit = {}, onOpenVisit: (String) -> Unit = {},
 ) {
     val vm: FriendsViewModel = viewModel(
-        factory = viewModelFactory { initializer { FriendsViewModel(c.friends, c.visits.observe()) { v, name -> UiVisit.row(v, name, c.clock.now(), PlanningFacts.ZONE) } } },
+        factory = viewModelFactory { initializer { FriendsViewModel(c.friends, c.visits.observe(), c.visitSync::unfriend) { v, name -> UiVisit.row(v, name, c.clock.now(), PlanningFacts.ZONE) } } },
     )
     val ui by vm.ui.collectAsState()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

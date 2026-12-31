@@ -38,6 +38,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.androidx.lifecycle.process)
 }
 
 // SyncEndToEndTest (ANDROID.md 21.6) talks to the local Supabase stack and is skipped without this property, which only

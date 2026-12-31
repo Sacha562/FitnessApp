@@ -6,6 +6,7 @@ import dev.fitnessapp.algo.planning.together.Together
 import dev.fitnessapp.algo.planning.together.TogetherJson
 import dev.fitnessapp.algo.planning.together.TogetherPlan
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
+import dev.fitnessapp.app.account.LocalDataWiper
 import dev.fitnessapp.app.planning.WeekPlans
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
 import dev.fitnessapp.data.together.DayChoice
@@ -23,7 +24,11 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -140,6 +145,78 @@ class VisitSyncTest {
             it.marker.shouldNotBeNull()
             it.beginUtc shouldBe time.start
         }
+    }
+
+    @Test
+    fun `an event that cannot be taken out of the calendar now is taken out later`(): Unit = runBlocking {
+        val id = phone.agreed(phone.time("2026-12-03T18:00"))
+        calendar.locked = true
+        phone.step(StepKind.CLOSE, id)
+        c.visitSync.refresh()
+        calendar.events().size shouldBe 1
+        calendar.locked = false
+        c.visitSync.refresh()
+        calendar.events().shouldBeEmpty()
+
+        // The same for the app's own session, which makes way for a visit.
+        val friday = phone.day("2026-12-04").single { it.kind == "recommended_general" }
+        c.calendar.planIt(FakeVisitServer.uuid(), friday, "Upper", listOf("Bench press")).shouldBeNull()
+        c.calendar.refresh("test")
+        val time = phone.time("2026-12-04T18:00")
+        val visit = phone.invite(time)
+        c.visitSync.refresh()
+        phone.friend(StepKind.ACCEPT, visit, terms = 1)
+        calendar.locked = true
+        c.visitSync.refresh()
+        calendar.events().size shouldBe 2
+        calendar.locked = false
+        c.visitSync.refresh()
+        calendar.events().single().isAt(time) shouldBe true
+    }
+
+    @Test
+    fun `removing a friend takes the visits of the two out of the week and the calendar`(): Unit = runBlocking {
+        // One that Sanne cancelled is a session of the user's own by now.
+        val own = phone.time("2026-12-04T18:00")
+        phone.friend(StepKind.CLOSE, phone.agreed(own))
+        c.visitSync.refresh()
+        phone.agreed(phone.time("2026-12-03T18:00"))
+        phone.invite(phone.time("2026-12-08T18:00"))
+        calendar.events().size shouldBe 2
+
+        // Without a connection nothing is removed.
+        phone.people.failure = TogetherFailure.Offline
+        shouldThrow<TogetherException> { c.visitSync.unfriend(SANNE) }
+        phone.people.failure = null
+        c.calendar.snapshot.value.visits.size shouldBe 1
+
+        c.visitSync.unfriend(SANNE)
+        c.db.friends().all().shouldBeEmpty()
+        c.visits.all().shouldBeEmpty()
+        c.calendar.snapshot.value.visits.shouldBeEmpty()
+        calendar.events().single().isAt(own) shouldBe true
+        c.visitSync.refresh()
+        phone.sanne.visits(0).shouldBeEmpty()
+    }
+
+    @Test
+    fun `a step goes on to its end when the user leaves the page`(): Unit = runBlocking {
+        val answer = CompletableDeferred<Unit>().also { phone.mine.slow = it }
+        val id = FakeVisitServer.uuid()
+        val page = launch { phone.step(StepKind.INVITE, id, time = phone.time("2026-12-03T18:00"), own = OwnPart(wish = setOf("LEGS"))) }
+        withTimeout(10_000) { while ("visits" !in phone.mine.calls) delay(10) }
+        page.cancel()
+        answer.complete(Unit)
+        page.join()
+        phone.visit(id).own.wish shouldBe setOf("LEGS")
+    }
+
+    @Test
+    fun `after the phone's data was erased the week no longer has the visits`(): Unit = runBlocking {
+        phone.agreed(phone.time("2026-12-03T18:00"))
+        c.calendar.snapshot.value.visits.size shouldBe 1
+        LocalDataWiper(c).wipe()
+        c.calendar.snapshot.value.visits.shouldBeEmpty()
     }
 
     @Test

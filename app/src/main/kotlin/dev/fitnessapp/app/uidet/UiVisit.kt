@@ -88,6 +88,8 @@ data class VisitPage(
     val hint: String? = null,
     val second: VisitButton? = null,
     val quiet: VisitButton? = null,
+    /** What it means to cancel, for the question before [VisitAct.CANCEL]. */
+    val cancel: String? = null,
     /** Takes the place of the sentences as soon as there is one. */
     val plan: VisitPlan? = null,
     val switch: VisitSwitch? = null,
@@ -157,6 +159,8 @@ data class VisitFacts(
     val canKeep: Boolean = false,
     /** That has happened. */
     val kept: Boolean = false,
+    /** The user's challenge could not be read, so [days] and [needs] know nothing of it. */
+    val unread: Boolean = false,
 ) {
     val today: LocalDate get() = now.atZone(zone).toLocalDate()
 }
@@ -192,8 +196,8 @@ object UiVisit {
     }
 
     /** The terms on the table of [v] with what the user chose for them before. */
-    fun of(v: Visit, days: List<VisitDay>, needs: Map<LocalDate, Int>, zone: ZoneId): VisitDraft {
-        val t = v.asked ?: v.time
+    fun of(v: Visit, days: List<VisitDay>, needs: Map<LocalDate, Int>, now: Instant, zone: ZoneId): VisitDraft {
+        val t = v.asking(now.toEpochMilli()) ?: v.time
         val date = t.date(zone)
         return fit(VisitDraft(date, t.start.atZone(zone).toLocalTime(), t.minutes, v.own.wish, v.choice(date)?.other == true), days.firstOrNull { it.date == date }, needs)
     }
@@ -262,7 +266,7 @@ object UiVisit {
         )
         if (v == null) return if (f.draft == null) VisitPage() else make(f, f.draft, friend)
         val state = v.stateAt(f.now.toEpochMilli())
-        val asked = v.asked?.takeIf { v.answerable(f.now.toEpochMilli()) }
+        val asked = v.asking(f.now.toEpochMilli())
         // The whole day long somebody can still start, as with any session that was planned.
         val past = asked == null && v.time.date(f.zone).isBefore(f.today) && f.mine != OwnSession.RUNNING
         return when {
@@ -282,18 +286,16 @@ object UiVisit {
         notes = notes(f, d), main = VisitButton("Ask $friend", VisitAct.ASK, enabled = problem(f, d) == null), hint = "$friend can say yes or suggest something else.",
     )
 
-    private fun wait(f: VisitFacts, v: Visit, asked: VisitTime, friend: String): VisitPage {
-        val pill = "Waiting for $friend"
-        val wish = VisitSentence("You would like ${wish(v.own.wish)}.", quiet = true)
-        if (!v.stands) return VisitPage(
-            VisitStage.WAIT, pill, listOf(VisitSentence("You asked $friend to train ${whole(asked, f)}."), wish),
-            second = VisitButton("Change the invite", VisitAct.EDIT), quiet = VisitButton("Cancel the invite", VisitAct.DECLINE),
-        )
-        return VisitPage(
-            VisitStage.WAIT, pill, listOf(VisitSentence("You suggested ${changes(v.time, asked, f)}."), VisitSentence("Until $friend says yes, you train ${whole(v.time, f)}.", quiet = true)),
-            second = VisitButton("Change it", VisitAct.EDIT), quiet = VisitButton("Take it back", VisitAct.KEEP),
-        )
-    }
+    private fun wait(f: VisitFacts, v: Visit, asked: VisitTime, friend: String) = VisitPage(
+        VisitStage.WAIT, "Waiting for $friend",
+        if (held(v, f)) listOf(VisitSentence("You suggested ${changes(v.time, asked, f)}."), VisitSentence("Until $friend says yes, you train ${whole(v.time, f)}.", quiet = true))
+        else listOf(VisitSentence("You asked $friend to train ${whole(asked, f)}."), VisitSentence("You would like ${wish(v.own.wish)}.", quiet = true)),
+        second = VisitButton(if (v.stands) "Change it" else "Change the invite", VisitAct.EDIT),
+        quiet = if (v.stands) VisitButton("Take it back", VisitAct.KEEP) else VisitButton("Cancel the invite", VisitAct.DECLINE),
+    )
+
+    /** It was agreed and its day has not passed, so it holds for as long as nobody says yes to something else. */
+    private fun held(v: Visit, f: VisitFacts): Boolean = v.stands && !v.time.date(f.zone).isBefore(f.today)
 
     private fun answer(f: VisitFacts, v: Visit, d: VisitDraft, asked: VisitTime, friend: String): VisitPage {
         val theirs = if (v.friendWish.isEmpty()) "Anything is fine for $friend." else "$friend would like ${wish(v.friendWish)}."
@@ -310,6 +312,7 @@ object UiVisit {
     private fun changed(f: VisitFacts, v: Visit, before: VisitTime, d: VisitDraft, asked: VisitTime, friend: String): VisitPage {
         val stopped = problem(f, d) != null || !same(d, asked, f.zone)
         val fine = parts(before, asked, f)
+        val held = held(v, f)
         return VisitPage(
             VisitStage.CHANGED,
             pill = "$friend suggests " + when (fine.size) {
@@ -318,14 +321,14 @@ object UiVisit {
             },
             sentences = listOfNotNull(
                 VisitSentence(compared(before, asked, f)),
-                VisitSentence(if (v.stands) "If you keep it as it was, you train ${whole(v.time, f)}." else "The rest is fine for $friend.", quiet = true).takeIf { v.stands || fine.size < PARTS_OF_TERMS },
+                VisitSentence(if (held) "If you keep it as it was, you train ${whole(v.time, f)}." else "The rest is fine for $friend.", quiet = true).takeIf { held || fine.size < PARTS_OF_TERMS },
                 session(f, d),
             ),
             notes = notes(f, d, asked.minutes, friend),
             main = if (stopped) VisitButton("Suggest something else", VisitAct.EDIT)
             else VisitButton(list(fine).replaceFirstChar(Char::uppercase) + (if (fine.size == 1) " is fine" else " are fine"), VisitAct.YES),
             second = if (stopped) null else VisitButton("Suggest something else", VisitAct.EDIT),
-            quiet = if (v.stands) VisitButton("Keep it as it was", VisitAct.KEEP) else VisitButton(if (v.invited) "Cancel the invite" else "Not this time", VisitAct.DECLINE),
+            quiet = if (v.stands) VisitButton(if (held) "Keep it as it was" else "Not this time", VisitAct.KEEP) else VisitButton(if (v.invited) "Cancel the invite" else "Not this time", VisitAct.DECLINE),
         )
     }
 
@@ -336,7 +339,7 @@ object UiVisit {
         return VisitPage(
             VisitStage.EDIT,
             sentences = listOfNotNull(VisitSentence(listOf(VisitWord("Train with $friend")) + terms(d, f.today)), would(d), session(f, d)), notes = notes(f, d), main = main,
-            hint = if (v.stands && main.act == VisitAct.SUGGEST) "Until $friend says yes, you train ${whole(v.time, f)}." else null,
+            hint = if (held(v, f) && main.act == VisitAct.SUGGEST) "Until $friend says yes, you train ${whole(v.time, f)}." else null,
         )
     }
 
@@ -362,6 +365,7 @@ object UiVisit {
             plan = f.plan?.let { VisitPlan(f.title, "With $friend · ${clock(v.time, f.zone)} · ${v.time.minutes} min", it) },
             switch = choice?.takeIf { need == null }?.slot?.let { VisitSwitch(it, choice.other, listOfNotNull(choiceLine(it, choice.other, f, friend), otherwise(v, it, choice.other))) },
             notes = listOfNotNull(
+                if (f.unread) UNREAD else null,
                 f.days?.firstOrNull { it.date == date }?.let { blocked(it, f.today) },
                 need?.let { "${choiceLine(choice.slot!!, true, f, friend)} It takes $it min, and this visit ${v.time.minutes}." },
                 if (f.plan == null) noPlan(v, friend, f.now, running, f.working, f.offline) else null,
@@ -374,6 +378,7 @@ object UiVisit {
             },
             hint = if (date == f.today && closed == null && !running && !elsewhere && f.plan == null) "Without a plan you start a session of your own." else null,
             second = if (started) null else VisitButton("Change", VisitAct.EDIT), quiet = if (running) null else VisitButton("Cancel the visit", VisitAct.CANCEL),
+            cancel = "$friend sees that you can't make it" + (v.choice(date)?.takeIf { it.stays }?.let { ". Session ${it.slot} stays." } ?: if (v.own.event != null) ", and the session leaves your calendar." else "."),
         )
     }
 
@@ -420,8 +425,8 @@ object UiVisit {
             off -> "$friend can't make it $at."
             v.closedBy == Who.ME -> if (v.invited || v.agreedTerms != null) "You cancelled the visit with $friend." else "You said no to $friend."
             v.stands -> "You wanted to train with $friend $at."
-            v.invited -> "$friend did not answer in time."
-            else -> "The invite from $friend was for $at."
+            v.askedBy == Who.ME -> "$friend did not answer in time."
+            else -> "$friend wanted to train $at."
         }
         return VisitPage(
             VisitStage.OVER, sentences = listOf(VisitSentence(first)),
@@ -462,6 +467,7 @@ object UiVisit {
         val day = f.days?.firstOrNull { it.date == d.day }
         val need = need(d, day, f.needs)
         return listOfNotNull(
+            if (f.unread) UNREAD else null,
             problem(f, d)?.ifEmpty { null },
             // The friend asked for less than the challenge session needs, so the terms in front of the user are longer.
             if (need != null && askedMin != null && askedMin < need && d.minutes >= need) "${takes(day!!.slot!!, need)}, and $friend asked for $askedMin." else null,
@@ -528,12 +534,12 @@ object UiVisit {
     /** What Today says about [v] (UX 28.5): the text and its action; null when nothing waits for the user. */
     fun notice(v: Visit, friend: String, now: Instant, zone: ZoneId): Pair<String, String>? {
         val f = VisitFacts(now, zone, friend)
-        val asked = v.asked?.takeIf { v.answerable(now.toEpochMilli()) }
+        val asked = v.asking(now.toEpochMilli())
         val before = v.before
         return when {
             v.state == VisitState.CLOSED -> if (v.closedBy == Who.FRIEND && !v.own.seen && v.time.start.isAfter(now)) "$friend can't make it ${at(v.time, f)}" to "Open" else null
             asked == null || v.startedMs != null -> null
-            v.askedBy == Who.ME -> if (v.stands) null else "You asked $friend to train ${at(asked, f)}" to "Open"
+            v.askedBy == Who.ME -> if (held(v, f)) null else "You asked $friend to train ${at(asked, f)}" to "Open"
             before == null -> "$friend wants to train ${at(asked, f)}" to "Answer"
             else -> "$friend suggests ${changes(before, asked, f)}" to "Answer"
         }
@@ -546,7 +552,7 @@ object UiVisit {
     fun news(v: Visit, friend: String, session: String?, now: Instant, zone: ZoneId): VisitNews? {
         val step = v.last?.takeIf { it.by == Who.FRIEND && v.own.session == null } ?: return null
         val f = VisitFacts(now, zone, friend)
-        val asked = v.asked?.takeIf { v.askedBy == Who.FRIEND && v.answerable(now.toEpochMilli()) }
+        val asked = v.asking(now.toEpochMilli())?.takeIf { v.askedBy == Who.FRIEND }
         val until = asked?.start?.plusMillis(Visit.ANSWER_UNTIL_MS) ?: if (step.kind == StepKind.CLOSE) v.time.start else v.time.end
         fun news(id: String, title: String, text: String) = VisitNews(id, step.id, title.replaceFirstChar(Char::uppercase), text, until).takeIf { until.isAfter(now) }
         return when (step.kind) {
@@ -555,7 +561,8 @@ object UiVisit {
                 val before = v.before
                 // The title says what is different; when that is all there is to it, the text only says what the visit is about.
                 val rest = if (before != null && minutesOnly(before, it)) at(it, f) else whole(it, f)
-                news("N-TERMS", "$friend suggests ${if (before == null) whole(it, f) else changes(before, it, f)}", "${start(rest)}. Tap to answer.")
+                // Without terms to compare with it is still the friend's own invite.
+                news("N-TERMS", if (before == null) "$friend changed the invite" else "$friend suggests ${changes(before, it, f)}", "${start(rest)}. Tap to answer.")
             }
             StepKind.ACCEPT -> if (v.stands) news("N-AGREED", "$friend said yes", listOfNotNull(start(whole(v.time, f)), session).joinToString(" · ")) else null
             // A friend who takes a proposal of their own back changes nothing for the user.
@@ -574,14 +581,15 @@ object UiVisit {
     /** A line of the friends page: when, and how it stands. Null for a visit that is over. */
     fun row(v: Visit, friend: String, now: Instant, zone: ZoneId): Pair<String, String>? {
         val f = VisitFacts(now, zone, friend)
-        val asked = v.asked?.takeIf { v.answerable(now.toEpochMilli()) }
-        if (v.state == VisitState.CLOSED || v.state == VisitState.DONE || (asked == null && !(v.stands && !v.time.date(zone).isBefore(f.today)))) return null
+        val asked = v.asking(now.toEpochMilli())
+        val held = held(v, f)
+        if (v.state == VisitState.CLOSED || v.state == VisitState.DONE || (asked == null && !held)) return null
         val status = when {
             asked == null -> "With $friend, ${v.time.minutes} min"
             v.askedBy == Who.ME -> "Waiting for $friend"
             else -> "$friend waits for your answer"
         }
-        return start(at(if (v.stands) v.time else asked!!, f)) to status
+        return start(at(if (held) v.time else asked!!, f)) to status
     }
 
     // ---- Words ----
@@ -658,5 +666,6 @@ object UiVisit {
 
     private val NEAR_DAYS = listOf("today", "tomorrow")
     private const val STAYS = "Your own session stays in your calendar."
+    private const val UNREAD = "Your challenge could not be read, so its sessions and test day are not counted here."
     private const val PARTS_OF_TERMS = 3
 }

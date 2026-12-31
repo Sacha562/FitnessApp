@@ -170,13 +170,16 @@ class UiGymTest {
     @Test
     fun `a question waits until no set is interrupted`() {
         val ask = UiGym.skip("Sanne", UiGym.changes(listOf(skip("bench_press_barbell"))), listOf("row"), listOf("Bench press"))
-        fun may(resting: Boolean = false, holding: Boolean = false, current: String? = "other", touched: Boolean = false) = UiGym.mayAsk(ask, resting, holding, current, touched)
+        fun may(resting: Boolean = false, holding: Boolean = false, undo: Boolean = false, current: String? = "other", touched: Boolean = false) = UiGym.mayAsk(ask, resting, holding, undo, current, touched)
         may() shouldBe false
         may(resting = true) shouldBe true
         // Its own exercise is about to begin.
         may(current = "row") shouldBe true
         may(current = "row", touched = true) shouldBe false
         may(resting = true, holding = true) shouldBe false
+        // The question would cover the bar with Undo of the set that was just logged.
+        may(resting = true, undo = true) shouldBe false
+        may(current = "row", undo = true) shouldBe false
         may(current = null) shouldBe false
     }
 }

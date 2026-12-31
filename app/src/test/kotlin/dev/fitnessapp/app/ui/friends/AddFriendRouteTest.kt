@@ -30,6 +30,7 @@ import dev.fitnessapp.data.together.FriendsRepository
 import dev.fitnessapp.data.together.TogetherException
 import dev.fitnessapp.data.together.TogetherFailure
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -66,6 +67,9 @@ class AddFriendRouteTest {
         var open: FriendCodeRow? = null
         var use: () -> CodeUseRow = { CodeUseRow("wrong") }
         var failure: TogetherFailure? = null
+
+        /** When set, the own code is on its way until this is completed. */
+        var slow: CompletableDeferred<Unit>? = null
         val codesMade = mutableListOf<String>()
         val used = mutableListOf<Triple<String, String, String>>()
 
@@ -74,7 +78,10 @@ class AddFriendRouteTest {
         override fun userId(): String? = c.writeContext.userId()
         override suspend fun friends(): List<FriendRow> = answer { friends }
         override suspend fun remove(friendId: String) = Unit
-        override suspend fun openCode(): FriendCodeRow? = answer { open }
+        override suspend fun openCode(): FriendCodeRow? {
+            slow?.await()
+            return answer { open }
+        }
         override suspend fun makeCode(name: String): FriendCodeRow = answer {
             codesMade += name
             FriendCodeRow("K7QM2XR" + "DEFGH"[codesMade.lastIndex], name, now + 86_400_000L).also { open = it }
@@ -231,6 +238,19 @@ class AddFriendRouteTest {
         press("Scan a code")
         awaitText("Sanne is now your friend")
         events() shouldBe listOf("""friend_added{"via":"scan"}""")
+    }
+
+    @Test
+    fun `a scanner that is not ready does not stop the own code`() {
+        val coming = CompletableDeferred<Unit>().also { server.slow = it }
+        open("Robin")
+        awaitText("Getting your code")
+        scan = ScanResult.NotReady
+        press("Scan a code")
+        awaitText(FriendTexts.NO_SCANNER)
+        shows("Getting your code") shouldBe true
+        coming.complete(Unit)
+        awaitText("K7QM 2XRD")
     }
 
     @Test

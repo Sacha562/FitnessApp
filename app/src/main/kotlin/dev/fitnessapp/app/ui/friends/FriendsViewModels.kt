@@ -31,7 +31,9 @@ data class VisitLine(val id: String, val friend: String, val title: String, val 
 data class FriendsUi(val friends: List<FriendEntity>? = null, val message: String? = null, val visits: List<VisitLine> = emptyList())
 
 /** Settings → Friends (UX 28.2): the friends, and what the user has planned with them ([line] is null for a visit that is over). */
-class FriendsViewModel(private val friends: FriendsRepository, visits: Flow<List<Visit>>, line: (Visit, String) -> Pair<String, String>?) : ViewModel() {
+class FriendsViewModel(
+    private val friends: FriendsRepository, visits: Flow<List<Visit>>, private val unfriend: suspend (String) -> Unit, line: (Visit, String) -> Pair<String, String>?,
+) : ViewModel() {
     private val message = MutableStateFlow<String?>(null)
     val ui: StateFlow<FriendsUi> = combine(friends.observe(), message, visits) { people, m, all ->
         val names = people.associate { it.friend_id to it.name }
@@ -41,7 +43,7 @@ class FriendsViewModel(private val friends: FriendsRepository, visits: Flow<List
     /** Every time the page shows. Without a connection the phone's own copy is good enough and nothing is said. */
     fun refresh() = ask(quietOffline = true) { friends.refresh() }
 
-    fun remove(friendId: String) = ask { friends.remove(friendId) }
+    fun remove(friendId: String) = ask { unfriend(friendId) }
 
     private fun ask(quietOffline: Boolean = false, block: suspend () -> Unit) {
         viewModelScope.launch {
@@ -67,6 +69,8 @@ data class AddFriendUi(
     val message: String? = null,
     /** [message] is about something that can work the next time without a change. */
     val retry: Boolean = false,
+    /** Why there is no [code] to show, until the user tries again. It stands apart from [message], which is about what they did. */
+    val codeError: String? = null,
     /** The new friend's name. */
     val added: String? = null,
 )
@@ -109,7 +113,7 @@ class AddFriendViewModel(
         viewModelScope.launch {
             if (name != state.value.name) profiles.setDisplayName(name)
             // The code carries the name, so a new name needs a new code.
-            state.update { it.copy(step = AddStep.CODE, name = name, code = it.code?.takeIf { c -> c.name == name }, message = null, retry = false) }
+            state.update { it.copy(step = AddStep.CODE, name = name, code = it.code?.takeIf { c -> c.name == name }, message = null, retry = false, codeError = null) }
         }
     }
 
@@ -137,7 +141,7 @@ class AddFriendViewModel(
                 }
             } catch (e: TogetherException) {
                 // A code on the screen stays good while this phone has no connection; the friend's phone needs one.
-                if (code == null) return failed(e.failure)
+                if (code == null) return state.update { it.copy(codeError = FriendTexts.failure(e.failure)) }
             }
             delay(pollMs)
         }
@@ -188,7 +192,7 @@ class AddFriendViewModel(
     /** "Try again" after a request that got no answer. */
     fun retry() {
         val s = state.value
-        state.update { it.copy(message = null, retry = false) }
+        state.update { it.copy(message = null, retry = false, codeError = null) }
         if (s.step == AddStep.TYPE && s.typed.length == FriendCode.LENGTH) enter(s.typed, CodeVia.TYPED)
     }
 
@@ -219,7 +223,7 @@ class AddFriendViewModel(
     fun back(): Boolean {
         val s = state.value
         if (s.step != AddStep.TYPE && !(s.step == AddStep.NAME && s.name.isNotEmpty())) return false
-        state.update { it.copy(step = AddStep.CODE, message = null, retry = false) }
+        state.update { it.copy(step = AddStep.CODE, message = null, retry = false, codeError = null) }
         return true
     }
 

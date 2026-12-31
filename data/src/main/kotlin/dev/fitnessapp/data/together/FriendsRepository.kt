@@ -99,11 +99,12 @@ class FriendsRepository(
         }
     }
 
-    /** Ends the friendship on both sides. */
+    /** Ends the friendship on both sides. The visits of the two go with it, here as on the server. */
     suspend fun remove(friendId: String) {
         remote.remove(friendId)
         db.withTransaction {
             db.friends().delete(friendId)
+            db.visits().deleteWith(friendId)
             telemetry.write(EventDraft(type = "friend_removed", entityType = "none", screen = SCREEN))
         }
         scheduler.request()

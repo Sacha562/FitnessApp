@@ -19,8 +19,11 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
@@ -78,11 +81,12 @@ class VisitsRepositoryTest {
     fun tearDown() = phones.forEach { it.db.close() }
 
     private suspend fun invite(days: Int = 1, own: OwnPart? = null): String =
-        uuid().also { a.visits.step(VisitStep(uuid(), it, StepKind.INVITE, time = time(now, days), friendId = B), own) }
+        uuid().also { a.visits.step(VisitStep(uuid(), it, StepKind.INVITE, time = time(now, days), friendId = B), own?.let { { _ -> it } }) }
 
     @Test fun `an invite, a yes and one plan for both`(): Unit = runBlocking { scenarios.invitedAcceptedAndPlanned() }
     @Test fun `another length is confirmed with one tap`(): Unit = runBlocking { scenarios.anotherLengthIsConfirmed() }
     @Test fun `after agreeing the terms stand until the other says yes to new ones`(): Unit = runBlocking { scenarios.aChangeAfterAgreeing() }
+    @Test fun `an invite changed before its answer is still an invite`(): Unit = runBlocking { scenarios.anInviteChangedBeforeItsAnswer() }
     @Test fun `two people who act at the same moment`(): Unit = runBlocking { scenarios.twoAtOnce() }
     @Test fun `a step sent again after a lost answer counts once`(): Unit = runBlocking { scenarios.sentAgainAfterALostAnswer() }
     @Test fun `a plan made from something older is refused`(): Unit = runBlocking { scenarios.aPlanFromSomethingOlderIsRefused() }
@@ -155,6 +159,48 @@ class VisitsRepositoryTest {
     }
 
     @Test
+    fun `a sign-in that is gone during the request does not look like an account without visits`(): Unit = runBlocking {
+        val id = invite()
+        a.remote.signedIn = null
+        shouldThrow<TogetherException> { a.visits.refresh() }.failure shouldBe TogetherFailure.Offline
+        a.visits.all().single().id shouldBe id
+    }
+
+    @Test
+    fun `an answer that took long does not take the place of a newer one`(): Unit = runBlocking {
+        val slow = CompletableDeferred<Unit>()
+        a.remote.slow = slow
+        val look = async { a.visits.refresh() }
+        while (a.remote.slow != null) yield()
+        val id = invite(own = OwnPart(wish = setOf("LEGS")))
+        slow.complete(Unit)
+        look.await().single().visit.own.wish shouldBe setOf("LEGS")
+        a.visits.all().single().let { it.id to it.own.wish } shouldBe (id to setOf("LEGS"))
+    }
+
+    @Test
+    fun `what the user chose with a step counts from the first look that shows the step`(): Unit = runBlocking {
+        // The server has the invite, and the connection breaks before the phone has read it.
+        a.remote.fails["visits"] = TogetherFailure.Offline
+        shouldThrow<TogetherException> { invite(own = OwnPart(wish = setOf("LEGS"))) }.failure shouldBe TogetherFailure.Offline
+        a.remote.fails.clear()
+        val v = a.visits.refresh().single().visit
+        v.own.wish shouldBe setOf("LEGS")
+
+        // The answer to the step itself gets lost.
+        a.remote.answersLost = true
+        shouldThrow<TogetherException> { a.visits.step(VisitStep(uuid(), v.id, StepKind.PROPOSE, 2, time(now, 2))) { it.copy(wish = setOf("CORE")) } }
+        a.remote.answersLost = false
+        a.visits.refresh().single().visit.let { it.terms to it.own.wish } shouldBe (2 to setOf("CORE"))
+
+        // One that never reached the server changes nothing.
+        a.remote.failure = TogetherFailure.Offline
+        shouldThrow<TogetherException> { a.visits.step(VisitStep(uuid(), v.id, StepKind.PROPOSE, 3, time(now, 3))) { it.copy(wish = setOf("PULL")) } }
+        a.remote.failure = null
+        a.visits.refresh().single().visit.let { it.terms to it.own.wish } shouldBe (2 to setOf("CORE"))
+    }
+
+    @Test
     fun `visits leave the phone when the friendship ends or they are long over`(): Unit = runBlocking {
         invite(1)
         val later = invite(6)
@@ -171,10 +217,10 @@ class VisitsRepositoryTest {
         invite(1)
         val v = b.visits.refresh().single().visit
         now = v.time.startsMs + 29 * MINUTE
-        v.answerable(now) shouldBe true
+        v.asking(now) shouldBe v.time
         v.stateAt(now) shouldBe VisitState.OPEN
         now += 2 * MINUTE
-        v.answerable(now) shouldBe false
+        v.asking(now).shouldBeNull()
         v.stateAt(now) shouldBe VisitState.CLOSED
         (shouldThrow<TogetherException> { b.visits.step(VisitStep(uuid(), v.id, StepKind.ACCEPT, terms = 1)) }.failure) shouldBe TogetherFailure.Refused("visit_passed")
     }
@@ -183,7 +229,7 @@ class VisitsRepositoryTest {
     fun `steps are logged without who or which visit`(): Unit = runBlocking {
         val id = invite(own = OwnPart(wish = setOf("PULL", "LEGS"), days = mapOf("2026-12-31" to DayChoice("e", "A"))))
         shouldThrow<TogetherException> { a.visits.step(VisitStep(uuid(), id, StepKind.ACCEPT, terms = 1)) }
-        b.visits.step(VisitStep(uuid(), id, StepKind.ACCEPT, terms = 1), OwnPart(days = mapOf("2026-12-31" to DayChoice("e", "B", other = true))))
+        b.visits.step(VisitStep(uuid(), id, StepKind.ACCEPT, terms = 1)) { it.copy(days = mapOf("2026-12-31" to DayChoice("e", "B", other = true))) }
         a.events() shouldBe listOf(
             """{"challenge":"stays","days_ahead":1,"minutes":75,"result":"ok","step":"invite","wish":["LEGS","PULL"]}""",
             """{"challenge":"stays","days_ahead":1,"minutes":75,"result":"terms_changed","step":"accept","wish":["LEGS","PULL"]}""",

@@ -184,6 +184,20 @@ class LiveFriendRouteTest {
     }
 
     @Test
+    fun `an exercise the user has begun by the time they answer is not skipped along`() {
+        open()
+        val (a, b, d) = rows()
+        log(a)
+        beside { phone.sanne.sendChanges(visit, listOf(b, d).map { GymChange(FakeVisitServer.uuid(), ChangeKind.SKIP, slug(it)) }) }
+        await("Skip them too")
+        // Logged from the notification, while the question is on the screen.
+        log(b)
+        press("Skip them too")
+        await("${name(d)} skipped")
+        rowsNow().filter { it.status == "skipped" }.map { it.id } shouldBe listOf(d.id)
+    }
+
+    @Test
     fun `a session of the user's own shows no friend`() {
         runBlocking {
             session = c.sessionRepository.start(c.params)

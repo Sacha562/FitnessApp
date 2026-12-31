@@ -388,7 +388,7 @@ class LiveFriendTest {
         c.enrollInOap()
         visit = phone.agreed(phone.time("2026-12-02T19:45", 90))
         phone.now = phone.ms("2026-12-02T19:45")
-        val day = DayVisit.of(c, c.visits.all(), mapOf(SANNE to "Sanne"), LocalDate.parse("2026-12-02"))!!
+        val day = DayVisit.all(c, c.visits.all(), mapOf(SANNE to "Sanne"), LocalDate.parse("2026-12-02")).single()
         val slot = day.slot.shouldNotBeNull()
         val enrollment = day.visit.challenge!!.enrollmentId!!
         session = c.challengeSessions.start(enrollment, slot, 90)

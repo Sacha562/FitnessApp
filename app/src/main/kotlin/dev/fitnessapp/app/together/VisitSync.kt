@@ -36,6 +36,7 @@ import dev.fitnessapp.data.together.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class VisitSync(private val c: AppContainer, private val visits: VisitsRepository = c.visits) {
     private val mutex = Mutex()
+    private val showing = Mutex()
     private var waiting: Job? = null
     private val _status = MutableStateFlow(Status())
 
@@ -112,31 +114,29 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
             if (!always && (about == null || about == known)) return@withContext failed?.let { throw it } ?: Unit
             known = null
             val now = c.clock.now()
-            val settled = (live?.map { it.visit } ?: visits.all()).associate { it.id to settle(it, now) }
+            val settled = (live?.map { it.visit } ?: visits.all()).associate { v -> v.id to (attempt("the day of a visit") { settle(v, now) } ?: v) }
             show()
             val open = ArrayList<Comparison>()
             for (l in live.orEmpty()) {
                 try {
-                    done(l.visit, now)
-                    val v = settled.getValue(l.visit.id)
-                    if (v.startedMs != null) look(v, now) else plan(LiveVisit(v, l.inputs))?.let { open += it }
+                    attempt("a joint plan") {
+                        done(l.visit, now)
+                        val v = settled.getValue(l.visit.id)
+                        if (v.startedMs != null) look(v, now) else plan(LiveVisit(v, l.inputs))?.let { open += it }
+                    }
                 } catch (e: TogetherException) {
                     failed = failed ?: e
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "a joint plan failed", e)
                 }
             }
             show()
-            events()
+            attempt("the calendar of a visit") { events() }
             // By now the server has what the friend's phone needs to say what came of the step.
             if (live != null && failed?.failure != TogetherFailure.Offline) {
                 untold -= steps
                 live.map { it.visit }.filter { it.id in steps && it.last?.by == Who.ME }.forEach { c.push.tell(it.id) }
             }
             // Last, because nothing waits for it.
-            open.forEach { compare(it) }
+            open.forEach { attempt("the other choice of a visit") { compare(it) } }
             failed?.let { throw it }
             known = about
         }
@@ -166,24 +166,39 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         throw e
     }
 
-    /** Takes a step the user chose; the week shows it at once, and the plan and the calendar follow. Throws what the server refused. */
-    suspend fun step(step: VisitStep, own: OwnPart?) {
+    /**
+     * Takes a step the user chose; the week shows it at once, and the plan and the calendar follow. Throws what the server refused.
+     * This, [choose] and [unfriend] go on to their end when the user leaves the page: the server may have counted the step already.
+     */
+    suspend fun step(step: VisitStep, own: ((OwnPart) -> OwnPart)?) = withContext(NonCancellable) {
         try {
             visits.step(step, own)
         } finally {
             untold += step.visitId
-            changes.incrementAndGet()
-            show()
-            request(0)
+            changed()
         }
     }
 
     /** Changes the user's own choices for a visit, and what follows from it. */
-    suspend fun choose(visitId: String, change: (OwnPart) -> OwnPart) {
+    suspend fun choose(visitId: String, change: (OwnPart) -> OwnPart) = withContext(NonCancellable) {
         visits.setOwn(visitId, change)
+        changed()
+    }
+
+    /** Ends a friendship. The visits of the two go with it, on the server and here, and so do their events in the user's calendar. */
+    suspend fun unfriend(friendId: String) = withContext(NonCancellable) {
+        // The event of a visit that the friend had cancelled is a session of the user's own by now.
+        val ours = visits.all().filter { it.friendId == friendId && it.closedBy != Who.FRIEND }
+        c.friends.remove(friendId)
+        changed()
+        // After a run that may be writing one of them just now.
+        mutex.withLock { ours.forEach { v -> attempt("the event of a visit") { removeEvent(v) } } }
+    }
+
+    private suspend fun changed() {
         changes.incrementAndGet()
-        show()
         request(0)
+        show()
     }
 
     /** The agreed visits from today on that the user has not trained yet, as the week reads them. */
@@ -194,7 +209,8 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         return visits.all().filter { it.stands && !it.time.date(ZONE).isBefore(today) && c.ownSession(it) != OwnSession.FINISHED }.map { planned(it, names[it.friendId] ?: UNKNOWN) }
     }
 
-    private suspend fun show() = c.calendar.setVisits(agreed())
+    /** Gives the week what was agreed. One at a time, so that nobody shows what they read before a change after it. */
+    suspend fun show(): List<PlannedVisit> = showing.withLock { agreed().also(c.calendar::setVisits) }
 
     /** [v] as the user's own week reads it, with their half of the joint plan when that counts; at another [time] there is none. */
     fun planned(v: Visit, friend: String = UNKNOWN, time: VisitTime = v.time): PlannedVisit {
@@ -428,11 +444,11 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         val links = c.calendar.snapshot.value.links
         val own = links.firstOrNull { it.markerUuid == uuid(v.id) && it.state in LIVE }
         if (v.slot != null) {
-            if (own != null && own.state != CalendarLink.USER_EDITED) c.calendar.removeGeneral(own.marker, CAUSE)
+            val gone = own == null || own.state == CalendarLink.USER_EDITED || remove(own)
             val moved = sessionEvent(v.enrollmentId!!, v.slot, date)?.takeIf { it.state == CalendarLink.USER_MOVED || it.state == CalendarLink.USER_EDITED }
             if (moved != null && !at(moved, v)) c.calendar.moveEvent(moved.marker, v.start, v.end)
             c.calendar.requestRefresh(CAUSE, 0)
-            return true
+            return gone
         }
         val err = when {
             own == null -> {
@@ -445,13 +461,13 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         }
         if (err != null && err !in SETTLED) return false
         // The app's own session of that day makes room, unless the user made it theirs by changing its text.
-        c.calendar.snapshot.value.links.filter { it.kind == PlanIt.KIND && it.markerUuid != v.marker!!.uuid && it.state in PLANNED && PlanIt.dateOf(it.slotKey) == date }
-            .forEach { c.calendar.removeGeneral(it.marker, CAUSE) }
+        val gone = c.calendar.snapshot.value.links.filter { it.kind == PlanIt.KIND && it.markerUuid != v.marker!!.uuid && it.state in PLANNED && PlanIt.dateOf(it.slotKey) == date }
+            .map { remove(it) }.all { it }
         // So does the challenge session that the user chose to do another day, also when they once moved its event to this day.
         val other = visit.choice(date)?.takeIf { it.other && it.slot != null }
         val moved = other?.let { sessionEvent(it.enrollmentId!!, it.slot!!, date) }?.takeIf { it.state == CalendarLink.USER_MOVED && Week.localDate(it.lastStart, ZONE) == date }
         if (moved != null) VisitDays.movesTo(c, v.id, visit.time, other.slot!!)?.let { c.calendar.moveEvent(moved.marker, it.interval.start, it.interval.end) }
-        return true
+        return gone
     }
 
     /** The link of the event of the challenge session [slot] in the week of [date]. */
@@ -460,12 +476,11 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         return c.calendar.snapshot.value.links.firstOrNull { it.markerUuid == enrollmentId && it.slotKey == key }
     }
 
-    /** Takes the event of a visit the user cancelled out of the calendar; false when it has to be tried again. */
-    private suspend fun removeEvent(v: Visit): Boolean {
-        val link = c.calendar.snapshot.value.links.firstOrNull { it.markerUuid == uuid(v.id) && it.state in PLANNED } ?: return true
-        val err = c.calendar.removeGeneral(link.marker, "visit_closed")
-        return err == null || err in SETTLED
-    }
+    /** Takes the event of a visit that the user ended out of the calendar; false when it has to be tried again. */
+    private suspend fun removeEvent(v: Visit): Boolean =
+        c.calendar.snapshot.value.links.firstOrNull { it.markerUuid == uuid(v.id) && it.state in PLANNED }?.let { remove(it, "visit_closed") } ?: true
+
+    private suspend fun remove(link: CalendarLink, cause: String = CAUSE): Boolean = c.calendar.removeGeneral(link.marker, cause).let { it == null || it in SETTLED }
 
     /** The marker uuid of the visit's own event in this user's calendar. */
     fun uuid(visitId: String): String? = c.writeContext.userId()?.let { PlannedVisit.marker(visitId, it, Week.localDate(c.clock.now(), ZONE)).uuid }
@@ -479,12 +494,25 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
     private fun exercises(lane: TogetherLane): List<String> =
         lane.steps.filter { it.key == null }.mapNotNull { s -> s.slug?.let { c.catalog.bySlug(it) }?.let { PlanIt.line(it.nameEn, s.sets) } }
 
+    /** For work that nobody waits for. */
     private suspend fun quietly(block: suspend () -> Unit) {
         try {
-            block()
+            attempt("a look at the visits", block)
         } catch (e: TogetherException) {
             Log.i(TAG, "not now: ${e.failure}")
         }
+    }
+
+    /** [block], or null when it fails for a reason of this phone's own: that must stop neither the other visits nor the app. */
+    private suspend fun <T> attempt(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: TogetherException) {
+        throw e
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "$what failed", e)
+        null
     }
 
     companion object {

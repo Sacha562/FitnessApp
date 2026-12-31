@@ -31,8 +31,8 @@ and says who it was.
 - Nobody can be looked up by name or email, and a wrong code gives the same answer whether it never existed or has expired.
 - After ten wrong codes in an hour the server refuses more for an hour.
 - The first time, the app asks for the name your friend will see, because an account does not need a name today.
-- Removing a friend ends the friendship on both sides and cancels visits that have not started. Sessions you already did
-  stay in your history.
+- Removing a friend ends the friendship on both sides and cancels the visits of the two, which also leave your calendar. Sessions
+  you already did stay in your history. In your friend's calendar a coming visit becomes a session of their own.
 - Friends need an account. In a local-only app (D152) the page explains that and offers to create one.
 
 ## 3. Agreeing on a visit

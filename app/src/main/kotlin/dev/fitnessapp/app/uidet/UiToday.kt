@@ -291,7 +291,7 @@ object UiToday {
     /**
      * The user's own choice on top of [base]: it keeps the planned gym time of a general day, and is "Your choice" next to
      * a challenge session, which keeps its own. The button turns grey when the app advises against it. In a visit without a plan
-     * it is what the user does there; a plan for two stays, and the choice is a session next to it.
+     * it is what the user does there; a plan for two stays, and gets a line of its own on Today.
      */
     private fun own(base: TodayHero, o: OwnFacts, i: TodayInputs): TodayHero {
         val visit = visit(i)?.takeIf { base.kind == TodayKind.VISIT }
@@ -310,7 +310,6 @@ object UiToday {
             reason = when {
                 base.hard -> hardLine(i.today?.restReasons.orEmpty())
                 o.warning != null -> o.warning.text
-                visit != null -> if (i.now.isAfter(visit.end)) "Your visit with ${visit.friend} stays open today." else "You still train with ${visit.friend} at ${time(visit.start, i.zone)}."
                 slotOpen != null -> "${slotOpen.name} stays open this week."
                 else -> null
             },

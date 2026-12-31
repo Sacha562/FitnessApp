@@ -120,7 +120,7 @@ and nothing on the screen is decoration.
 | P1 | One primary action per screen | Exactly one filled (primary) button or one primary chip row per screen. Everything else is tonal (`raised`), outlined or text. Live Session: the primary action is the RIR chip row (D9). Today: "Start ...". | expert-opinion | M3 guidance; Hick's law |
 | P2 | One accent per screen | The periwinkle accent (D31) marks the one primary action and progress. Amber (advisory) appears only when there is advice. Red (safety) appears only when there is a safety state. No colour is ever decorative and colour never carries meaning alone (always icon + text). | expert-opinion; WCAG 1.4.1 | F16; ux_ui visual spec |
 | P3 | Thumb zone | Every in-gym action sits in the bottom 40 % of the screen. The top of the screen shows passive information only (titles, progress, the exercise list). Bottom-centre is easiest to reach; top corners are hardest. | moderate | Hoober 2013 (1,333 observations: 49 % one-handed, 36 % cradled) |
-| P4 | Big targets in the gym | Minimum 48 x 48 dp everywhere with 8 dp between targets. Primary in-session controls 56-64 dp (steppers 64 dp, RIR chips 64 dp tall). | moderate | Parhi, Karlson & Bederson 2006: 9.2-9.6 mm thumb targets = 58-60 dp; WCAG 2.5.8 |
+| P4 | Big targets in the gym | Minimum 48 x 48 dp everywhere with 8 dp between targets. Primary in-session controls 56-64 dp (steppers 64 dp, RIR chips 64 dp tall). One exception outside the gym: the keys for a friend code (28.2). | moderate | Parhi, Karlson & Bederson 2006: 9.2-9.6 mm thumb targets = 58-60 dp; WCAG 2.5.8 |
 | P5 | Wet and sweaty fingers | No precision gestures: no swipe-to-complete, no swipe-to-delete, no tiny icons. A second tap within 300 ms on the same control is ignored. Controls that appear in the place where the user just tapped ignore input for 500 ms (input guard). | moderate | RainCheck (Wobbrock lab, ICMI 2018): wet-touch filtering improved accuracy 47.9 % |
 | P6 | Undo instead of confirm | Actions are applied immediately and offered for undo in a snackbar (6 s default, 10 s for session-level actions). Confirmation dialogs are used only for: abandoning a challenge, deleting a custom exercise that has history, signing out, and discarding an unsynced local database. | expert-opinion | ux_ui; Material guidance |
 | P7 | Layered explanations (F19) | Layer 1: at most 3 reason chips inline. Layer 2: the Why sheet (numbers, rule id, module version, evidence grade, citations, "use mine anyway" / "use suggested"). Layer 3: trace export for Claude Code reviews. Nothing more is ever shown inline. | moderate | Tintarev & Masthoff 2012; Laato et al. 2022 |
@@ -237,7 +237,11 @@ a persistent mini-bar sits directly above the navigation bar on every tab:
 * Process death: the session, every logged set and the rest timer's absolute end time are persisted
   on every change. On relaunch with a session in progress, the app opens straight into Live Session
   at the current set; the rest timer resumes (or shows overtime if its end time has passed), and the
-  event `session_restored` is emitted (section 20).
+  event `session_restored` is emitted (section 20). When a notification opened the app, the page it
+  asks for lies on top, and Back leads to the session. Without a relaunch a session that was minimised
+  stays minimised when a notification opens another page.
+* A page is never open twice. When a notification or a button asks for a page that lies below another one,
+  that page comes up, so Back does not lead to the same page again.
 * The selected tab, scroll positions, open filters and unsent drafts (notes) are kept in saved
   state. Unsaved drafts never block anything.
 
@@ -6197,8 +6201,10 @@ Layout chosen on 2026-12-30: draft A, "One sentence", of three. What the feature
 Built. A row in Settings under Challenges, "Friends", with the number of friends or "Add a friend" as its line.
 
 * The page lists each friend with their initial and name and a menu with "Remove". Removing asks once: "Remove Sanne?
-  Visits you planned together are cancelled. Your own sessions stay." Without friends it says "Plan gym visits together.
-  Your friend needs this app too. You add each other with a code, once." Docked button: "Add a friend".
+  Visits you planned together are cancelled and leave your calendar. Sessions you already did stay." On the other
+  person's phone those visits go as well, and what stands in their calendar becomes a session of their own. Without
+  friends it says "Plan gym visits together. Your friend needs this app too. You add each other with a code, once."
+  Docked button: "Add a friend".
 * Above the friends stand the open and agreed visits: "Thursday at 18:00" with "With Sanne, 75 min", "Waiting for Sanne" or
   "Sanne waits for your answer". A tap opens the visit. With friends the docked buttons are "Plan a visit" (28.3) and, below
   it, "Add a friend".
@@ -6219,12 +6225,13 @@ Built. A row in Settings under Challenges, "Friends", with the number of friends
   "Sanne is now your friend". A code that is gone without a new friend is replaced by a new one.
 * Docked: **"Scan a code"** opens Google's scanner. It reads only the app's own QR codes: any other gives "This QR code is
   not a friend code. Scan the one on your friend's phone, under Add a friend." Until Google Play services has the scanner:
-  "The scanner is not ready yet. Try again in a minute, or type the code."
-* Docked: **"Type a code"** has eight boxes, a keyboard with only the 31 characters a code can have, and "Paste", which finds
-  the code in a whole message. The code is sent at the eighth character. A wrong, used or expired code gives one message,
-  because the server does not say which it was: "This code does not work. Check it, or ask for a new one." The next
-  character starts a new code. The person's own code gives "This is your own code. Enter the one on your friend's phone.",
-  and after ten wrong ones "Too many wrong codes. Try again in an hour."
+  "The scanner is not ready yet. Try again in a minute, or type the code." The person's own code keeps coming meanwhile.
+* Docked: **"Type a code"** has eight boxes, a keyboard with only the 31 characters a code can have, and "Paste", which
+  finds the code in a whole message. The keys are 52 dp high and narrower than the 48 dp of P4, because all characters
+  have to be there at once; a wrong one is one tap to delete. The code is sent at the eighth character. A wrong, used or
+  expired code gives one message, because the server does not say which it was: "This code does not work. Check it, or
+  ask for a new one." The next character starts a new code. The person's own code gives "This is your own code. Enter
+  the one on your friend's phone.", and after ten wrong ones "Too many wrong codes. Try again in an hour."
 * A lost connection offers "Try again", which sends the same attempt: when the first one did arrive, the answer is still
   "Sanne is now your friend" and not a used code.
 * Once somebody was added the page says "Sanne is now your friend" and "You can plan a gym visit together.", with "Done".
@@ -6259,6 +6266,10 @@ they need one (28.2). One page carries a visit from the invite until it is over;
   session with Sanne." The visit cannot be shorter than a session that stays: shorter lengths are grey, "Session C takes 80
   min.", and the length in the sentence grows to the first one that fits.
 * On a day with a gym session of the user's own: "It takes the place of your own session on Thursday."
+* When the challenge cannot be read, the page works without it and says so: "Your challenge could not be read, so its sessions
+  and test day are not counted here."
+* What the user has chosen and not sent yet is there again after Android has closed the app (3.4), unless the terms have changed
+  in the meantime.
 * Button: "Ask Sanne", with "Sanne can say yes or suggest something else." below it.
 * While the friend has not answered, the sentence reads "You asked Sanne to train on Thursday at 18:00 for 75 min.", with
   the pill "Waiting for Sanne" and the buttons "Change the invite" and "Cancel the invite".
@@ -6271,6 +6282,7 @@ they need one (28.2). One page carries a visit from the invite until it is over;
 Built. The same sentence from the other side: "Sanne wants to train on **Thursday** at **18:00** for **75 min**. Sanne
 would like legs. I would like **anything**."
 
+* An invite that the friend changes before it is answered is still an invite, with the new terms.
 * Untouched, the button is "Yes, train together". As soon as the day, time or length differs from the invite, it becomes
   "Suggest Saturday and 60 min". The wish is not part of the terms, so changing it does not change the button.
 * When the invite is shorter than the user's challenge session, the sentence shows the longer length at once with "Session C
@@ -6285,13 +6297,17 @@ would like legs. I would like **anything**."
 challenge session, and until there is a plan why: "Working out the best session for you two…", "The plan follows as soon as the
 phone of Sanne is online.", "Nothing suits you both in 45 min. Suggest a longer visit, or change what you would like." or
 "The app of Sanne is newer than yours. Update your app to see the plan." Buttons: "Change" and "Cancel the visit", which asks
-once: "Sanne sees that you can't make it, and the session leaves your calendar."
+once: "Sanne sees that you can't make it, and the session leaves your calendar." On the day of a challenge session that stays it
+is "Sanne sees that you can't make it. Session C stays."
 
 * **Change** opens the sentence again. The wish and the choice about the challenge session are the user's own, so "Save" is
   enough. Another day, time or length is a suggestion, and the agreed visit stands until the other says yes: "Until Sanne says
   yes, you train on Thursday at 18:00 for 75 min."
 * While it waits, the one who asked has "Change it" and "Take it back". The other person has "60 min is fine", "Suggest
   something else" and "Keep it as it was".
+* When the agreed day passes while a change still waits, there is nothing left to keep. The page then asks as it does for an
+  invite, without a line about what holds until then, and the other person has "Not this time". A change that nobody answered
+  in time is off the table, and what was agreed stands.
 * When the friend cancels an agreed visit, the page says so and "Your own session stays in your calendar."
 * A visit that is over keeps one sentence about how it ended, and "OK".
 
@@ -6327,10 +6343,13 @@ plan", and the button "Start with Sanne".
   soon as the phone of Sanne is online.") and the chip "Open the visit". That session still belongs to the visit: the friend
   sees how far it is.
 * **Another choice.** Whatever the user picks in Change (9.5) takes the card's place when there is no plan. Next to a plan it
-  is a session of its own: the card says "You still train with Sanne at 18:00.", and the tile "With Sanne" leads back.
+  is a session of its own, and the tile "With Sanne" leads back.
 * **What goes first.** A running session, a test day, the rest day before a test and a challenge that could not be read keep
-  the card. The visit then has a line in the tile above the notices: "You train with Sanne today at 18:00, but it is your
-  test day."
+  the card.
+* **A visit of today that the card is not about** has a line in the tile above the notices, with "Open", for as long as the user
+  has not begun it: "You train with Sanne today at 18:00.", or "…, but it is your test day." So does a second visit on the same
+  day, which two friends can agree to at the same moment. The card is about the first of them, or about the one the user asked
+  to start on its page.
 * **The start.** The app looks at the server once more, for at most three seconds. When the visit changed a moment ago, nothing
   starts and the app says "The visit has just changed. Look at it before you start." More than an hour before the agreed time
   it asks "Start now?" first, because the start fixes the plan of both. Then come the questions of 16.3, and the user's own
@@ -6386,9 +6405,10 @@ does not suit the user, the app offers one on the same equipment: "You could do 
 and skips that arrive together are one question.
 
 * It comes up in the rest between two sets, or at once when its exercise is on the card and nothing has been entered for it;
-  never during a hold or over another sheet. The change from one side to the other is no rest. Taps in its first half second
-  do nothing, because it comes up by itself. Closing it means "Keep".
-* A yes does what the exercise menu does, with the same Undo (6.5, D176); skips together have one Undo.
+  never during a hold, over another sheet or over the bar with Undo of the set that was just logged. The change from one side to
+  the other is no rest. Taps in its first half second do nothing, because it comes up by itself. Closing it means "Keep".
+* A yes does what the exercise menu does, with the same Undo (6.5, D176); skips together have one Undo. An exercise the user has
+  done a set of by the time they answer is not skipped.
 * The app answers "keep" by itself, without asking, when the user does the exercise for a challenge, has done a set of it, does
   not have it any more, or when there is nothing to offer.
 * What the user changes is told to the friend once its Undo has gone, and never sooner than nine seconds. What they did because
@@ -6402,7 +6422,7 @@ sign-in (ANDROID 9.10).
 | Id | When | Text | Tap opens |
 |---|---|---|---|
 | `N-INVITE` | A friend asks | "Sanne wants to train together" · "Thursday at 18:00 for 75 min" | The answer (28.4) |
-| `N-TERMS` | Another proposal comes back | "Sanne suggests 60 min" · "Thursday at 18:00. Tap to answer." The title says what is different: the day, the time, the length, or all of it | The answer (28.4) |
+| `N-TERMS` | Another proposal comes back | "Sanne suggests 60 min" · "Thursday at 18:00. Tap to answer." The title says what is different: the day, the time, the length, or all of it. For an invite that was not answered yet "Sanne changed the invite" · "Thursday at 19:00 for 75 min. Tap to answer." | The answer (28.4) |
 | `N-AGREED` | The friend says yes | "Sanne said yes" · "Thursday at 18:00 for 75 min · Legs + push"; the name of the user's session when there is a plan | The visit, with the joint plan (28.6) |
 | `N-KEPT` | The friend says no to a change of what was agreed | "Sanne keeps it as it was" · "You train on Thursday at 18:00 for 75 min." | The visit |
 | `N-DECLINED` | The friend says no or cancels | "Sanne can't make it" · "Thursday at 18:00", and ". Your own session stays in your calendar." when the app had written one | The visit |

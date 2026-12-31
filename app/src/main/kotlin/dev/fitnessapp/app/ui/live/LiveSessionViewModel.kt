@@ -1918,13 +1918,16 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
         val focused = _ui.value.focusedId
         val slug = ask.to
         if (slug == null) {
-            val text = ask.rows.singleOrNull()?.let { "${nameOf(it)} skipped" } ?: "${ask.rows.size} exercises skipped"
-            val stopped = ask.rows.mapNotNull { row ->
+            // The question was about exercises the user had not begun: one with a set by now is their own to finish.
+            val rows = ask.rows - c.sessionRepository.sets(sessionId).filter { it.set_kind != "warmup" }.map { it.session_exercise_id }.toSet()
+            if (rows.isEmpty()) return null
+            val text = rows.singleOrNull()?.let { "${nameOf(it)} skipped" } ?: "${rows.size} exercises skipped"
+            val stopped = rows.mapNotNull { row ->
                 focusOverride = releaseFocus(focusOverride, row)
                 c.sessionRepository.skip(row)
             }
-            offerUndo(stopped.reduceOrNull { all, one -> all.copy(before = all.before + one.before) }, text, ask.rows.firstOrNull { it == focused })
-            return ask.rows.map(OwnNow::skipId).toSet()
+            offerUndo(stopped.reduceOrNull { all, one -> all.copy(before = all.before + one.before) }, text, rows.firstOrNull { it == focused })
+            return rows.map(OwnNow::skipId).toSet()
         }
         val row = ask.rows.first()
         val to = c.catalog.bySlug(slug) ?: return null

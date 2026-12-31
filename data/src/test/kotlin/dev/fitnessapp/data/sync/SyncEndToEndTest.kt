@@ -337,7 +337,6 @@ class SyncEndToEndTest {
         val client = SupabaseFactory.create(LocalSupabaseStack.URL, LocalSupabaseStack.publishableKey) {
             sessionManager = MemorySessionManager()
             codeVerifierCache = MemoryCodeVerifierCache()
-            enableLifecycleCallbacks = false
         }
         val remote = PostgrestSyncRemote(client)
         val ctx = WriteContext(

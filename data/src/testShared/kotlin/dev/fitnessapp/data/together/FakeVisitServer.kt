@@ -1,5 +1,6 @@
 package dev.fitnessapp.data.together
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -206,6 +207,9 @@ class FakeVisitServer(private val now: () -> Long) {
         var answersLost = false
         var signedIn: String? = user
 
+        /** When set, the next answer about the visits is on its way until this is completed. */
+        var slow: CompletableDeferred<Unit>? = null
+
         /** The names of the requests, in order. */
         val calls = mutableListOf<String>()
 
@@ -216,7 +220,7 @@ class FakeVisitServer(private val now: () -> Long) {
         }
 
         override fun userId(): String? = signedIn
-        override suspend fun visits(sinceMs: Long): List<VisitRow> = answer("visits") { read(user, sinceMs) }
+        override suspend fun visits(sinceMs: Long): List<VisitRow> = answer("visits") { read(user, sinceMs) }.also { slow?.also { slow = null }?.await() }
         override suspend fun step(step: VisitStep) = answer(step.kind.code) { this@FakeVisitServer.step(user, step) }
         override suspend fun sendInput(visitId: String, terms: Int, engineVersion: String, data: JsonObject): Int = answer("input") { input(user, visitId, terms, data) }
         override suspend fun sendPlan(visitId: String, engineVersion: String, plan: VisitPlanRow) = answer("plan") { plan(user, visitId, plan) }

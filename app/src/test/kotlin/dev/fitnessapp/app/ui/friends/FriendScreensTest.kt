@@ -98,7 +98,7 @@ class FriendScreensTest {
     @Test fun name() = add("name", AddFriendUi(AddStep.NAME))
     @Test fun nameMissing() = add("name_missing", AddFriendUi(AddStep.NAME, message = FriendTexts.NO_NAME))
     @Test fun codeLoading() = add("code_loading", AddFriendUi(AddStep.CODE, "Robin"))
-    @Test fun codeOffline() = add("code_offline", AddFriendUi(AddStep.CODE, "Robin", message = "No connection. Check your internet and try again.", retry = true))
+    @Test fun codeOffline() = add("code_offline", AddFriendUi(AddStep.CODE, "Robin", codeError = "No connection. Check your internet and try again."))
     @Test fun codeShown() = add("code", code)
     @Test fun codeLarge() = add("code_large", code, 1.3f)
     @Test fun codeLargest() = add("code_largest", code, 2f)

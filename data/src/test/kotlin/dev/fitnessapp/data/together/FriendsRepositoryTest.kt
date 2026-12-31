@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.fitnessapp.algo.core.clock.Clock
 import dev.fitnessapp.data.db.FitnessDatabase
 import dev.fitnessapp.data.db.local.FriendEntity
+import dev.fitnessapp.data.db.local.VisitEntity
 import dev.fitnessapp.data.device.DeviceIdentity
 import dev.fitnessapp.data.ids.UuidV7Generator
 import dev.fitnessapp.data.outbox.OutboxWriter
@@ -163,15 +164,18 @@ class FriendsRepositoryTest {
     fun `without a connection nothing is logged and the friend stays`(): Unit = runBlocking {
         server.friends = listOf(FriendRow(SANNE, "Sanne", 2))
         friends.refresh()
+        db.visits().upsert(listOf(VisitEntity("1", SANNE, now, "{}"), VisitEntity("2", TIM, now, "{}")))
         server.failure = TogetherFailure.Offline
         shouldThrow<TogetherException> { friends.enter("1", "Robin", "K7QM2XRD", CodeVia.TYPED) }
         shouldThrow<TogetherException> { friends.remove(SANNE) }
         db.friends().all().size shouldBe 1
+        db.visits().all().size shouldBe 2
         events().shouldBeEmpty()
         server.failure = null
         friends.remove(SANNE)
         server.removed shouldBe listOf(SANNE)
         db.friends().all().shouldBeEmpty()
+        db.visits().all().map { it.friend_id } shouldBe listOf(TIM)
         events() shouldBe listOf("friend_removed{}")
     }
 

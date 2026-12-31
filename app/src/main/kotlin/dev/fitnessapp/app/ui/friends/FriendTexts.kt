@@ -46,7 +46,7 @@ object FriendTexts {
 
     fun removeTitle(name: String): String = "Remove $name?"
 
-    const val REMOVE_TEXT = "Visits you planned together are cancelled. Your own sessions stay."
+    const val REMOVE_TEXT = "Visits you planned together are cancelled and leave your calendar. Sessions you already did stay."
 
     fun added(name: String): String = "$name is now your friend"
 }

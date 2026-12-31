@@ -66,9 +66,10 @@ internal object VisitCases {
         Visit("v", SANNE, invited, VisitState.OPEN, 1, time, asked = time, askedBy = if (invited) Who.ME else Who.FRIEND, own = own, friendWish = friendWish)
             .after(StepKind.INVITE, if (invited) Who.ME else Who.FRIEND)
 
-    /** The visit after somebody suggested [time] instead. */
-    fun Visit.suggested(time: VisitTime, by: Who) =
-        copy(terms = terms + 1, time = if (stands) this.time else time, asked = time, askedBy = by, before = if (stands) this.time else asked).after(StepKind.PROPOSE, by)
+    /** The visit after somebody suggested [time] instead. It replaces what was agreed, or else what the other person asked for last. */
+    fun Visit.suggested(time: VisitTime, by: Who) = copy(
+        terms = terms + 1, time = if (stands) this.time else time, asked = time, askedBy = by, before = if (stands) this.time else if (by == askedBy) before else asked,
+    ).after(StepKind.PROPOSE, by)
 
     fun Visit.yes() = copy(state = VisitState.AGREED, agreedTerms = terms, time = asked!!, asked = null, before = null).after(StepKind.ACCEPT, other(askedBy))
 
@@ -89,13 +90,15 @@ internal object VisitCases {
     private fun OwnPart.otherwise(together: Int, near: Int, total: Int) = copy(otherChoice = OtherChoice("1/1/1", together, near, total))
 
     /** What the page reads for [v]; what the user may choose is what is on the table unless [draft] says otherwise. */
-    fun facts(v: Visit?, draft: VisitDraft? = v?.let { UiVisit.of(it, days, needs, zone) }, now: Instant = this.now, more: VisitFacts.() -> VisitFacts = { this }) =
+    fun facts(v: Visit?, draft: VisitDraft? = v?.let { UiVisit.of(it, days, needs, this.now, zone) }, now: Instant = this.now, more: VisitFacts.() -> VisitFacts = { this }) =
         VisitFacts(now, zone, "Sanne", v, draft = draft, days = days, needs = needs).more()
 
     /** One state: its name, and what the page reads. */
     class Case(val id: String, val facts: VisitFacts)
 
     private val thursday = time("2026-12-03T18:00")
+    private val yesterday = time("2026-11-30T18:00")
+    private val thisMorning = time("2026-12-01T09:00")
     private val legsPush = OwnPart(setOf("LEGS", "PUSH"))
     private val staysC = OwnPart(days = mapOf("2026-12-02" to DayChoice(OAP, "C")))
     private val otherC = OwnPart(setOf("LEGS"), days = mapOf("2026-12-02" to DayChoice(OAP, "C", other = true)))
@@ -111,10 +114,15 @@ internal object VisitCases {
         Case("make_challenge_other", facts(null, draft("2026-12-02T19:45", wish = setOf("LEGS", "PUSH"), other = true)) { copy(move = SessionMove.To(LocalDate.parse("2026-12-03"))) }),
         Case("make_challenge_left_out", facts(null, draft("2026-12-04T19:45", other = true)) { copy(move = SessionMove.LeftOut) }),
         Case("make_own_session", facts(null, draft("2026-12-08T17:30", 60))),
+        Case("make_unread", facts(null, draft("2026-12-03T18:00")) { copy(unread = true) }),
         Case("wait", facts(visit(thursday, own = legsPush))),
         Case("wait_change", facts(visit(thursday).yes().suggested(time("2026-12-03T18:30", 60), Who.ME))),
+        // The two did not go on the day they had agreed on, and the change of it is still open.
+        Case("wait_passed", facts(visit(yesterday).yes().suggested(thursday, Who.ME))),
         Case("answer", facts(visit(thursday, invited = false, friendWish = setOf("LEGS", "CORE")))),
         Case("answer_anything", facts(visit(time("2026-12-01T18:00", 45), invited = false))),
+        // Sanne changed the invite before it was answered.
+        Case("answer_changed", facts(visit(thursday, invited = false).suggested(time("2026-12-03T19:00"), Who.FRIEND))),
         Case("answer_other_day", facts(visit(thursday, invited = false), draft("2026-12-10T18:00", 60))),
         Case("answer_challenge_longer", facts(visit(time("2026-12-02T19:45", 60), invited = false))),
         Case("answer_challenge_other", facts(visit(time("2026-12-02T19:45", 60), invited = false), draft("2026-12-02T19:45", 60, other = true))),
@@ -126,10 +134,15 @@ internal object VisitCases {
         Case("changed_all", facts(visit(thursday).suggested(time("2026-12-10T19:00", 90), Who.FRIEND))),
         Case("changed_to_test", facts(visit(thursday).suggested(time("2026-12-06T11:00"), Who.FRIEND))),
         Case("changed_agreed", facts(visit(thursday).yes().suggested(time("2026-12-03T18:00", 60), Who.FRIEND))),
+        Case("changed_passed", facts(visit(yesterday).yes().suggested(thursday, Who.FRIEND))),
         Case("edit_same", facts(visit(thursday, own = legsPush).yes()) { copy(editing = true) }),
         Case("edit_agreed", facts(visit(thursday).yes(), draft("2026-12-03T18:00", 60)) { copy(editing = true) }),
         Case("edit_open", facts(visit(thursday), draft("2026-12-04T19:45", 90)) { copy(editing = true) }),
+        Case("edit_expired", facts(visit(thursday).yes().suggested(thisMorning, Who.ME)) { copy(editing = true) }),
         Case("agreed_waiting", facts(visit(thursday, own = legsPush).yes())),
+        // A change of it was not answered in time.
+        Case("agreed_expired", facts(visit(thursday).yes().suggested(thisMorning, Who.FRIEND))),
+        Case("agreed_unread", facts(visit(thursday).yes()) { copy(unread = true) }),
         Case("agreed_working", facts(visit(thursday).yes()) { copy(working = true) }),
         Case("agreed_offline", facts(visit(thursday).yes()) { copy(offline = true) }),
         Case("agreed_planned", facts(visit(thursday, own = legsPush).yes().planned()) { free() }),
@@ -154,9 +167,10 @@ internal object VisitCases {
         Case("cancelled_by_friend_event", facts(visit(thursday, own = OwnPart(event = "1:")).yes().closed(Who.FRIEND))),
         Case("cancelled_by_me", facts(visit(thursday).yes().closed(Who.ME))),
         Case("declined_by_me", facts(visit(thursday, invited = false).closed(Who.ME))),
-        Case("not_answered", facts(visit(time("2026-12-01T09:00")))),
-        Case("not_answered_by_me", facts(visit(time("2026-12-01T09:00"), invited = false))),
-        Case("missed", facts(visit(time("2026-11-30T18:00")).yes())),
+        Case("not_answered", facts(visit(thisMorning))),
+        Case("not_answered_by_me", facts(visit(thisMorning, invited = false))),
+        Case("change_not_answered", facts(visit(thursday, invited = false).suggested(thisMorning, Who.ME))),
+        Case("missed", facts(visit(yesterday).yes())),
         Case("missed_by_me", facts(visit(time("2026-11-30T18:00")).yes().planned().copy(startedMs = at("2026-11-30T18:02").toEpochMilli())) { free() }),
         Case("gone", facts(null) { copy(gone = true) }),
     )

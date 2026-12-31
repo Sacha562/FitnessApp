@@ -24,6 +24,9 @@ data class FakeEvent(val id: Long, val calendarId: Long, val start: Instant, val
 class FakeCalendar : ContentProvider() {
     private val db = SQLiteDatabase.create(null)
 
+    /** While set nothing can be deleted, as when the phone's calendar storage has a problem. */
+    var locked = false
+
     override fun onCreate(): Boolean {
         db.execSQL(
             "CREATE TABLE calendars (_id INTEGER PRIMARY KEY, account_name TEXT, account_type TEXT, ownerAccount TEXT, isPrimary INTEGER, name TEXT, " +
@@ -52,7 +55,8 @@ class FakeCalendar : ContentProvider() {
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = db.update(table(uri), values, selection, selectionArgs)
 
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = db.delete(table(uri), selection, selectionArgs)
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int =
+        if (locked) throw IllegalStateException("the calendar storage is locked") else db.delete(table(uri), selection, selectionArgs)
 
     override fun getType(uri: Uri): String? = null
 

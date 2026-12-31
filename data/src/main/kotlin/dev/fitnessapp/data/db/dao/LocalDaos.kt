@@ -231,6 +231,9 @@ interface VisitDao {
     @Upsert
     suspend fun upsert(rows: List<VisitEntity>)
 
+    @Query("DELETE FROM visit WHERE friend_id = :friendId")
+    suspend fun deleteWith(friendId: String)
+
     @Query("DELETE FROM visit")
     suspend fun clear()
 

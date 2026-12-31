@@ -89,9 +89,8 @@ class UiTodayVisitTest {
             "Pull", listOf("Today 18:00"), "With Sanne · ~45 min", "Pull today can weaken session A tomorrow.", built.exercises, StartWeight.TONAL,
         )
         fun aside(h: TodayHero) = listOf(h.pills.single().text, h.reason, h.button, h.visit) to h.action
-        aside(hero("gym", VisitDays.free, legs)) shouldBe (listOf("Your choice", "You still train with Sanne at 18:00.", "Start legs", null) to StartAction.GENERAL)
-        aside(hero("challenge", VisitDays.stays.copy(plan = null), legs)) shouldBe (listOf("Your choice", "You still train with Sanne at 19:45.", "Start legs", null) to StartAction.GENERAL)
-        hero("gym", VisitDays.free, legs) { copy(now = TodayCases.at(3, "20:00")) }.reason shouldBe "Your visit with Sanne stays open today."
+        aside(hero("gym", VisitDays.free, legs)) shouldBe (listOf("Your choice", null, "Start legs", null) to StartAction.GENERAL)
+        aside(hero("challenge", VisitDays.stays.copy(plan = null), legs)) shouldBe (listOf("Your choice", "Session A stays open this week.", "Start legs", null) to StartAction.GENERAL)
     }
 
     @Test

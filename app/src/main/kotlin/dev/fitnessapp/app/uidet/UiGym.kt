@@ -129,10 +129,10 @@ object UiGym {
 
     /**
      * Whether a question may come up now. It never interrupts a set: it waits for the rest, or until its exercise is on the card
-     * and nothing has been entered for it.
+     * and nothing has been entered for it. It also waits until the bar with Undo is gone ([undo]), because it would cover it.
      */
-    fun mayAsk(ask: GymAsk, resting: Boolean, holding: Boolean, current: String?, touched: Boolean): Boolean =
-        !holding && (resting || (current in ask.rows && !touched))
+    fun mayAsk(ask: GymAsk, resting: Boolean, holding: Boolean, undo: Boolean, current: String?, touched: Boolean): Boolean =
+        !holding && !undo && (resting || (current in ask.rows && !touched))
 
     /**
      * The friend swapped the exercise in the user's row [row], and the user could do [to] instead. [names] gives the names of the

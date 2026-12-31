@@ -1373,6 +1373,7 @@ object SupabaseFactory {
             alwaysAutoRefresh = true                             // default
             autoLoadFromStorage = true                           // default
             sessionManager = KeystoreSessionManager(app)         // 10.3
+            enableLifecycleCallbacks = false                     // see "Requests in the background"
             // no flowType/PKCE, no deeplink scheme: email+password has no redirect
         }
         install(Postgrest) {
@@ -1385,6 +1386,14 @@ object SupabaseFactory {
 ```
 
 - Only `auth-kt` and `postgrest-kt` are used. No realtime, storage, functions or compose-auth modules.
+- **Requests in the background.** With its lifecycle callbacks supabase-kt forgets the session in memory when no screen of the
+  app is open and reads it again when one opens, so a request from a worker, a push message (9.10) or the session service would
+  go out without a sign-in. They are off. The stored session is then read once at the start of the process, and the library
+  renews it when a request needs it.
+- **An expired sign-in without a connection.** The library renews an expired token before a request and throws
+  `TokenExpiredException` when that fails, for whatever reason, a cancelled coroutine included. `TogetherCalls` and
+  `PostgrestSyncRemote` first check for the cancellation and then treat it as a failed connection, because only the server can
+  end a sign-in: when it has, the library drops the session and the app sees that there is none (10.5).
 - The project URL and publishable key reach `BuildConfig` from `local.properties` (`supabase.url`,
   `supabase.publishableKey`) or, in CI, from repository secrets. The publishable key is a public client key
   by design (RLS protects the data); it is still kept out of git for hygiene and so the repository can be

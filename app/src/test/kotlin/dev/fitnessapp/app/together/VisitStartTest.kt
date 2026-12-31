@@ -5,10 +5,12 @@ import dev.fitnessapp.algo.planning.together.Together
 import dev.fitnessapp.algo.planning.together.TogetherLane
 import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
+import dev.fitnessapp.app.together.TogetherPhone.Companion.TIM
 import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.app.uidet.Shares
 import dev.fitnessapp.app.uidet.UiPlan
 import dev.fitnessapp.data.together.DayChoice
+import dev.fitnessapp.data.together.FakeVisitServer
 import dev.fitnessapp.data.together.GymState
 import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.Progress
@@ -16,6 +18,7 @@ import dev.fitnessapp.data.together.StepKind
 import dev.fitnessapp.data.together.TogetherFailure
 import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitPlanRow
+import dev.fitnessapp.data.together.VisitStep
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -23,6 +26,8 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -45,7 +50,7 @@ class VisitStartTest {
     private val c get() = phone.c
 
     /** The visit of today as the card has it. */
-    private suspend fun card(date: String = "2026-12-01"): DayVisit? = DayVisit.of(c, c.visits.all(), mapOf(SANNE to "Sanne"), LocalDate.parse(date))
+    private suspend fun card(date: String = "2026-12-01"): DayVisit? = DayVisit.all(c, c.visits.all(), mapOf(SANNE to "Sanne"), LocalDate.parse(date)).firstOrNull()
 
     private fun mine(v: Visit): TogetherLane = v.lanes(v.jointPlan()!!).first
 
@@ -90,6 +95,31 @@ class VisitStartTest {
         c.sessionRepository.finish(sessionId, "user")
         card().shouldBeNull()
         c.visitSync.agreed().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a start goes on to its end when the user leaves the page`(): Unit = runBlocking {
+        val id = phone.agreed(phone.time("2026-12-01T12:00"))
+        val v = phone.visit(id)
+        val page = launch(start = CoroutineStart.ATOMIC) { VisitStart.session(c, v) }
+        page.cancel()
+        page.join()
+        val sessionId = phone.visit(id).own.session.shouldNotBeNull()
+        exercises(sessionId) shouldBe mine(v).steps.map { it.slug to it.sets }
+        c.db.recommendations().bySession("session.plan", sessionId).size shouldBe 1
+    }
+
+    @Test
+    fun `the visits of a day are all there, the earliest first`(): Unit = runBlocking {
+        val tims = FakeVisitServer.uuid()
+        phone.tim().step(VisitStep(FakeVisitServer.uuid(), tims, StepKind.INVITE, null, phone.time("2026-12-01T18:00"), c.writeContext.userId()))
+        c.visitSync.refresh()
+        phone.step(StepKind.ACCEPT, tims, terms = 1)
+        val sannes = phone.agreed(phone.time("2026-12-01T12:00"))
+        suspend fun today() = DayVisit.all(c, c.visits.all(), mapOf(SANNE to "Sanne", TIM to "Tim"), LocalDate.parse("2026-12-01")).map { it.visit.id to it.friend }
+        today() shouldBe listOf(sannes to "Sanne", tims to "Tim")
+        c.sessionRepository.finish(VisitStart.session(c, phone.visit(sannes)), "user")
+        today() shouldBe listOf(tims to "Tim")
     }
 
     @Test

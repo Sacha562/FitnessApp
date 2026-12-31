@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
 import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.together.TogetherPhone
+import dev.fitnessapp.app.together.TogetherPhone.Companion.TIM
 import dev.fitnessapp.app.together.VisitDays
 import dev.fitnessapp.app.together.jointPlan
 import dev.fitnessapp.app.ui.theme.Fit
@@ -26,6 +27,7 @@ import dev.fitnessapp.data.together.FakeVisitServer
 import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.StepKind
 import dev.fitnessapp.data.together.Visit
+import dev.fitnessapp.data.together.VisitStep
 import io.kotest.matchers.shouldBe
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -188,10 +190,37 @@ class TodayVisitTest {
         listOf("Legs", "Core").forEach { press(hasText(it)) }
         press(hasText("Use legs + core"))
         await("Start legs + core")
+        // The card is about something else now, so the visit has a line of its own.
+        await("You train with Sanne today at 10:30.")
         startVisit = id
         skipQuestions()
         startVisit shouldBe null
         exercises() shouldBe planned(id)
+    }
+
+    @Test
+    fun `a second visit of the day has a line, and Start on its page brings it onto the card`() {
+        val tims = FakeVisitServer.uuid()
+        val id = runBlocking {
+            val tim = phone.tim()
+            c.visitSync.step(VisitStep(FakeVisitServer.uuid(), tims, StepKind.INVITE, null, phone.time("2026-12-01T10:45"), TIM), null)
+            // Tim says yes after the user has agreed with Sanne.
+            phone.agreed(phone.time("2026-12-01T10:15")).also {
+                tim.step(VisitStep(FakeVisitServer.uuid(), tims, StepKind.ACCEPT, 1))
+                c.visitSync.refresh()
+            }
+        }
+        open()
+        await("Start with Sanne")
+        await("You train with Tim today at 10:45.")
+        press(hasText("Open"))
+        opened shouldBe tims
+        startVisit = tims
+        skipQuestions()
+        visit(tims).own.session shouldBe session
+        visit(id).own.session shouldBe null
+        await("You train with Sanne today at 10:15.")
+        shows("You train with Tim today") shouldBe false
     }
 
     @Test

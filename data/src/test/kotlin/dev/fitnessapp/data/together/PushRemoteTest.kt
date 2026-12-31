@@ -37,7 +37,6 @@ class PushRemoteTest {
     private val client = SupabaseFactory.create("http://127.0.0.1:${server.address.port}", "sb_publishable_test") {
         sessionManager = MemorySessionManager()
         codeVerifierCache = MemoryCodeVerifierCache()
-        enableLifecycleCallbacks = false
         alwaysAutoRefresh = false
     }
     private val push = SupabasePushRemote { client }

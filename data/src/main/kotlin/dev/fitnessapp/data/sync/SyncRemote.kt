@@ -2,12 +2,15 @@ package dev.fitnessapp.data.sync
 
 import dev.fitnessapp.data.remote.AuthSession
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.exception.TokenExpiredException
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -157,6 +160,10 @@ class PostgrestSyncRemote(private val client: SupabaseClient) : SyncRemote {
     } catch (e: HttpRequestException) {
         throw SyncRemoteException(SyncFailure(null, null, network = true, message = e::class.simpleName), e)
     } catch (e: java.io.IOException) {
+        throw SyncRemoteException(SyncFailure(null, null, network = true, message = e::class.simpleName), e)
+    } catch (e: TokenExpiredException) {
+        // The library could not renew the sign-in before the request. It says so as well when the run was cancelled.
+        currentCoroutineContext().ensureActive()
         throw SyncRemoteException(SyncFailure(null, null, network = true, message = e::class.simpleName), e)
     }
 }

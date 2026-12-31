@@ -5,6 +5,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -35,6 +36,10 @@ internal class AuthSession(private val client: SupabaseClient) {
         false
     } catch (e: java.io.IOException) {
         false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IllegalStateException) {
+        false // the session went away in the meantime
     }
 
     private companion object {

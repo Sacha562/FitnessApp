@@ -118,14 +118,17 @@ class CalendarSync(private val c: AppContainer) {
     /** The same for the events of visits with friends; filled by [offerVisits]. */
     @Volatile private var visitDesired: Map<String, PlanIt.Desired> = emptyMap()
 
+    /** A null keeps that half as it is; as default values they would be read before the lock is taken. */
     @Synchronized
-    private fun publish(plain: CalendarSnapshot = this.plain, visits: List<PlannedVisit> = this.visits) {
-        this.plain = plain
-        this.visits = visits
-        _snapshot.value = plain.copy(anchors = VisitAnchors.merge(plain.otherEvents, visits, ChallengeWeek.ZONE), visits = visits)
+    private fun publish(plain: CalendarSnapshot? = null, visits: List<PlannedVisit>? = null) {
+        val calendar = plain ?: this.plain
+        val agreed = visits ?: this.visits
+        this.plain = calendar
+        this.visits = agreed
+        _snapshot.value = calendar.copy(anchors = VisitAnchors.merge(calendar.otherEvents, agreed, ChallengeWeek.ZONE), visits = agreed)
     }
 
-    /** The agreed visits, which every planner reads from now on. */
+    /** The agreed visits, which every planner reads from now on. Through `VisitSync.show`, which reads them in order. */
     @Synchronized
     fun setVisits(agreed: List<PlannedVisit>) {
         if (agreed == visits) return
@@ -193,8 +196,7 @@ class CalendarSync(private val c: AppContainer) {
 
     private suspend fun refreshLocked(cause: String) {
         // The events of a visit are written from what was agreed, so the visits come first.
-        val agreed = c.visitSync.agreed()
-        publish(visits = agreed)
+        val agreed = c.visitSync.show()
         val profile = c.profiles.get()
         if (profile?.calendar_read_enabled == false) {
             publish(CalendarSnapshot(status = "off"))

@@ -51,6 +51,7 @@ class UiVisitTest {
 
     private val ask = "Ask Sanne" to VisitAct.ASK
     private val saysYes = "Sanne can say yes or suggest something else."
+    private val unread = "Your challenge could not be read, so its sessions and test day are not counted here."
     private val notNow = "Not this time" to VisitAct.DECLINE
 
     @Test
@@ -74,6 +75,7 @@ class UiVisitTest {
             "make_own_session", VisitStage.MAKE, null, listOf("Train with Sanne on Tuesday 8 December at 17:30 for 60 min.", "I would like anything."),
             listOf("It takes the place of your own session on Tuesday 8 December."), ask, hint = saysYes,
         )
+        check("make_unread", VisitStage.MAKE, null, listOf("Train with Sanne on Thursday at 18:00 for 75 min.", "I would like anything."), listOf(unread), ask, hint = saysYes)
     }
 
     @Test
@@ -86,6 +88,11 @@ class UiVisitTest {
             "wait_change", VisitStage.WAIT, "Waiting for Sanne", listOf("You suggested 18:30 and 60 min.", "Until Sanne says yes, you train on Thursday at 18:00 for 75 min."), emptyList(),
             "Change it" to VisitAct.EDIT, "Take it back" to VisitAct.KEEP,
         )
+        // Nobody trains on a day that has passed until somebody says yes.
+        check(
+            "wait_passed", VisitStage.WAIT, "Waiting for Sanne", listOf("You asked Sanne to train on Thursday at 18:00 for 75 min.", "You would like anything."), emptyList(),
+            "Change it" to VisitAct.EDIT, "Take it back" to VisitAct.KEEP,
+        )
     }
 
     @Test
@@ -95,6 +102,8 @@ class UiVisitTest {
             "answer", VisitStage.ANSWER, "Invite from Sanne", listOf("Sanne wants to train on Thursday at 18:00 for 75 min.", "Sanne would like legs and core. I would like anything."), emptyList(), yes, notNow,
         )
         check("answer_anything", VisitStage.ANSWER, "Invite from Sanne", listOf("Sanne wants to train today at 18:00 for 45 min.", "Anything is fine for Sanne. I would like anything."), emptyList(), yes, notNow)
+        // Changed before anybody answered it: still an invite, and nothing the user knows to compare it with.
+        check("answer_changed", VisitStage.ANSWER, "Invite from Sanne", listOf("Sanne wants to train on Thursday at 19:00 for 75 min.", "Anything is fine for Sanne. I would like anything."), emptyList(), yes, notNow)
         // The words the user changed make the button suggest exactly those.
         check(
             "answer_other_day", VisitStage.ANSWER, "Invite from Sanne", listOf("Sanne wants to train on Thursday 10 December at 18:00 for 60 min.", "Anything is fine for Sanne. I would like anything."), emptyList(),
@@ -158,6 +167,12 @@ class UiVisitTest {
             listOf("Thursday at 18:00 for 60 min instead of 75 min.", "If you keep it as it was, you train on Thursday at 18:00 for 75 min."), emptyList(),
             "60 min is fine" to VisitAct.YES, else_, "Keep it as it was" to VisitAct.KEEP,
         )
+        // Its day has passed, so there is nothing to keep.
+        check(
+            "changed_passed", VisitStage.CHANGED, "Sanne suggests another day",
+            listOf("Thursday instead of Monday 30 November at 18:00 for 75 min.", "The rest is fine for Sanne."), emptyList(),
+            "Thursday is fine" to VisitAct.YES, else_, "Not this time" to VisitAct.KEEP,
+        )
     }
 
     @Test
@@ -171,6 +186,8 @@ class UiVisitTest {
             "edit_open", VisitStage.EDIT, null, listOf("Train with Sanne on Friday at 19:45 for 90 min.", "I would like anything.", "Session A stays."), listOf("It stays as it is, and Sanne trains along with it."),
             "Suggest Friday, 19:45 and 90 min" to VisitAct.SUGGEST,
         )
+        // A change that ran out is off the table.
+        check("edit_expired", VisitStage.EDIT, null, listOf("Train with Sanne on Thursday at 18:00 for 75 min.", "I would like anything."), emptyList(), "Save" to VisitAct.SAVE)
     }
 
     @Test
@@ -183,12 +200,25 @@ class UiVisitTest {
         check("agreed_working", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("Working out the best session for you two…"), *buttons)
         check("agreed_offline", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("No connection. The plan follows as soon as you are online."), *buttons)
         check("agreed_no_plan", VisitStage.AGREED, "Agreed", listOf(thursday, legsPush), listOf("Nothing suits you both in 75 min. Suggest a longer visit, or change what you would like."), *buttons)
+        val follows = "The plan follows as soon as the phone of Sanne is online."
+        check("agreed_expired", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf(follows), *buttons)
+        check("agreed_unread", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf(unread, follows), *buttons)
         check("agreed_update", VisitStage.AGREED, "Agreed", listOf(thursday, anything), listOf("The app of Sanne is newer than yours. Update your app to see the plan."), *buttons)
         // The plan says the rest, so it takes the place of the sentences.
         check("agreed_planned", VisitStage.AGREED, "Thursday", emptyList(), emptyList(), *buttons)
         page("agreed_planned").plan.shouldNotBeNull().let { it.title shouldBe "Legs + push"; it.line shouldBe "With Sanne · 18:00 · 75 min" }
         // The challenge moved its test onto the visit's day afterwards.
         check("agreed_on_test", VisitStage.AGREED, "Sunday", emptyList(), listOf("Sunday is your test day."), *buttons)
+    }
+
+    @Test
+    fun `cancelling says what becomes of the user's own session`() {
+        page("agreed_planned").cancel shouldBe "Sanne sees that you can't make it."
+        val inCalendar = VisitCases.case("agreed_planned").facts.let { f -> f.copy(visit = f.visit!!.copy(own = f.visit!!.own.copy(event = "1/general"))) }
+        UiVisit.page(inCalendar).cancel shouldBe "Sanne sees that you can't make it, and the session leaves your calendar."
+        // The challenge session is the user's own, also in their calendar.
+        page("agreed_challenge").cancel shouldBe "Sanne sees that you can't make it. Session C stays."
+        page("agreed_challenge_other").cancel shouldBe "Sanne sees that you can't make it."
     }
 
     @Test
@@ -284,7 +314,8 @@ class UiVisitTest {
         check("cancelled_by_me", VisitStage.OVER, null, listOf("You cancelled the visit with Sanne."), emptyList(), ok)
         check("declined_by_me", VisitStage.OVER, null, listOf("You said no to Sanne."), emptyList(), ok)
         check("not_answered", VisitStage.OVER, null, listOf("Sanne did not answer in time."), emptyList(), ok)
-        check("not_answered_by_me", VisitStage.OVER, null, listOf("The invite from Sanne was for today at 09:00."), emptyList(), ok)
+        check("not_answered_by_me", VisitStage.OVER, null, listOf("Sanne wanted to train today at 09:00."), emptyList(), ok)
+        check("change_not_answered", VisitStage.OVER, null, listOf("Sanne did not answer in time."), emptyList(), ok)
         check("missed", VisitStage.OVER, null, listOf("You wanted to train with Sanne on Monday 30 November at 18:00."), emptyList(), ok)
         check("missed_by_me", VisitStage.OVER, null, listOf("You wanted to train with Sanne on Monday 30 November at 18:00."), emptyList(), ok)
         check("gone", VisitStage.OVER, null, listOf("This visit is no longer there."), emptyList(), ok)
@@ -348,7 +379,7 @@ class UiVisitTest {
         own.days shouldBe mapOf("2026-12-03" to DayChoice(), "2026-12-02" to DayChoice(day("2026-12-02").enrollmentId, "C", other = true))
         // Without a challenge session there is nothing that another one could replace.
         UiVisit.own(OwnPart(), draft("2026-12-03T18:00", other = true), day("2026-12-03")).days.values.single() shouldBe DayChoice()
-        UiVisit.of(visit(time("2026-12-02T19:45", 60), own = own), days, needs, zone) shouldBe draft("2026-12-02T19:45", 60, setOf("LEGS"), other = true)
+        UiVisit.of(visit(time("2026-12-02T19:45", 60), own = own), days, needs, now, zone) shouldBe draft("2026-12-02T19:45", 60, setOf("LEGS"), other = true)
     }
 
     @Test
@@ -421,6 +452,8 @@ class UiVisitTest {
         fun notice(v: dev.fitnessapp.data.together.Visit, at: String = "2026-12-01T10:00") = UiVisit.notice(v, "Sanne", at(at), zone)
         notice(visit(thursday, invited = false)) shouldBe ("Sanne wants to train on Thursday at 18:00" to "Answer")
         notice(visit(thursday)) shouldBe ("You asked Sanne to train on Thursday at 18:00" to "Open")
+        notice(visit(time("2026-11-30T18:00")).yes().suggested(thursday, Who.ME)) shouldBe ("You asked Sanne to train on Thursday at 18:00" to "Open")
+        notice(visit(time("2026-12-04T18:00"), invited = false).suggested(thursday, Who.FRIEND)) shouldBe ("Sanne wants to train on Thursday at 18:00" to "Answer")
         notice(visit(thursday).suggested(time("2026-12-03T18:00", 60), Who.FRIEND)) shouldBe ("Sanne suggests 60 min" to "Answer")
         notice(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.FRIEND)) shouldBe ("Sanne suggests Friday" to "Answer")
         // Agreed, or a change of the user's own that the friend has to answer: nothing to do here.
@@ -451,6 +484,7 @@ class UiVisitTest {
         suggests("2026-12-03T18:00", 60) shouldBe listOf("N-TERMS", "Sanne suggests 60 min", "Thursday at 18:00. Tap to answer.")
         suggests("2026-12-03T19:00", 75) shouldBe listOf("N-TERMS", "Sanne suggests 19:00", "Thursday at 19:00 for 75 min. Tap to answer.")
         suggests("2026-12-02T19:00", 60) shouldBe listOf("N-TERMS", "Sanne suggests tomorrow, 19:00 and 60 min", "Tomorrow at 19:00 for 60 min. Tap to answer.")
+        news(visit(thursday, invited = false).suggested(time("2026-12-03T19:00"), Who.FRIEND)) shouldBe listOf("N-TERMS", "Sanne changed the invite", "Thursday at 19:00 for 75 min. Tap to answer.")
         // The same goes for a change of what was agreed.
         news(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.FRIEND)) shouldBe listOf("N-TERMS", "Sanne suggests Friday", "Friday at 18:00 for 75 min. Tap to answer.")
 
@@ -510,6 +544,10 @@ class UiVisitTest {
         row(visit(thursday, invited = false)) shouldBe ("Thursday at 18:00" to "Sanne waits for your answer")
         row(visit(thursday).yes()) shouldBe ("Thursday at 18:00" to "With Sanne, 75 min")
         row(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.FRIEND)) shouldBe ("Thursday at 18:00" to "Sanne waits for your answer")
+        // The day of what was agreed has passed: the line is about the day that is asked for.
+        row(visit(time("2026-11-30T18:00")).yes().suggested(thursday, Who.ME)) shouldBe ("Thursday at 18:00" to "Waiting for Sanne")
+        row(visit(time("2026-11-30T18:00")).yes().suggested(thursday, Who.FRIEND)) shouldBe ("Thursday at 18:00" to "Sanne waits for your answer")
+        row(visit(thursday).yes().suggested(time("2026-12-01T09:00"), Who.FRIEND)) shouldBe ("Thursday at 18:00" to "With Sanne, 75 min")
         row(visit(time("2026-12-01T18:00")).yes()) shouldBe ("Today at 18:00" to "With Sanne, 75 min")
         // It can still be started late, until the day is over.
         row(visit(time("2026-12-01T18:00")).yes(), "2026-12-01T19:16") shouldBe ("Today at 18:00" to "With Sanne, 75 min")

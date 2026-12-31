@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Gym visits with friends (D171): the steps to agree on one, and the phone's copy of the account's visits. Every function that
@@ -37,27 +39,39 @@ class VisitsRepository(
 ) {
     private val sending = Mutex()
 
+    /** Numbers the reads, so that an answer that took long never takes the place of one that was asked for later. */
+    private val reads = AtomicInteger()
+    @Volatile private var kept = 0
+
+    /** What the user chose with a step, by the step's id. It counts from the first read that shows the step, whoever asked for it. */
+    private val chosen = ConcurrentHashMap<String, (OwnPart) -> OwnPart>()
+
     /** The visits of the last days and those ahead, by start time. */
     fun observe(): Flow<List<Visit>> = db.visits().observe().map { rows -> rows.mapNotNull(::read) }.distinctUntilChanged()
 
     suspend fun all(): List<Visit> = db.visits().all().mapNotNull(::read)
 
     /** Reads the account's visits from the server and keeps them; gives them with what their plans are made from. */
-    suspend fun refresh(): List<LiveVisit> = refresh(null, null)
+    suspend fun refresh(): List<LiveVisit> {
+        while (true) read(reads.incrementAndGet())?.let { return it }
+    }
 
     /**
-     * Takes one step and reads what is true afterwards. [own] is what the user chose with it. A step the server refuses is
-     * followed by a read as well, so that the phone shows why; the refusal is thrown.
+     * Takes one step and reads what is true afterwards. [own] is what the user chooses with it; without a connection it waits for
+     * the read that shows whether the server has the step. A step the server refuses is followed by a read as well, so that the
+     * phone shows why; the refusal is thrown.
      */
-    suspend fun step(step: VisitStep, own: OwnPart? = null): List<LiveVisit> {
+    suspend fun step(step: VisitStep, own: ((OwnPart) -> OwnPart)? = null): List<LiveVisit> {
+        own?.let { chosen[step.id] = it }
         val refused = try {
             remote.step(step)
             null
         } catch (e: TogetherException) {
             if (e.failure !is TogetherFailure.Refused) throw e
+            chosen -= step.id
             e
         }
-        val read = runCatching { refresh(step.visitId, own.takeIf { refused == null }) }
+        val read = runCatching { refresh() }
         event(step, own, (refused?.failure as? TogetherFailure.Refused)?.code ?: "ok")
         if (refused != null) throw refused
         return read.getOrThrow()
@@ -136,27 +150,34 @@ class VisitsRepository(
         )
     }
 
-    private suspend fun refresh(ownId: String?, own: OwnPart?): List<LiveVisit> {
+    /** The read with the number [no]; null when the phone already keeps the answer to a later one. */
+    private suspend fun read(no: Int): List<LiveVisit>? {
         val owner = ctx.userId()
         val rows = remote.visits(ctx.nowMs() - KEEP_MS)
-        return db.withTransaction {
+        val live = db.withTransaction {
             // The answer for an account that left this phone in the meantime is not the next one's.
-            if (owner == null || ctx.userId() != owner || remote.userId() != owner) return@withTransaction emptyList()
+            if (owner == null || ctx.userId() != owner) return@withTransaction emptyList()
+            val from = remote.userId() ?: throw TogetherException(TogetherFailure.Offline)
+            if (from != owner) return@withTransaction emptyList()
+            if (no < kept) return@withTransaction null
+            kept = no
             val old = db.visits().all().mapNotNull(::read).associateBy { it.id }
-            val live = rows.sortedWith(compareBy({ it.starts_at }, { it.id })).map { r ->
+            rows.sortedWith(compareBy({ it.starts_at }, { it.id })).map { r ->
                 val inputs = VisitInputs(owner, r.visit_inputs)
-                LiveVisit(visit(r, inputs, owner, own.takeIf { r.id == ownId } ?: old[r.id]?.own), inputs)
-            }
-            db.visits().replaceAll(live.map { entity(it.visit) })
-            live
+                val v = visit(r, inputs, owner, old[r.id]?.own)
+                LiveVisit(v.copy(own = r.visit_actions.sortedWith(ORDER).mapNotNull { chosen[it.id] }.fold(v.own) { own, choose -> choose(own) }), inputs)
+            }.also { live -> db.visits().replaceAll(live.map { entity(it.visit) }) }
         }
+        if (live != null) rows.forEach { r -> r.visit_actions.forEach { chosen -= it.id } }
+        return live
     }
 
     private fun visit(r: VisitRow, inputs: VisitInputs, me: String, own: OwnPart?): Visit {
         fun who(id: String) = if (id == me) Who.ME else Who.FRIEND
-        fun terms(no: Int?) = r.visit_actions.firstOrNull { it.terms == no && it.kind in PROPOSALS }?.let { a -> VisitTime(a.day ?: r.day, a.starts_at ?: r.starts_at, a.minutes ?: r.minutes) }
+        fun VisitActionRow.time() = VisitTime(day ?: r.day, starts_at ?: r.starts_at, minutes ?: r.minutes)
         val time = VisitTime(r.day, r.starts_at, r.minutes)
-        val asked = if (r.ask_open) terms(r.terms) ?: time else null
+        val proposals = r.visit_actions.filter { it.kind in PROPOSALS }.sortedByDescending { it.terms }
+        val asked = if (r.ask_open) proposals.firstOrNull { it.terms == r.terms }?.time() ?: time else null
         val theirs = inputs.theirs(r.terms) ?: inputs.theirs(r.agreed_terms)
         val plan = r.visit_plans.maxByOrNull { it.version }?.let { JointPlan(it.version, it.terms, it.inviter_rev, it.invitee_rev, it.user_id == me, it.plan) }
         return Visit(
@@ -165,7 +186,8 @@ class VisitsRepository(
             before = when {
                 asked == null -> null
                 r.agreed_terms != null -> time
-                else -> terms(r.terms - 1)
+                // Whoever changes what they asked for themself answers nothing with it.
+                else -> proposals.firstOrNull { it.user_id != r.asked_by }?.time()
             },
             startedMs = r.started_at, closedBy = r.closed_by?.let(::who),
             last = r.visit_actions.maxWithOrNull(ORDER)?.let { a -> StepKind.entries.firstOrNull { it.code == a.kind }?.let { LastStep(a.id, it, who(a.user_id)) } },
@@ -180,10 +202,11 @@ class VisitsRepository(
 
     private fun entity(v: Visit) = VisitEntity(v.id, v.friendId, v.time.startsMs, FitnessJson.encodeToString(Visit.serializer(), v))
 
-    private suspend fun event(step: VisitStep, own: OwnPart?, result: String) {
+    private suspend fun event(step: VisitStep, own: ((OwnPart) -> OwnPart)?, result: String) {
         val zone = ctx.zone()
         val time = step.time ?: db.visits().byId(step.visitId)?.let(::read)?.let { it.asked ?: it.time }
-        val mine = own ?: db.visits().byId(step.visitId)?.let(::read)?.own
+        val before = db.visits().byId(step.visitId)?.let(::read)?.own
+        val mine = own?.invoke(before ?: OwnPart()) ?: before
         write(
             "visit_step",
             buildMap<String, JsonElement> {

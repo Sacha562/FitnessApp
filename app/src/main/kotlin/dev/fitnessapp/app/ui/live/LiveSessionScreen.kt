@@ -214,6 +214,7 @@ fun LiveSessionRoute(c: AppContainer, sessionId: String, onMinimise: (via: Strin
     var asked by remember { mutableStateOf<String?>(null) }
     val askNow = ask != null && sheet == null && UiGym.mayAsk(
         ask, resting = ui.rest?.let { it.purpose == "rest" && it.state == "running" } == true, holding = holding,
+        undo = ui.stopUndo != null || ui.swapUndo != null || ui.lastLogged != null,
         current = ui.card?.item?.se?.id, touched = ui.card?.let { it.taps > 0 || it.holdPhase != HoldPhase.READY } == true,
     )
     LaunchedEffect(ask?.id, askNow) { if (askNow) asked = ask?.id }

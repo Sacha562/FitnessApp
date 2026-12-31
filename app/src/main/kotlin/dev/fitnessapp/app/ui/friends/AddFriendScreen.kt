@@ -108,8 +108,8 @@ fun AddFriendRoute(c: AppContainer, onClose: () -> Unit, friends: FriendsReposit
     val back = { if (!vm.back()) onClose() }
     BackHandler(onBack = back)
     LaunchedEffect(scanner) { scanner.prepare() }
-    // While the code is on the screen, or on its way: after a failure "Try again" clears the message and starts it again.
-    val watching = ui.step == AddStep.CODE && (ui.code != null || ui.message == null)
+    // While the code is on the screen, or on its way: after a failure "Try again" clears the error and starts it again.
+    val watching = ui.step == AddStep.CODE && ui.codeError == null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(watching) { if (watching) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watchCode() } }
     AddFriendScreen(
@@ -177,11 +177,11 @@ private fun ColumnScope.NamePage(name: String, onName: (String) -> Unit, error: 
 
 @Composable
 private fun CodePage(ui: AddFriendUi, validity: String, on: AddFriendActions) {
-    Message(ui, on.onRetry)
+    Message(ui.message, ui.retry, on.onRetry)
     val code = ui.code
     if (code == null) {
-        // A failure says so above; until then the code is on its way.
-        if (ui.message == null) LoadingDumbbell(listOf("Getting your code…"), Modifier.padding(vertical = 96.dp))
+        if (ui.codeError != null) Message(ui.codeError, retry = true, on.onRetry)
+        else LoadingDumbbell(listOf("Getting your code…"), Modifier.padding(vertical = 96.dp))
         return
     }
     QrCard(FriendCode.toQr(code.code), "QR code of your friend code")
@@ -207,7 +207,7 @@ private fun TypePage(ui: AddFriendUi, on: AddFriendActions) {
         if (ui.busy) "Checking the code…" else "It is on their screen, under Settings, Friends, Add a friend.",
         style = MaterialTheme.typography.bodyMedium, color = Fit.Muted, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
-    Message(ui, on.onRetry)
+    Message(ui.message, ui.retry, on.onRetry)
     LinkButton("Paste", on.onPaste, enabled = !ui.busy)
 }
 
@@ -224,8 +224,8 @@ private fun DonePage(name: String) {
 }
 
 @Composable
-private fun Message(ui: AddFriendUi, onRetry: () -> Unit) {
-    ui.message?.let { Banner(it, BannerKind.ADVISORY, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, action = if (ui.retry) "Try again" else null, onAction = onRetry) }
+private fun Message(text: String?, retry: Boolean, onRetry: () -> Unit) {
+    if (text != null) Banner(text, BannerKind.ADVISORY, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, action = if (retry) "Try again" else null, onAction = onRetry)
 }
 
 /** The eight characters of a code; the next one to type has the accent outline. */

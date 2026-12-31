@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,7 +122,11 @@ fun VisitRoute(
         }
         return
     }
-    val vm: VisitViewModel = viewModel(factory = viewModelFactory { initializer { VisitViewModel(c, visitId, day) } })
+    // Both are there again after Android has closed the app: the invite that was sent, and what was not sent yet.
+    val id = rememberSaveable { visitId ?: c.ids.next() }
+    var kept by rememberSaveable(stateSaver = VisitKept.Saver) { mutableStateOf(null) }
+    val vm: VisitViewModel = viewModel(factory = viewModelFactory { initializer { VisitViewModel(c, id, visitId != null, day, kept) } })
+    LaunchedEffect(vm) { vm.kept.collect { kept = it } }
     val ui by vm.ui.collectAsState()
     val back = { if (!vm.back()) onClose() }
     BackHandler(onBack = back)
@@ -136,7 +141,7 @@ fun VisitRoute(
     val act = { act: VisitAct ->
         when (act) {
             VisitAct.ADD_FRIEND -> onAddFriend()
-            VisitAct.START -> visitId?.let(onStart) ?: Unit
+            VisitAct.START -> onStart(id)
             VisitAct.RESUME -> ui.running?.let(onOpenSession) ?: Unit
             else -> vm.act(act, onClose)
         }
@@ -173,7 +178,7 @@ fun VisitScreen(ui: VisitUi, on: VisitActions) {
     if (cancelling) AlertDialog(
         onDismissRequest = { cancelling = false },
         title = { Text("Cancel the visit?") },
-        text = { Text("${ui.friend} sees that you can't make it, and the session leaves your calendar.") },
+        text = { Text(page.cancel.orEmpty()) },
         confirmButton = { TextButton(onClick = { cancelling = false; on.onAct(VisitAct.CANCEL) }) { Text("Cancel the visit", color = Fit.Safety) } },
         dismissButton = { TextButton(onClick = { cancelling = false }) { Text("Keep it") } },
     )
