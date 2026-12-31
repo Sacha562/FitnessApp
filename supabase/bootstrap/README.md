@@ -274,6 +274,15 @@ to exist, and both apply cleanly in the rehearsal.
    `fitness` table, every function has `search_path = ''`, nothing is granted to `anon`). Auth-level notices such as
    leaked password protection concern the project's auth settings, not the schema.
 
+7. **Push messages (D173).** Two things that no migration brings, both on this project only. Until they are there the app
+   works, and shows a friend's news when it opens or with the periodic sync (ANDROID 9.10).
+   - **The key (the user).** The JSON key of the Google service account that may only send messages (TOGETHER 7.3) is
+     stored as the Edge Function secret `FCM_SERVICE_ACCOUNT` (Edge Functions, Secrets). Claude never reads or types it.
+     Done on 2026-12-31.
+   - **The function (Claude).** After migration 107, `deploy_edge_function` with the name `visit-push`, the files
+     `index.ts` (entry point) and `handler.ts` of `supabase/functions/visit-push`, and `verify_jwt` on; then the checks of
+     DATA_MODEL 17.10. A later change of the function goes the same way.
+
 ## 5. Verify
 
 Run `supabase/bootstrap/verify.sql` through `execute_sql` on the new project. It reads only catalog tables, the global

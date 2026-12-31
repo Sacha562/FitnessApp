@@ -22,7 +22,8 @@ the single source of truth for every decision. Rules for Claude Code sessions ar
 .\gradlew.bat :sim:run --args="golden"   # golden fixtures through :algo on the JVM
 ```
 
-`local.properties` (git-ignored) holds `sdk.dir`, `supabase.url` and `supabase.publishableKey`. The
+`local.properties` (git-ignored) holds `sdk.dir`, `supabase.url`, `supabase.publishableKey` and, for push messages,
+`firebase.projectId`, `firebase.appId` and `firebase.apiKey` (ANDROID.md 5.3; without them the app has no push). The
 release signing properties live in `%USERPROFILE%\.gradle\gradle.properties` (`FITNESS_RELEASE_*`, ANDROID.md
 5.4); `debug` and `release` are both signed with that key, and packaging fails clearly when it is missing.
 

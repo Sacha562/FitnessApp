@@ -65,7 +65,7 @@ All facts below were checked on 2026-10-07 with read-only `SELECT` queries throu
 3. **One producer per value.** A value is computed in exactly one place. The engine computes loads, effective loads, e1RM, fractional volume and gate values; the database stores them and checks consistency but never recomputes them (C1, C3, C6). Review views read engine-logged values.
 4. **Text + CHECK, no PostgreSQL enums.** Internal state machines and fixed vocabularies use `text` with a `CHECK` (section 8). User-facing, extensible lists (muscle groups, regions, reason codes, metric definitions, body regions, symptoms, equipment types) are lookup tables. Reason: enum values cannot be removed or reordered and give no Kotlin type-generation benefit.
 5. **Per-user isolation at three levels**: grants (no `anon`, least privilege per table class), RLS (one policy per command, `to authenticated`, allowlist + owner predicate) and composite foreign keys `(parent_id, user_id)` so that a child row can only attach to a parent of the same user (foreign-key checks bypass RLS).
-6. **Soft delete only.** No `DELETE` grant for clients, except on `friends` (class PAIR, 6.1), whose rows are not synced. Rows are tombstoned with `deleted_at`. Hard deletion happens only through `ON DELETE CASCADE` from `auth.users`.
+6. **Soft delete only.** No `DELETE` grant for clients, except on `friends` and `push_registrations` (class PAIR, 6.1), whose rows are not synced. Rows are tombstoned with `deleted_at`. Hard deletion happens only through `ON DELETE CASCADE` from `auth.users`.
 7. **Append-only where history matters.** Telemetry, snapshots, challenge input events and rule audits are insert-only at the grant level.
 8. **Determinism.** Client ids are UUIDv7 (time-ordered) or UUIDv5 from a natural key (section 6.4). Every stored number is on the C22 grid. Client and server hashes have one producer each and are never compared (RFC 8785 JCS + SHA-256 on the client; `jsonb::text` + SHA-256 on the server).
 9. **Privacy by default.** Only classified calendar events are stored in Supabase (section 16). No free text in telemetry payloads. No email or other PII in tables or in the repository.
@@ -91,7 +91,7 @@ All facts below were checked on 2026-10-07 with read-only `SELECT` queries throu
 |------|---------|--------|
 | `anon` | Requests with only the publishable key | Nothing in any fitness schema. Probing a fitness table returns 401 / `42501`. |
 | `authenticated` | The app with a user JWT | Per-table grants (6.1) filtered by RLS (allowlist + owner). |
-| `service_role` | Not used by the app. Reserved for future server tooling. | Grants per class, bypasses RLS. The secret key never leaves the user's machine. |
+| `service_role` | Not used by the app. On the dedicated project the Edge Function `visit-push` uses it to read and delete registrations for push messages (9.10.5). | Grants per class, bypasses RLS. The secret key is known to the platform, which gives it to the function, and to the user; it is in no repository and no app. |
 | `postgres` | Migrations and reviews via Supabase MCP | Owner of all fitness objects. Bypasses RLS. Reviews must filter by the owner's `user_id`. |
 
 ### 4.3 Function privileges: a correction to the research template
@@ -236,9 +236,9 @@ The read probe returns one row for every account that `is_allowed()` passes (ref
 | **APPEND** | User-owned insert-only rows | `select, insert` | `select, insert` | `_select`, `_insert` | `a_append` |
 | **CACHE** | User-owned rebuildable state, last-writer-wins | `select, insert, update` | `select, insert, update, delete` | `_select`, `_insert`, `_update` | `a_sync` |
 | **PRIV** | `fitness_private` tables | none | `select` | none (RLS off) | none |
-| **PAIR** | Friends and visits (9.10, D170-D173): rows of one person or of the two people of a visit, read and written online | `select`; `insert` and `update` only on the columns a person decides; `delete` only on `friends` | `select, insert, update, delete` | `_select` (the person, or both people), `_insert` (own name), `_update` where the table has one | one per table, security definer, holding every rule |
+| **PAIR** | Friends and visits (9.10, D170-D173): rows of one person or of the two people of a visit, read and written online | `select`; `insert` and `update` only on the columns a person decides; `delete` only on `friends` and `push_registrations` | `select, insert, update, delete` | `_select` (the person, or both people), `_insert` (own name), `_update` and `_delete` where the table has one | one per table, security definer, holding every rule |
 
-No class but PAIR grants `DELETE` to `authenticated`, and there only on `fitness.friends`: PAIR rows are outside the sync, so they need no tombstones, and what two people exchanged is really deleted. No grant of any kind goes to `anon`.
+No class but PAIR grants `DELETE` to `authenticated`, and there only on `fitness.friends` and `fitness.push_registrations`: PAIR rows are outside the sync, so they need no tombstones, and what two people exchanged is really deleted. No grant of any kind goes to `anon`.
 
 ### 6.2 Standard columns
 
@@ -748,6 +748,8 @@ These domains are canonical for every stored code (C38): challenge definitions, 
 | 46 | `visit_plans` | fitness | PAIR | DIRECT | Insert-only, latest version | 104 | `together` |
 | 47 | `visit_progress` | fitness | PAIR | DIRECT | Upsert during the visit | 104 | Live session (UX 28.7) |
 | 48 | `visit_changes` | fitness | PAIR | DIRECT | Insert, one answer | 104 | Live session (UX 28.7) |
+| 49 | `push_registrations` | fitness | PAIR | DIRECT | Insert renews; delete | 107 | Edge Function `visit-push` |
+| 50 | `visit_pushes` | fitness | PAIR | DIRECT | Insert-only, two days | 107 | Edge Function `visit-push` |
 
 Unless stated otherwise, every USER/CACHE table has the S-MUT columns, the `a_sync` trigger, the USER policy template (7.8), `index (user_id, server_updated_at)` and `unique (id, user_id)`. Every APPEND table has the S-APP columns, the `a_append` trigger, the APPEND template and `index (user_id, server_updated_at)`. Every REF table has the S-REF columns, the `a_touch` trigger and the REF template. These are not repeated in each table below.
 
@@ -2119,15 +2121,15 @@ Log of data exports (F4). The export file itself stays on the device or in the u
 
 ---
 
-### 9.10 Friends and visits (class PAIR, migration 104)
+### 9.10 Friends and visits (class PAIR, migrations 104 and 107)
 
-What the feature does and why is in [`TOGETHER.md`](TOGETHER.md) (D170-D173). This section owns the tables. Three rules hold for all nine:
+What the feature does and why is in [`TOGETHER.md`](TOGETHER.md) (D170-D174). This section owns the tables. Three rules hold for all eleven:
 
 1. **One request, one step.** Everything a person does is a single insert, upsert, update or delete, and a trigger in `fitness_private` applies it in the same transaction or refuses it. There is no function the API could call (4.1).
 2. **The server fills in what is not a person's own choice**: who, when, the code, the result, the state. Column grants keep the app from sending it (table T below).
 3. **A third account learns nothing.** It reads no row, and it gets the same refusal for a visit of other people as for an id that does not exist.
 
-Ids are UUIDv7 from the phone. Sending the same id again does nothing (`0` rows), so a phone can repeat a request whose answer got lost.
+Ids are UUIDv7 from the phone, except in 9.10.5. Sending the same id again does nothing (`0` rows), so a phone can repeat a request whose answer got lost.
 
 #### 9.10.1 Friends
 
@@ -2180,7 +2182,37 @@ The phone keeps the account's visits in the local table `visit` (ANDROID 8.3), f
 
 #### 9.10.4 How the app reads and when rows go
 
-The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, every ten seconds while the page of a visit is open, and every minute while Today shows a visit of that day. In the gym the live screen reads the friend's progress and the changes of that one visit every five seconds while it is on, and nothing when it is off. A push message follows with a later build step (TOGETHER 10). One request reads a visit with all that belongs to it. Skips that a phone tells together go in one insert, so that the other phone reads them together (`created_at` is the time of the request); swaps go one by one. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, every ten seconds while the page of a visit is open, every minute while Today shows a visit of that day, when a push message comes (9.10.5), and every six hours along with the periodic sync. In the gym the live screen reads the friend's progress and the changes of that one visit every five seconds while it is on, and nothing when it is off. One request reads a visit with all that belongs to it. Skips that a phone tells together go in one insert, so that the other phone reads them together (`created_at` is the time of the request); swaps go one by one. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+
+#### 9.10.5 Push messages (migration 107, D173)
+
+| Table | Columns the app sends | Columns the server sets | Rules |
+|-------|-----------------------|-------------------------|-------|
+| `push_registrations` | `installation_id` (key); `delete` | `user_id`, `created_at` | The phones of a person that can get messages, by the id that Google gives an installation. A phone with older Google Play services has a longer token in its place, which contains a `:`. 16 to 1,000 characters of letters, digits, `_`, `:` and `-`. One account per phone: the last one that saved it. Saving it again renews `created_at`. Five phones per person, the oldest makes room; after 270 days a row goes, as it does at Google. |
+| `visit_pushes` | `visit_id` | `id` (key), `user_id`, `friend_id`, `kind`, `created_at` | A request to tell the other person of a visit. The trigger refuses anybody who does not take part (`no_visit`), finds the other person and sets `kind`: `gym` while an agreed visit is going on, otherwise `visit`. At most 60 per visit and person in a day (`too_many_pushes`, HTTP 429). Kept for two days. |
+
+Both show a person only their own rows, so the caller cannot see whether the friend has a phone with messages.
+
+**The Edge Function `visit-push`** (`supabase/functions/visit-push`) exists on the dedicated project only. On the shared project
+both tables stay empty, and the app takes the missing function as "not told". For each request it does this:
+
+1. The app sends its sign-in and `{"visit_id": "<id>"}`.
+2. The function inserts that into `visit_pushes` with the caller's sign-in, so the grants, the policies and the trigger decide as
+   for every request of the app. It passes a refusal on as it is.
+3. With the server's own key it reads the `installation_id` of the other person's phones. It uses that key for nothing else but
+   step 5.
+4. It sends each phone a message through Google's HTTP v1 API: `kind` and `visit` as data, high priority, and per kind only the
+   latest one waiting. Google keeps it for a phone that is off: 14 days for `visit`, as long as a visit can be ahead, and ten
+   minutes for `gym`.
+5. It deletes a registration that Google reports as `UNREGISTERED`, and only then. Every other failure is one line in its log,
+   without an id.
+
+The answer is 202 without a body, also when no message could be sent. The function's own refusals are 400 `bad_request`, 401
+`not_signed_in` (the platform's own check answers before that), 405 `post_only`, 502 `unavailable` when the database does not
+answer, and 503 `not_set_up` while the secret is missing.
+
+The secret `FCM_SERVICE_ACCOUNT` holds the key of a Google service account that may only send messages (TOGETHER 7.3). The
+project's address and keys come from the platform. What the app does with a message is in ANDROID 9.10.
 
 ---
 
@@ -2687,6 +2719,7 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 104 | `fitness_104_friends_and_visits` (schema; pending) | D170-D173 | The nine tables of 9.10 with their triggers, column grants and 20 policies; 11 functions in `fitness_private`, none callable. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `friends`, policy and function counts); 19.11. Rollback: drop the nine tables and the 11 functions. |
 | 105 | `fitness_105_friend_events` (data; pending) | D170, D171, D174 | Registers the six `system` events `friend_added`, `friend_code_refused`, `friend_removed`, `visit_step`, `visit_planned` and `visit_change_answered` in `session_event_types` (9.8.1). No DDL. | Check inside the migration (the six rows with their payload keys). Rollback: `active = false` on the rows. |
 | 106 | `fitness_106_oap_v1_20_0` (data; applied 2026-12-30, version 20261230225323 shared, 20261230225321 dedicated) | D177 | Publishes `oap@1.20.0` as 6 jsonb operations on the 1.19.0 row (`prog.pallof` takes the last set of each side, its texts, P28's `ifDeclined`, the migration note from 1.19.0), asserting the base and new `server_checksum`. Needed on a project before a build that bundles 1.20.0 syncs to it. 103 to 105 are the pending migrations of D170-D174. No DDL, no engine or params change. | Assertions inside the migration; advisors. Manual rollback in the file header. |
+| 107 | `fitness_107_visit_pushes` (schema; pending) | D173 | The tables `push_registrations` and `visit_pushes` of 9.10.5 with their triggers, column grants and five policies; two functions in `fitness_private`, neither callable. Needs 104. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `push_registrations`, policy and function counts); 19.11. Rollback: drop the two tables and the two functions. |
 
 The user exposes the schema (F2, action 3) after 004 so the app can read reference data; the exposure can happen any time before the first app sync. Later migrations continue at 019 with the same process.
 
@@ -3779,6 +3812,8 @@ The app shows an informational **local estimate** of its own server footprint in
 | Tombstones (`deleted_at`) | Forever | Never on the server (11.7). |
 | `friends`, `visits`, `visit_actions`, `visit_plans` | Until the friendship or one of the accounts ends | Not needed: a visit is a few KB. |
 | `friend_codes`, `friend_code_uses`, `visit_inputs`, `visit_progress`, `visit_changes` | Hours to a day (9.10.4) | Deleted by the next step of anybody. |
+| `push_registrations` | Until the phone takes it back (no friend and no open code any more, or a sign-out), Google reports it as gone, or 270 days after it was last saved | Deleted by the phone, the Edge Function or the next registration of anybody. |
+| `visit_pushes` | Two days | Deleted by the next request of anybody. |
 | `recommendations` | Full rows for at least `retention.recommendation_inputs_days` = 730 days | **P1**: set `inputs = null` and `inputs_pruned_at = now()` for rows older than 730 days that are covered by a completed full export. `inputs_hash`, `outputs`, `trace` and `warnings` are kept, so reviews of outcomes still work; only exact replay of those rows needs the export file. |
 | `session_events` | Full rows for at least `retention.session_events_payload_days` = 730 days | **P2**: replace `payload` with `{"pruned": true}` for rows older than 730 days of the low-value types `sync_run`, `app_opened`, `permission_state`, `exact_alarm_status`, `calendar_classified`, `today_card_shown`, `weekplan_shown`, covered by a completed full export. Rows are kept, so counts in the review views stay correct. |
 
@@ -3882,6 +3917,7 @@ Training logs, bodyweight, pain reports and calendar data are health-related per
 | Calendar: busy or unclassified events | everything else in the calendar | the local cache `calendar_instance` only (ANDROID.md 8.3: read window from 7 days before to 14 days after the Monday of the current ISO week, rows purged after 60 days) | **never** | instance key, kind (`busy`/`ignored`), score, feature codes | busy intervals as times only | aggregate counts only | no | no |
 | Identity | email, auth tokens | auth session (supabase-kt storage) | **never** (only `auth.users`, owned by Supabase Auth) | never | never | never | never | never |
 | Device | `device_id` (random UUID per install), app version | yes | yes (S-MUT/S-APP columns) | yes | no | yes | yes | yes |
+| Where push messages go (9.10.5, D173) | the id that Google gave this installation | yes (`local_settings`, not in Room) | yes (owner-only RLS; the Edge Function reads it) | **never** | **never** | **never** | no | no |
 | Shared with a friend (9.10, D170) | the name a person gives, day, time and length of a visit, exercises and sets of the joint plan, progress | yes | yes (both people) | ids and codes only | the plan | no | yes | yes |
 | Exchanged for a plan (9.10.3) | need per muscle group, possible exercises and how well each suits, pace, wish | the two wishes only | yes (both people), until one of them starts | **never** (the user's own wish as codes) | **never** the friend's | **never** | **never** | **never** the friend's |
 
@@ -3910,7 +3946,7 @@ Training logs, bodyweight, pain reports and calendar data are health-related per
 - `profiles.sex`, `profiles.birth_year` and `profiles.display_name` are optional, and no default depends on sex or age (D3).
 - `device_id` is a random UUID generated at install, not a hardware identifier. No location, contacts or advertising identifiers are collected (ANDROID.md section 19).
 - Another user sees only what 9.10 shares, and only after both made each other a friend with a code. Weights, repetitions, bodyweight, pain and sessions outside the visit are never shared.
-- Access paths: the app (user JWT, allowlist plus owner RLS, section 5); Claude Code reviews (as `postgres` through the MCP, which bypasses RLS, so reviews filter by the owner's UUID, 14.2); nothing else. No `service_role` key exists in the app or the repository.
+- Access paths: the app (user JWT, allowlist plus owner RLS, section 5); Claude Code reviews (as `postgres` through the MCP, which bypasses RLS, so reviews filter by the owner's UUID, 14.2); on the dedicated project the Edge Function `visit-push`, which uses the server's own key only for `push_registrations` (9.10.5); nothing else. No `service_role` key exists in the app or the repository.
 - IP addresses and request metadata appear only in Supabase's platform logs, which are outside the fitness schemas and outside this design's control.
 
 ### 16.5 Review outputs
@@ -3927,6 +3963,7 @@ begin;
 delete from fitness.friends               where user_id = :uid;   -- also the friends' side and every visit of the two (9.10.1)
 delete from fitness.friend_codes          where user_id = :uid;
 delete from fitness.friend_code_uses      where user_id = :uid;
+delete from fitness.push_registrations    where user_id = :uid;
 delete from fitness.challenge_rule_events where user_id = :uid;
 delete from fitness.challenge_events      where user_id = :uid;
 delete from fitness.calendar_events       where user_id = :uid;
@@ -3981,6 +4018,7 @@ Every migration (13.2) is followed by this checklist. Claude Code runs it, recor
 | 17.7 | After | safeupdate implications | Client write paths are upserts or filtered |
 | 17.8 | After data migrations | Counts and hashes | Equal to the generator's expectations |
 | 17.9 | After exposure (once) and after schema changes the app uses | App smoke test (user taps "Server check") | Pull and push succeed |
+| 17.10 | After each deployment of the Edge Function (dedicated project) | Sign-in check, answers, log | As described there |
 
 ### 17.1 Pre-flight (before applying)
 
@@ -4032,7 +4070,7 @@ where n.nspname = 'fitness' and c.relkind in ('r', 'p')
 order by c.relname;
 ```
 
-Expected: `rls_on` true for every table; `anon_select`, `auth_delete`, `auth_truncate`, `auth_other` false for every table; REF and `challenge_definitions` and `user_algo_params`: only `auth_select`; APPEND: `auth_select` and `auth_insert` only, `service_delete` false; USER, CACHE and MIX: select, insert, update; PAIR: only `auth_select`, and `auth_delete` on `friends` alone (its writes are column grants, which this query does not show). In `fitness_private`: `allowed_users` has no privilege for `anon` or `authenticated` and `rls_on` false (5.2).
+Expected: `rls_on` true for every table; `anon_select`, `auth_delete`, `auth_truncate`, `auth_other` false for every table; REF and `challenge_definitions` and `user_algo_params`: only `auth_select`; APPEND: `auth_select` and `auth_insert` only, `service_delete` false; USER, CACHE and MIX: select, insert, update; PAIR: only `auth_select`, and `auth_delete` on `friends` and `push_registrations` alone (its writes are column grants, which this query does not show). In `fitness_private`: `allowed_users` has no privilege for `anon` or `authenticated` and `rls_on` false (5.2).
 
 **S. Schema privileges**
 
@@ -4063,7 +4101,7 @@ where n.nspname like 'fitness%'
        or not coalesce(p.proconfig @> array['search_path=""'], false));
 
 -- F2: security definer functions. Expected: fitness_private.is_allowed(), and of 9.10 together_caller(), sweep_together()
---     and the eight trigger functions tg_friend_* and tg_visit_*, which nobody may execute.
+--     and the ten trigger functions tg_friend_*, tg_visit_* and tg_push_registration, which nobody may execute.
 select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname like 'fitness%' and p.prosecdef;
 
@@ -4081,7 +4119,7 @@ where schemaname = 'fitness'
 order by tablename, policyname;
 ```
 
-Expected: no `cmd = 'ALL'`; `roles = {authenticated}` everywhere; every `qual` and `with_check` contains `fitness_private.is_allowed()` wrapped in a sub-select and, on user-owned tables, `( SELECT auth.uid() AS uid)` (the printed form of the wrapped call, lint 0003); policy count per table equals its class template (USER and CACHE 3, MIX 3, APPEND 2, REF 1, `challenge_definitions` 1, `user_algo_params` 1; PAIR 20 in all: `visits` 1, `visit_inputs`, `visit_progress` and `visit_changes` 3, the others 2); no `using (true)` (lint 0024).
+Expected: no `cmd = 'ALL'`; `roles = {authenticated}` everywhere; every `qual` and `with_check` contains `fitness_private.is_allowed()` wrapped in a sub-select and, on user-owned tables, `( SELECT auth.uid() AS uid)` (the printed form of the wrapped call, lint 0003); policy count per table equals its class template (USER and CACHE 3, MIX 3, APPEND 2, REF 1, `challenge_definitions` 1, `user_algo_params` 1; PAIR 25 in all: `visits` 1, `visit_inputs`, `visit_progress`, `visit_changes` and `push_registrations` 3, the others 2); no `using (true)` (lint 0024).
 
 **I. Foreign-key indexes**
 
@@ -4168,7 +4206,7 @@ Pass: the block ends with the exception message `FITNESS_DB_TESTS_PASSED <n> (<e
 
 - The `authenticator` role preloads `safeupdate` (section 2): an `UPDATE` or `DELETE` without a `WHERE` clause sent through PostgREST fails (SQLSTATE `21000`, "UPDATE requires a WHERE clause").
 - The app never sends `PATCH` or `DELETE`: every write is a `POST` upsert (`INSERT ... ON CONFLICT`), which safeupdate does not intercept (11.3). A unit test in `:data` (`NoUnfilteredWriteTest`, 21) asserts that the Postgrest client wrapper exposes only `upsert` and filtered `select`.
-- A `PATCH` or `DELETE` must carry a filter on the key. Friends and visits (9.10) have one of each, outside the sync: the answer to a change (`visit_changes`, `id=eq.`) and the end of a friendship (`friends`, `friend_id=eq.`). `TogetherEndToEndTest` sends the second; the first comes with the changes in the gym.
+- A `PATCH` or `DELETE` must carry a filter on the key. Friends and visits (9.10) have three, outside the sync: the answer to a change (`visit_changes`, `id=eq.`), the end of a friendship (`friends`, `friend_id=eq.`) and a phone that takes its registration back (`push_registrations`, `installation_id=eq.`). `TogetherEndToEndTest` sends all three.
 - Sessions of `postgres` through the MCP (pruning 15.3, review writes to `user_algo_params`, erasure 16.6) are not affected by safeupdate, but by convention every maintenance `UPDATE`/`DELETE` still has a `WHERE user_id = ...` clause and runs inside an explicit transaction with a row-count check before `commit`.
 - A migration must never change `authenticator`'s `session_preload_libraries` (17.4 item X).
 
@@ -4179,6 +4217,15 @@ For seed migrations (005, 009, 016): row counts per table equal the counts the s
 ### 17.9 App smoke test
 
 After the user exposes the schema, and after any migration that changes a table the app uses, the user opens the debug screen and taps "Server check". The app (with the owner's own session) pulls every reference table, upserts its `profiles` row with an unchanged payload, reads it back, and reports pass or the first error code (PGRST106, PGRST204/205, 42501). Claude Code reads the result from the `session_events` row (`sync_run` with `trigger = 'server_check'`) or from the user.
+
+### 17.10 Edge Function
+
+`visit-push` is deployed on the dedicated project only, with the MCP's `deploy_edge_function` and the platform's own check of the
+sign-in on (`verify_jwt`). Before that its tests pass (19.12) and the user has stored the secret (TOGETHER 7.3). Afterwards:
+
+1. `list_edge_functions` shows it as active with `verify_jwt` true.
+2. A `POST` without a sign-in, and one with only the publishable key, is answered with 401.
+3. An invite between two real phones arrives, and the function's log is empty.
 
 ---
 
@@ -4237,6 +4284,9 @@ This register lists every numeric constant that this document introduces or reli
 | Set outside session window (DQ14) | 1 | 0.25-6 | h | View SQL | expert-opinion | 14.20 | Same |
 | Prescription-error bucket | 28 | 7-56 | days | Review query | expert-opinion | research S6 | Review needs |
 | Exact-idle alarm gate | p95 <= 2 after at least 30 logged rests | fixed / 10-100 | s / rests | PlatformConfig `timer.exactIdleP95MaxMs`, `timer.exactIdleMinSamples` (ANDROID.md 25.1); checked in reviews with `v_rest_alarm_latency` | canonical / assumption | C28, C54 | Decided (C28, C54) |
+| Phones per person / life of a registration | 5 / 270 | fixed | rows / days | SQL (`tg_push_registration`) | expert-opinion / literature | Google drops an installation after 270 days without contact | Not tuned |
+| Push requests per visit and person / kept | 60 / 2 | fixed | per day / days | SQL (`tg_visit_push`) | expert-opinion | guard against a phone that repeats itself; a visit with many swaps needs about 20 | Raise when `too_many_pushes` appears |
+| Life of a waiting message | 14 / 10 | fixed | days (`visit`) / min (`gym`) | `handler.ts` (`TTL_S`) | expert-opinion | a visit is at most this and next week; a question in the gym is soon over | Not tuned |
 | Friend code length / life | 8 of 31 characters / 24 | fixed | - / h | SQL (`new_friend_code`, `tg_friend_code`) | expert-opinion | D170; 8.5e11 codes | Not tuned |
 | Wrong friend codes | 10 | fixed | per hour and person | SQL (`tg_friend_code_use`) | expert-opinion | D170 | Raise when people report it |
 | Friends / visits ahead / terms per visit | 50 / 20 / 50 | fixed | rows | SQL (9.10) | expert-opinion | guard against a phone that repeats itself | Same |
@@ -4634,8 +4684,18 @@ V-09 to V-20 were added with migration 017 (M1b, 2026-10-11). Their fixtures use
 | TOG-60 to TOG-65 | In the gym: the start fixes the plan and deletes the inputs, progress, changes and answers, both done |
 | TOG-70 to TOG-75 | No, too late, a day later, the end of a friendship, an account that goes |
 | TOG-80, TOG-81 | An anonymous session, a closed registration switch, `anon` |
+| TOG-90 to TOG-99 | Push messages (9.10.5): who reads and deletes a registration, one account per phone, five per person, 270 days; who may ask for a message, whom it goes to and of which kind, 60 a day; what the server's own key may do |
 
-Each read policy was opened to every account once, by hand, to see that a check fails (2026-12-30).
+Each read policy was opened to every account once, by hand, to see that a check fails (2026-12-30). For migration 107 a script
+broke 22 of its rules one at a time, and each time a check failed (2026-12-31).
+
+### 19.12 The Edge Function (`supabase/functions/visit-push/handler.test.ts`)
+
+`node --test supabase/functions/visit-push/handler.test.ts` (Node 22.18 or later) runs the function with a made-up Google and a
+made-up database: which phones get a message and what is in it, the signed request for Google's access token, each answer of
+Google, every refusal, and that neither a key nor an id reaches the log. `supabase/tests/run_sync_e2e.sh` (ANDROID 21.6) runs the
+same file with the address and keys of the local stack, which adds the case against the real database. Google itself is in no
+test.
 
 ---
 
@@ -4690,6 +4750,8 @@ supabase/
   migrations/notes/<version>_fitness_NNN.md        # results of the section 17 checklist
   review/queries/*.sql                             # reusable review queries with a :owner_id placeholder
   tests/fitness_db_tests.sql                       # 19.2-19.5 and 19.9 (forced rollback; the local runner sets fitness_tests.env = 'local')
+  tests/fitness_together_tests.sql                 # 19.11 (local stack only)
+  functions/visit-push/                            # the Edge Function of 9.10.5 and its tests (19.12)
   tests/privilege_checks.sql                       # 17.4 items T, S, F, P, I, V, X
   tests/probe.sh                                   # 17.5 P1-P3; reads SUPABASE_PUBLISHABLE_KEY from the environment
   snapshots/fitness.types.ts                       # `supabase gen types` output for the DTO drift test

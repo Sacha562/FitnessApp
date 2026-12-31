@@ -233,6 +233,7 @@ a persistent mini-bar sits directly above the navigation bar on every tab:
   | `fitapp://challenge/<enrollment_id>/test` | the test-day wizard |
   | `fitapp://you/data` | You > Data and sync (sync problems) |
   | `fitapp://challenge/<enrollment_id>` | the Challenges dashboard (`ChallengeDetailKey`), used by N-PROGRAM, N-SAFETY and N-CELEBRATE (section 18) |
+  | `fitapp://visit/<visit_id>` | the page of that visit with a friend (28.4 to 28.6), used by the notifications of 28.8 |
 * Process death: the session, every logged set and the rest timer's absolute end time are persisted
   on every change. On relaunch with a session in progress, the app opens straight into Live Session
   at the current set; the rest timer resumes (or shows overtime if its end time has passed), and the
@@ -3810,7 +3811,7 @@ ANDROID is authoritative for notification behaviour, channel ids, importances, n
 scheduling (C54; ANDROID sections 11.5, 12.4, 13 and 17); this section owns the catalogue ids, the
 timing rules of the reminders and the user-visible wording (ANDROID section 13.1 leaves the wording to
 this section and 24.6). The channel ids are those of ANDROID section 13.1: `session_ongoing`,
-`rest_done`, `habit_reminders`, `challenge`, `safety`, `app_status`; they are final and cannot be
+`rest_done`, `habit_reminders`, `challenge`, `safety`, `app_status`, `friends`; they are final and cannot be
 renamed after the first install. `rest_done` is retired (D46): no notification uses it and new installs
 do not create it.
 
@@ -3829,6 +3830,8 @@ do not create it.
 | `N-EXPORT` | removed (D128) | never; one left on screen by an older version is cleared at app start | | | |
 | `N-SYNC` | `app_status` (LOW) | dead-letter rows, when their count is higher than at the last dead-letter notice (D160); or no sync for 7 days | "3 changes could not be uploaded" | Retry (dead letters only: every dead letter is tried again at once, D160), Open | You > Data and sync (`fitapp://you/data`) |
 | `N-UPDATE` | `app_status` (LOW) | release build, daily background check finds a newer GitHub release not yet notified or shown (D98, 15.13) | "Update available" · "FitnessApp 0.0.170 is ready to install" | none | update prompt (`fitapp://update`) |
+| `N-INVITE`, `N-TERMS`, `N-AGREED`, `N-KEPT`, `N-DECLINED` | `friends` (HIGH) | a friend's step about a visit that the user has not seen yet (D173); one notification per visit | 28.8 | none | the visit (`fitapp://visit/<visit_id>`) |
+| `N-SWAP` | `friends` (HIGH) | the friend swaps or skips an exercise in the gym while the live session is not on the screen (D174) | 28.8 | none | Live Session (`fitapp://session/current`) |
 
 * Habit reminders use `setExactAndAllowWhileIdle` with a `setWindow` 10 min fallback, scheduled 48 h
   ahead (ANDROID section 17); the weigh-in and test-day notifications use the same reminder path. Only
@@ -4825,7 +4828,7 @@ Payload details of `rest_alarm_fired` are owned by ANDROID.md 12.7; they are rep
 | `exact_alarm_status`, `battery_optimization_status` | checked on onboarding and on each app start | none | `allowed` / `ignoring` |
 | `oem_settings_opened`, `oem_settings_confirmed` | phone-maker settings step (8.6) | none | `maker`, `intent_ok?` (only on opened) |
 | `timer_selftest` | the 20 s self-test completes (8.6) | none | `latency_ms`, `felt`, `screen_off`, `alarm_mode`, `passed`, `platform_config_hash` |
-| `notification_posted` | a notification of section 18 is posted (for scheduled reminders, when it is delivered) | none | `notification_id` (N-SESSION, N-IDLE, N-HABIT, N-WEIGH, N-TEST-DAY, N-PROGRAM, N-PROGRAM-UPDATE, N-SAFETY, N-CELEBRATE, N-EXPORT, N-SYNC, N-UPDATE), `channel` (ANDROID 13.1 channel id), `latency_ms?` (scheduled reminders), `platform_config_hash?` (reminder deliveries) |
+| `notification_posted` | a notification of section 18 is posted (for scheduled reminders, when it is delivered) | none | `notification_id` (N-SESSION, N-IDLE, N-HABIT, N-WEIGH, N-TEST-DAY, N-PROGRAM, N-PROGRAM-UPDATE, N-SAFETY, N-CELEBRATE, N-EXPORT, N-SYNC, N-UPDATE, N-INVITE, N-TERMS, N-AGREED, N-KEPT, N-DECLINED, N-SWAP), `channel` (ANDROID 13.1 channel id), `latency_ms?` (scheduled reminders), `platform_config_hash?` (reminder deliveries) |
 | `notification_action` | a notification action is tapped | none | `notification_id`, `channel`, `action` (minus_15, plus_15, skip, start, snooze, skip_today, finish, keep_open, weigh_in, export, open) |
 | `notification_opened` | a notification body is tapped | none | `notification_id`, `channel` |
 | `engine_error` | an engine module throws (7.5) | recommendation | `module_id`, `module_version`, `inputs_hash`, `error_class` |
@@ -6393,13 +6396,23 @@ and skips that arrive together are one question.
 
 ### 28.8 Notifications
 
-Not built. Channel "Friends" (`friends`, HIGH). A message is written by the app itself, after it has read the visit with
-its own sign-in.
+Built. Channel "Friends" (`friends`, HIGH). The app writes a notification itself, after it has read the visit with its own
+sign-in (ANDROID 9.10).
 
 | Id | When | Text | Tap opens |
 |---|---|---|---|
 | `N-INVITE` | A friend asks | "Sanne wants to train together" · "Thursday at 18:00 for 75 min" | The answer (28.4) |
-| `N-TERMS` | Another proposal comes back | "Sanne suggests 60 min" · "Thursday at 18:00. Tap to answer." | The answer (28.4) |
-| `N-AGREED` | The friend says yes | "You train with Sanne on Thursday at 18:00" · the session's name | The joint plan (28.6) |
-| `N-DECLINED` | The friend says no or cancels | "Sanne can't make it on Thursday" · "Your time stays free. Keep it as your own session?" | Today, or the day in Plan |
-| `N-SWAP` | A swap or skip while the screen is off | "Sanne swapped bench press" · "Chest press machine instead. Do the same?" | The live session |
+| `N-TERMS` | Another proposal comes back | "Sanne suggests 60 min" · "Thursday at 18:00. Tap to answer." The title says what is different: the day, the time, the length, or all of it | The answer (28.4) |
+| `N-AGREED` | The friend says yes | "Sanne said yes" · "Thursday at 18:00 for 75 min · Legs + push"; the name of the user's session when there is a plan | The visit, with the joint plan (28.6) |
+| `N-KEPT` | The friend says no to a change of what was agreed | "Sanne keeps it as it was" · "You train on Thursday at 18:00 for 75 min." | The visit |
+| `N-DECLINED` | The friend says no or cancels | "Sanne can't make it" · "Thursday at 18:00", and ". Your own session stays in your calendar." when the app had written one | The visit |
+| `N-SWAP` | A swap or skip while the live session is not on the screen | "Sanne swapped an exercise" · the question of 28.7: "Sanne swapped bench press for the chest press machine. Do the same? It suits you as well." For skips "Sanne skips 2 exercises" | The live session, where the question waits |
+
+* **Once.** Each step of the friend is told once. What a page has shown is not told again, and a visit that is on the screen
+  gets no notification.
+* **One per visit.** The next step takes the place of the one before. The user's own answer takes it away, and so does a friend
+  who takes a proposal back.
+* **It goes by itself** when it is no news any more: an invite or a proposal half an hour after the time it asks for, a yes at
+  the end of the visit, a no at its start, and `N-SWAP` after ten minutes.
+* `N-SWAP` only comes when the live session would ask the question of 28.7. The same question is not asked twice.
+* Notifications that are off need no extra word here: Today already says so (7.4).

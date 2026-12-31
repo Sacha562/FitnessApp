@@ -1,8 +1,8 @@
 # Train together: design
 
-Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and being built in the steps of section 10.
-Everything is built except the push messages (section 7). It has been tested between two accounts on a local server, not yet
-between two phones. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
+Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and built in the steps of section 10, not released
+yet. It has been tested between two accounts on a local server, not yet between two phones, and no push message has gone
+through Google yet. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
 rules move to the document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file
 keeps the overview and the reasons.
 
@@ -180,7 +180,7 @@ When both have a challenge session, both stay as they are and start together, an
 - **Swap or skip.** When your friend swaps or skips an exercise that you still have to do, you are asked whether to do the
   same, in your next rest. The app offers the same exercise if it is allowed for you, else one on the same equipment. Keeping
   yours changes nothing. Your friend is told only after the Undo of a swap or skip has gone, so a wrong tap stays with you.
-  With the screen off the question will arrive as a push message (section 7).
+  With the screen off the question arrives as a notification (section 7).
 - **Pain.** The pain protocol works as always and only on your own side. Your friend sees the other exercise, not the reason.
 - **No connection.** The plan is stored on both phones. Both continue alone, and the friend's line says since when it is
   not up to date.
@@ -190,30 +190,42 @@ When both have a challenge session, both stay as they are and start together, an
 
 ### 7.1 On the phone
 
-The app gets one Firebase library, `firebase-messaging`, without Analytics. It is started in code with the values from
-`local.properties`, and only after the first friend was added; until then the app does not contact Google. It registers
-with the newer Firebase Installation ID, because Google is phasing out the older registration tokens. A message holds a
-kind and the id of the visit. The app then fetches the visit with its own sign-in and writes the notification itself, in a
-new channel "Friends".
+The app has one Firebase library, `firebase-messaging`, without Analytics. It is started in code with the values from
+`local.properties`, and only while the user has a friend or a code that somebody can still use. Before that the app does not
+contact Google, and afterwards it takes the registration back. It registers with the newer Firebase Installation ID, because
+Google is phasing out the older registration tokens.
+
+A message holds a kind and the id of the visit. The app then fetches the visit with its own sign-in and writes the notification
+itself, in the channel "Friends". It tells each step of the friend once, and nothing about a visit that is on the screen. So a
+message that comes late or twice, or after somebody else has signed in, shows nothing. The texts are in `UX.md` 28.8, and how it
+works is in `ANDROID.md` 9.10.
 
 ### 7.2 On the server
 
-The app first saves its change and then calls the Edge Function `visit-push` with the id of the visit. The function checks
-the caller's sign-in, checks that the caller takes part in that visit, looks up the other person's phones and sends the
-message to Google. It deletes registrations that Google reports as gone, and it limits how often one visit can send. It
-exists on the dedicated project only. On the old project, and when sending fails, the news arrives when the app is opened.
+The app first saves its change, then sends what the joint plan needs from it, and then calls the Edge Function `visit-push` with
+the id of the visit. The function writes that request into the database with the caller's own sign-in. There a trigger checks
+that the caller takes part in that visit, finds the other person and limits how often one visit can send. Then the function
+looks up that person's phones, sends the message to Google and deletes registrations that Google reports as gone
+(`DATA_MODEL.md` 9.10.5).
 
-### 7.3 What you have to do
+It exists on the dedicated project only. On the old project, when sending fails, and on a phone without Google Play services, the
+news shows when the app is opened. The app also looks for itself every six hours and then posts the same notifications.
+
+### 7.3 The Firebase project
+
+Done on 2026-12-31. These steps are only needed again for another project, and step 4 alone for a new key:
 
 1. Create a project at [console.firebase.google.com](https://console.firebase.google.com). Google Analytics can stay off.
 2. Add an Android app with the package name `dev.fitnessapp`. Skip the steps about adding files to the code.
-3. Put the project id, app id and API key from its settings page in `local.properties`. Google does not treat these as
-   secrets, but the repository is public, so they stay out of it.
-4. Make a service-account key (Project settings, Service accounts). This file is a secret. Open the dedicated project in
-   Supabase, go to Edge Functions, Secrets, and paste its content there as `FCM_SERVICE_ACCOUNT`. Do not put it in the
-   project folder and do not paste it in a chat.
+3. Put the project id, app id and API key from its settings page in `local.properties`, as `firebase.projectId`,
+   `firebase.appId` (each `:` written as `\:`) and `firebase.apiKey`. Google does not treat these as secrets, but the
+   repository is public, so they stay out of it. A build without them works without push messages.
+4. Make a service account in the Google Cloud console of that project (IAM & Admin, Service Accounts) with only the role
+   "Firebase Cloud Messaging API Admin", and a JSON key for it. This file is a secret. Open the dedicated project in Supabase,
+   go to Edge Functions, Secrets, and paste its content there as `FCM_SERVICE_ACCOUNT`. Do not put it in the project folder and
+   do not paste it in a chat. Then delete the file, and the old key when there was one.
 
-These steps are only needed for build step 5.
+The Edge Function itself is deployed with the release (`supabase/bootstrap/README.md`).
 
 ### 7.4 QR codes
 
@@ -239,7 +251,8 @@ The columns, steps and refusals are in `DATA_MODEL.md` 9.10.
 | `visit_plans` | The plan and its version | Both | With the visit |
 | `visit_progress` | Exercise, set and state per person | Both | Deleted when both are done, or by the next step of anybody a day later |
 | `visit_changes` | Swaps and skips, and the answer | Both | Same |
-| `push_registrations` (build step 5) | Firebase id per phone | You and the Edge Function | Until sign-out or expiry |
+| `push_registrations` | Google's id for each of your phones | You and the Edge Function | Until sign-out, or until there is no friend or open code any more; at most 270 days |
+| `visit_pushes` | That the other person was to be told about a visit, and when | The one who asked | Two days |
 
 Everything a person does is one insert, and a trigger in `fitness_private` applies it or refuses it. Entering a code is an
 insert into `friend_code_uses`: the trigger checks the code, writes the result in the same row and makes the friendship. That
@@ -308,6 +321,7 @@ Each step ends with something that works and is tested on its own.
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
    train together; news arrives when the app opens. **Built on 2026-12-30 and 31, and tested between two accounts on the local
    server, not yet between two phones.**
-5. **Push.** The Edge Function and Firebase. Needs section 7.3 from you.
+5. **Push.** The Edge Function and Firebase (7.3). **Built on 2026-12-31. The function is tested against the local server and the
+   app with a stand-in for Google; no message has gone through Google yet.**
 6. **In the gym.** Progress, swaps and skips. **Built on 2026-12-31, before the push messages, and tested between two accounts
    on the local server, not yet between two phones.**
