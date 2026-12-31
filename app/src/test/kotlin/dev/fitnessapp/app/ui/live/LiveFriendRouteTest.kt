@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.printToString
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.fitnessapp.app.together.TogetherPhone
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
@@ -50,6 +53,7 @@ class LiveFriendRouteTest {
     private val c get() = phone.c
     private lateinit var visit: String
     private lateinit var session: String
+    private lateinit var models: ViewModelStoreOwner
 
     /** Both have agreed and the user has just started. */
     private fun open() {
@@ -58,7 +62,10 @@ class LiveFriendRouteTest {
             phone.now = phone.ms("2026-12-01T12:00")
             session = VisitStart.session(c, phone.visit(visit))
         }
-        compose.setContent { FitnessTheme { LiveSessionRoute(c, session, onMinimise = {}, onFinished = {}, onAbandoned = {}) } }
+        compose.setContent {
+            models = LocalViewModelStoreOwner.current!!
+            FitnessTheme { LiveSessionRoute(c, session, onMinimise = {}, onFinished = {}, onAbandoned = {}) }
+        }
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -190,9 +197,12 @@ class LiveFriendRouteTest {
         log(a)
         beside { phone.sanne.sendChanges(visit, listOf(b, d).map { GymChange(FakeVisitServer.uuid(), ChangeKind.SKIP, slug(it)) }) }
         await("Skip them too")
-        // Logged from the notification, while the question is on the screen.
+        val vm = ViewModelProvider(models)[session, LiveSessionViewModel::class.java]
+        val both = vm.friend.ui.value!!.ask!!
+        both.rows.toSet() shouldBe setOf(b.id, d.id)
+        // Logged from the notification. The app soon asks about the other exercise only, but the tap can be quicker than that.
         log(b)
-        press("Skip them too")
+        vm.answerFriend(both, same = true)
         await("${name(d)} skipped")
         rowsNow().filter { it.status == "skipped" }.map { it.id } shouldBe listOf(d.id)
     }
