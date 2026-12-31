@@ -16,9 +16,10 @@ import java.time.ZoneId
 
 /**
  * A gym item the planner does not choose (8.2, 8.4): a logged session ([kind] `done`), a challenge session or test from
- * the calendar or `challenge.plan` (`challenge_session`, `test`), or a general gym event the user planned
- * (`planned_gym`). A future `planned_gym` is simulated as a general session of [plannedType] (every type when null,
- * "AUTO") within [budgetMin]; the other kinds act through [doses] (logged, or materialized for a challenge session).
+ * the calendar or `challenge.plan` (`challenge_session`, `test`), a general gym event the user planned (`planned_gym`), or
+ * what a joint plan made of a visit with a friend (`visit`, D171). A future `planned_gym` is simulated as a general session
+ * of [plannedType] (every type when null, "AUTO") within [budgetMin]. The other kinds are not simulated: their volume and
+ * doses are in the input already (logged, materialized for a challenge session, or planned for a visit).
  */
 data class FixedItem(
     val key: String,
@@ -38,12 +39,15 @@ data class FixedItem(
     /** The add-on slot after a future challenge session (C34), when the session offers one. */
     val addOn: AddOnSpec? = null,
 ) {
-    val general: Boolean get() = kind == KIND_DONE_GENERAL || kind == KIND_PLANNED_GYM
+    val general: Boolean get() = kind == KIND_DONE_GENERAL || kind == KIND_PLANNED_GYM || kind == KIND_VISIT
 
     companion object {
         const val KIND_CHALLENGE = "challenge_session"
         const val KIND_TEST = "test"
         const val KIND_PLANNED_GYM = "planned_gym"
+
+        /** The user's own exercises of a joint plan: the whole session, or with a [slot] the add-on after that challenge session. */
+        const val KIND_VISIT = "visit"
         const val KIND_DONE = "done"
         const val KIND_DONE_GENERAL = "done_general"
     }

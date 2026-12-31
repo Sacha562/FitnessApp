@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -191,14 +193,18 @@ fun LogChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, he
 /** A segmented single choice in one raised pill (the five-state preference, UX 13.4). */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(CircleShape).background(Fit.Raised).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier.fillMaxWidth().clip(CircleShape).background(Fit.Raised).padding(4.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape).background(if (on) Fit.Accent else Color.Transparent)
+                Modifier.weight(1f).heightIn(min = 44.dp).fillMaxHeight().clip(CircleShape).background(if (on) Fit.Accent else Color.Transparent)
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(o) }),
                 contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = MaterialTheme.typography.labelMedium, color = if (on) Fit.OnAccent else Fit.Ink, maxLines = 1, softWrap = false) }
+            ) {
+                // Two words go below each other when the text is large; one word is never broken.
+                val words = ' ' in label(o)
+                Text(label(o), style = MaterialTheme.typography.labelMedium, color = if (on) Fit.OnAccent else Fit.Ink, textAlign = TextAlign.Center, maxLines = if (words) 2 else 1, softWrap = words)
+            }
         }
     }
 }
@@ -284,6 +290,7 @@ fun FitTextField(
     enabled: Boolean = true,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
@@ -293,7 +300,7 @@ fun FitTextField(
         value = value, onValueChange = onValueChange, modifier = modifier,
         label = label?.let { { Text(it) } }, placeholder = placeholder?.let { { Text(it) } },
         singleLine = singleLine, minLines = minLines, enabled = enabled, isError = isError,
-        keyboardOptions = keyboardOptions, visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, visualTransformation = visualTransformation,
         leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText,
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(

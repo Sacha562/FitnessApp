@@ -106,8 +106,10 @@ class ChallengeSessionRepository(
      * materialized twice: the second pass carries TIME-1's estimate of the first, so the plan knows its add-on capacity
      * (CHALLENGE_ENGINE 6.9, D62).
      */
-    suspend fun materialize(enrollmentId: String, slot: String, date: LocalDate, eventMin: Int? = null): SessionPlan {
-        val f = challenges.folded(enrollmentId)
+    suspend fun materialize(enrollmentId: String, slot: String, date: LocalDate, eventMin: Int? = null): SessionPlan = materialize(challenges.folded(enrollmentId), slot, date, eventMin)
+
+    /** The same for a given state of the enrollment, such as the one expected next week. */
+    suspend fun materialize(f: FoldedEnrollment, slot: String, date: LocalDate, eventMin: Int? = null): SessionPlan {
         val input = MaterializeInput(slot, date, f.state, facts.facts(f.def, f.state), catalog.doc, changeoverMin = changeoverMin, bookedMin = eventMin)
         val first = Materializer.materialize(f.def, params, input)
         val model = catalogModel?.invoke() ?: return first

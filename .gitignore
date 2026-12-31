@@ -9,6 +9,10 @@ local.properties
 *.jks
 *.keystore
 *.p12
+# Google's files for push messages (D173): the app's three values go to local.properties, the key only to Supabase
+google-services.json
+*firebase-adminsdk*.json
+*service-account*.json
 # Python (tools/)
 __pycache__/
 # IDE

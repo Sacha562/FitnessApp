@@ -63,6 +63,10 @@ import dev.fitnessapp.app.ui.you.ReliabilityRoute
 import dev.fitnessapp.app.ui.you.YouRoute
 import dev.fitnessapp.app.ui.exercises.ExerciseDetailRoute
 import dev.fitnessapp.app.ui.exercises.ExercisesRoute
+import dev.fitnessapp.app.ui.friends.AddFriendRoute
+import dev.fitnessapp.app.ui.friends.FriendAccess
+import dev.fitnessapp.app.ui.friends.FriendsRoute
+import dev.fitnessapp.app.ui.together.VisitRoute
 import dev.fitnessapp.app.ui.history.HistoryRoute
 import dev.fitnessapp.app.ui.history.SessionDetailRoute
 import dev.fitnessapp.app.session.SessionService
@@ -134,8 +138,9 @@ fun AppRoot(c: AppContainer, route: MutableStateFlow<Routes.Target?>) {
     }
 }
 
+/** The main app behind the gates: its tabs, and the pages on top of them. */
 @Composable
-private fun MainNav(
+internal fun MainNav(
     c: AppContainer, appVm: AppViewModel, route: MutableStateFlow<Routes.Target?>, overlay: Boolean, mode: AccountMode, moved: Boolean,
     signedOut: Boolean,
 ) {
@@ -145,46 +150,54 @@ private fun MainNav(
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // A day tapped in Today's week strip: the Plan tab opens at that week with the day marked (UX 9.7, D82, D114).
     var weekFocus by remember { mutableStateOf<java.time.LocalDate?>(null) }
+    // "Start with Sanne" on the page of a visit: Today starts it, as every session (UX 28.4).
+    var startVisit by remember { mutableStateOf<String?>(null) }
     val pending by route.collectAsState()
     val scope = rememberCoroutineScope()
 
+    /** Opens [k]. A page is never open twice: one that lies below comes up. */
     fun push(k: AppKey) {
-        if (backStack.lastOrNull() != k) backStack.add(k)
+        if (backStack.lastOrNull() == k) return
+        backStack.remove(k)
+        backStack.add(k)
     }
 
     fun pop() {
         if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
-    // An open session always comes back to the front after a restart (UX 11.15 "Restored").
+    // After a restart an open session comes back to the front (UX 3.4), under the page that a notification asks for.
+    var started by remember { mutableStateOf(false) }
     LaunchedEffect(pending) {
+        val target = pending // a delegated property does not smart-cast
         val active = c.sessionRepository.observeActiveOnce()
-        when (pending) {
+        val session = active?.let(::sessionKey)
+        if (!started && session != null && session !in backStack && target != Routes.Target.CurrentSession) {
+            push(session)
+            restored(c, active.id)
+        }
+        started = true
+        when (target) {
+            null, Routes.Target.Today -> {}
             Routes.Target.DataSync -> push(AppKey.DataSync)
-            Routes.Target.CurrentSession, null -> active?.let { a ->
-                val key = sessionKey(a)
-                if (key !in backStack) {
-                    push(key)
-                    if (pending == null) restored(c, a.id) else c.sessionEvent(a.id, "session_resumed", mapOf("via" to "notification"))
-                } else if (pending != null) {
-                    push(key)
-                }
+            Routes.Target.CurrentSession -> if (session != null) {
+                if (session !in backStack) c.sessionEvent(active.id, "session_resumed", mapOf("via" to "notification"))
+                push(session)
             }
             // N-HABIT Start (ANDROID.md 17): the habit's home mini-session; an open session wins.
             is Routes.Target.Habit -> {
-                val p = pending as Routes.Target.Habit // a delegated property does not smart-cast
                 c.reminders.action("start")
-                val id = active?.id ?: runCatching {
+                val key = session ?: runCatching {
                     val now = java.time.Instant.now()
                     val day = HabitDays.of(c, dev.fitnessapp.algo.core.clock.Week.localDate(now, ChallengeWeek.ZONE), now) ?: error("no running challenge")
-                    c.challengeSessions.startHabit(day, p.habitId, "notification").also { dev.fitnessapp.app.session.SessionService.start(c.appContext) }
-                }.getOrNull()
-                id?.let { push(AppKey.LiveSession(it)) }
+                    c.challengeSessions.startHabit(day, target.habitId, "notification").also { dev.fitnessapp.app.session.SessionService.start(c.appContext) }
+                }.getOrNull()?.let(AppKey::LiveSession)
+                key?.let(::push)
             }
             Routes.Target.Update -> c.updates.checkNow()
             // N-PROGRAM-UPDATE (D145): the challenge's dashboard.
-            is Routes.Target.Challenge -> push(AppKey.ChallengeDashboard((pending as Routes.Target.Challenge).enrollmentId))
-            Routes.Target.Today -> {}
+            is Routes.Target.Challenge -> push(AppKey.ChallengeDashboard(target.enrollmentId))
+            is Routes.Target.Visit -> push(AppKey.Visit(target.visitId))
         }
         route.value = null
     }
@@ -204,6 +217,20 @@ private fun MainNav(
     fun openSignIn() {
         appVm.clearError()
         push(AppKey.SignIn)
+    }
+
+    // Whether this phone can have friends: they need an account that syncs with this build's server (UX 28.2).
+    val access = when {
+        mode == AccountMode.LOCAL || moved -> FriendAccess.NO_ACCOUNT
+        signedOut -> FriendAccess.SIGNED_OUT
+        !syncing -> FriendAccess.OFF
+        else -> FriendAccess.OK
+    }
+
+    /** "With a friend" (UX 28.3): a new invite, for [date] when it was opened from a day; somebody without friends adds one first. */
+    fun invite(date: java.time.LocalDate?) {
+        push(AppKey.Visit(date = date?.toString()))
+        if (access == FriendAccess.OK) scope.launch { if (c.db.friends().all().isEmpty()) push(AppKey.AddFriend) }
     }
 
     fun openSession(id: String, via: String) {
@@ -241,11 +268,13 @@ private fun MainNav(
                             onOpenWeek = { d -> weekFocus = d; tab = Tab.PLAN },
                             onSignIn = { openSignIn() }, onOpenChallenges = { push(AppKey.Challenges) },
                             syncing = syncing, moved = moved, onSetUpAccount = appVm::openMove, signedOut = signedOut,
+                            onInvite = { invite(it) }, onOpenVisit = { push(AppKey.Visit(it)) }, startVisit = startVisit, onStartUsed = { startVisit = null },
                         )
                         Tab.GOALS -> dev.fitnessapp.app.ui.week.GoalsRoute(c, m, onSetGoals = { push(AppKey.Preferences) })
                         Tab.PLAN -> dev.fitnessapp.app.ui.week.PlanRoute(
                             c, m, onOpenCalendars = { push(AppKey.Calendars) },
                             onOpenToday = { tab = Tab.TODAY }, focus = weekFocus, onFocusUsed = { weekFocus = null },
+                            onInvite = { invite(it) }, onOpenVisit = { push(AppKey.Visit(it)) },
                         )
                         Tab.EXERCISES -> ExercisesRoute(c, m, onOpen = { push(AppKey.ExerciseDetail(it, "list")) }, onCreate = { push(AppKey.CustomExercise(it)) })
                         Tab.SETTINGS -> YouRoute(
@@ -253,6 +282,7 @@ private fun MainNav(
                             onReliability = { push(AppKey.Reliability) }, onHistory = { push(AppKey.History) }, onCalendars = { push(AppKey.Calendars) },
                             onPreferences = { push(AppKey.Preferences) }, onPrompts = { push(AppKey.Prompts) }, onProgress = { push(AppKey.Progress) },
                             onChallenges = { push(AppKey.Challenges) }, onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
+                            onFriends = { push(AppKey.Friends) },
                         )
                     }
                 }
@@ -318,6 +348,25 @@ private fun MainNav(
             entry<AppKey.Prompts> { dev.fitnessapp.app.ui.you.PromptsRoute(c, onBack = { pop() }) }
             entry<AppKey.Progress> { dev.fitnessapp.app.ui.you.ProgressRoute(c, onBack = { pop() }) }
             entry<AppKey.History> { HistoryRoute(c, onBack = { pop() }, onOpen = { push(AppKey.SessionDetail(it)) }) }
+            entry<AppKey.Friends> {
+                FriendsRoute(
+                    c, access, onBack = { pop() }, onAdd = { push(AppKey.AddFriend) }, onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
+                    onInvite = { invite(null) }, onOpenVisit = { push(AppKey.Visit(it)) },
+                )
+            }
+            entry<AppKey.AddFriend> { AddFriendRoute(c, onClose = { pop() }) }
+            entry<AppKey.Visit> { k ->
+                VisitRoute(
+                    c, k.visitId, k.date?.let(java.time.LocalDate::parse), access, onClose = { pop() }, onAddFriend = { push(AppKey.AddFriend) },
+                    onSetUpAccount = appVm::openMove, onSignIn = { openSignIn() },
+                    onStart = { id ->
+                        while (backStack.size > 1) pop()
+                        tab = Tab.TODAY
+                        startVisit = id
+                    },
+                    onOpenSession = { openSession(it, "visit") },
+                )
+            }
             entry<AppKey.SessionDetail> { k ->
                 SessionDetailRoute(
                     c, k.sessionId, onBack = { pop() },
@@ -386,6 +435,9 @@ private fun screenName(k: AppKey?, tab: Tab): String = when (k) {
     AppKey.Prompts -> "you.prompts"
     AppKey.Progress -> "you.progress"
     AppKey.History -> "you.history"
+    AppKey.Friends -> "you.friends"
+    AppKey.AddFriend -> "you.friends.add"
+    is AppKey.Visit -> "together.invite"
     is AppKey.SessionDetail -> "you.session_detail"
     is AppKey.ExerciseDetail -> "exercises.detail"
     is AppKey.CustomExercise -> "exercises.custom"

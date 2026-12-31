@@ -1,5 +1,7 @@
 package dev.fitnessapp.app.planning
 
+import dev.fitnessapp.algo.accounting.readiness.Dose
+import dev.fitnessapp.algo.accounting.readiness.Readiness
 import dev.fitnessapp.algo.accounting.setcredit.CreditSet
 import dev.fitnessapp.algo.accounting.setcredit.CreditedSet
 import dev.fitnessapp.algo.accounting.setcredit.SetCredit
@@ -48,6 +50,10 @@ object PlanningFacts {
         }
         return out
     }
+
+    /** How recovered each group is at [at] by the sets logged until then (4.2). */
+    suspend fun readiness(c: AppContainer, at: Instant): Map<String, Double> =
+        Readiness.evaluate(credited(c, at).filter { !it.set.ts.isAfter(at) }.map { Dose.of(it.credit, it.set.ts) }, at, null, null, c.params.fork()).r
 
     fun creditSet(r: SetLogEntity, slug: String): CreditSet = CreditSet(
         id = r.id, sessionId = r.session_id, exerciseSlug = slug, side = r.side, setKind = r.set_kind, completed = true,

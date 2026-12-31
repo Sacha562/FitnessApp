@@ -9,6 +9,7 @@ import dev.fitnessapp.algo.planning.weekplan.PlanDay
 import dev.fitnessapp.algo.planning.weekplan.PlanItem
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
+import dev.fitnessapp.app.together.PlannedVisit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -17,15 +18,19 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** What Today's one card is about (UX 9.3, D166). */
-enum class TodayKind { LOADING, SETUP, ERROR, LIVE, DONE, TEST, TRAIN, OPTION, REST, PLANNED_REST }
+enum class TodayKind { LOADING, SETUP, ERROR, LIVE, DONE, TEST, TRAIN, VISIT, OPTION, REST, PLANNED_REST }
 
 /** How strongly the app stands behind the main button: do this, your call, against the plan (D166 (2)). */
 enum class StartWeight { FILLED, TONAL, TEXT }
 
-/** What the main button does: [SHEET] opens the Change sheet, [SLOT] and [TEST] start the challenge's own session. */
-enum class StartAction { NONE, RESUME, GENERAL, SLOT, TEST, SHEET, GOALS }
+/**
+ * What the main button does: [SHEET] opens the Change sheet, [SLOT] and [TEST] start the challenge's own session, and [VISIT]
+ * starts the user's session of the visit with a friend.
+ */
+enum class StartAction { NONE, RESUME, GENERAL, SLOT, TEST, VISIT, SHEET, GOALS }
 
-enum class PillTone { PLAIN, ACCENT, SAFETY }
+/** [FRIEND] is for what a friend does. */
+enum class PillTone { PLAIN, ACCENT, SAFETY, FRIEND }
 
 data class HeroPill(val text: String, val tone: PillTone = PillTone.PLAIN)
 
@@ -50,7 +55,29 @@ data class TodayHero(
     val canChange: Boolean = false,
     /** The day before a test (REST_BEFORE and the safety rests): training breaks a rule of the challenge. */
     val hard: Boolean = false,
+    /** The chip that opens the visit with a friend, on a card whose button belongs to that visit. */
+    val visit: String? = null,
 )
+
+/** The gym visit with a friend that is today (UX 28.5). */
+data class TodayVisit(
+    val friend: String,
+    val start: Instant,
+    val minutes: Int,
+    /** The user's own half of the joint plan, null while there is none that counts, and its name. */
+    val plan: PlanUi? = null,
+    val title: String = "",
+    /** Why there is no plan. */
+    val note: String? = null,
+    /** A challenge session stays in it. */
+    val stays: Boolean = false,
+    /** The friend has begun. */
+    val started: Boolean = false,
+    /** The day has become the test day or the rest day before it (`VisitDay.closed`). */
+    val closed: Boolean = false,
+) {
+    val end: Instant get() = start.plusSeconds(minutes * 60L)
+}
 
 /** A session that runs or was finished today. */
 data class SessionFacts(
@@ -120,6 +147,11 @@ data class TodayInputs(
     /** This week's plan and next week's, in order. */
     val weeks: List<WeekPlan> = emptyList(),
     val groupLabel: (String) -> String = { it },
+    /** The agreed visits with friends (D172). */
+    val visits: List<PlannedVisit> = emptyList(),
+    /** Today's visit while the user has not trained it, and whether the visits have been read. */
+    val visit: TodayVisit? = null,
+    val visitRead: Boolean = true,
 )
 
 /**
@@ -146,7 +178,8 @@ object UiToday {
     /** The card without the user's own choice. */
     private fun base(i: TodayInputs): TodayHero {
         val slot = i.slot
-        if (!i.challengeRead) return TodayHero(TodayKind.LOADING, "")
+        if (!i.challengeRead || !i.visitRead) return TodayHero(TodayKind.LOADING, "")
+        visit(i)?.let { return visitHero(it, i) }
         if (slot != null && !slot.done) return slotHero(slot, i)
         val st = i.card?.state
         val planned = st == CardState.PLANNED || st == CardState.PLANNED_BUT_REST
@@ -175,6 +208,32 @@ object UiToday {
     private fun error() = TodayHero(
         TodayKind.ERROR, "No suggestion", reason = "Couldn't work one out. You can still train.", button = "Choose a session", action = StartAction.SHEET,
     )
+
+    /** The visit the card is about. A test and the rest day before it go first, and without the challenge its rules are unknown. */
+    private fun visit(i: TodayInputs): TodayVisit? = i.visit?.takeIf { !it.closed && !i.challengeFailed && !(i.slot?.test == true && !i.slot.done) }
+
+    /** The visit with a friend (UX 28.5): the user's half of the joint plan, or until there is one their own session at that time. */
+    private fun visitHero(v: TodayVisit, i: TodayInputs): TodayHero {
+        val c = i.card
+        val slot = i.slot?.takeIf { v.stays && !it.done }
+        if (v.plan == null && slot == null && c == null && !i.failed) return TodayHero(TodayKind.LOADING, "")
+        val own = if (v.plan != null) null else if (slot != null) slotHero(slot, i) else if (c?.primary != null) optionHero(TodayKind.VISIT, i, null) else null
+        val minutes = if (v.plan != null) v.minutes else if (slot != null) slot.minutes else if (own != null) i.built?.minutes ?: UiTrim.minutes(c!!.primary!!.estMinutes) else null
+        return TodayHero(
+            TodayKind.VISIT, if (v.plan != null) v.title else own?.title ?: "Gym",
+            listOfNotNull(HeroPill(atPill(v.start, v.end, i)), if (v.started) HeroPill("${v.friend} has started", PillTone.FRIEND) else null),
+            facts = withFriend(v, minutes), reason = if (v.plan != null) v.plan.sentence else v.note,
+            exercises = v.plan?.rows?.map { HeroLine(it.name) } ?: own?.exercises.orEmpty(),
+            // Nothing to begin with: the user chooses.
+            button = if (v.plan == null && own == null) "Choose a session" else "Start with ${v.friend}",
+            // Without a plan the engine's advice to rest stands, but two people have agreed to go.
+            weight = if (v.plan == null && slot == null && c?.state == CardState.PLANNED_BUT_REST) StartWeight.TONAL else StartWeight.FILLED,
+            action = if (v.plan == null && own == null) StartAction.SHEET else StartAction.VISIT, canChange = true,
+            visit = if (v.plan != null) "See the plan" else "Open the visit",
+        )
+    }
+
+    private fun withFriend(v: TodayVisit, minutes: Int?): String = "With ${v.friend}" + (minutes?.let { " · ~$it min" } ?: "")
 
     private fun slotHero(s: SlotFacts, i: TodayInputs): TodayHero = TodayHero(
         if (s.test) TodayKind.TEST else TodayKind.TRAIN, s.name, listOfNotNull(s.start?.let { HeroPill(atPill(it, it.plusSeconds(60L * (s.minutes ?: 0)), i)) }),
@@ -231,9 +290,15 @@ object UiToday {
 
     /**
      * The user's own choice on top of [base]: it keeps the planned gym time of a general day, and is "Your choice" next to
-     * a challenge session, which keeps its own. The button turns grey when the app advises against it.
+     * a challenge session, which keeps its own. The button turns grey when the app advises against it. In a visit without a plan
+     * it is what the user does there; a plan for two stays, and gets a line of its own on Today.
      */
     private fun own(base: TodayHero, o: OwnFacts, i: TodayInputs): TodayHero {
+        val visit = visit(i)?.takeIf { base.kind == TodayKind.VISIT }
+        if (visit != null && visit.plan == null && !(visit.stays && i.slot?.done == false)) return base.copy(
+            title = o.title, facts = withFriend(visit, o.built?.minutes), reason = o.warning?.text ?: visit.note, exercises = o.built?.exercises.orEmpty().map { HeroLine(it) },
+            button = "Start with ${visit.friend}", weight = if (o.warning != null) StartWeight.TONAL else StartWeight.FILLED, action = StartAction.VISIT,
+        )
         val rest = base.kind == TodayKind.REST || base.kind == TodayKind.PLANNED_REST
         val at = i.today?.planned?.takeIf { it.kind == "general" }
         val slotOpen = i.slot?.takeIf { !it.done }
@@ -355,17 +420,21 @@ object UiToday {
 
     // ---- Coming sessions and the week strip ----
 
-    private val COMING_KINDS = setOf(FixedItem.KIND_CHALLENGE, FixedItem.KIND_TEST, FixedItem.KIND_PLANNED_GYM, WeeklyPlanner.KIND_RECOMMENDED)
+    private val COMING_KINDS = setOf(FixedItem.KIND_CHALLENGE, FixedItem.KIND_TEST, FixedItem.KIND_PLANNED_GYM, FixedItem.KIND_VISIT, WeeklyPlanner.KIND_RECOMMENDED)
+
+    /** What a visit adds after the challenge session that stays in it is no session of its own. */
+    private fun addsToSession(x: PlanItem) = x.kind == FixedItem.KIND_VISIT && x.slot != null
 
     /** The next sessions of the coming six days, at most [COMING]. */
     internal fun coming(i: TodayInputs): List<ComingLine> {
         val today = i.now.atZone(i.zone).toLocalDate()
         return i.weeks.flatMap { it.days }.filter { it.date.isAfter(today) && it.date.isBefore(today.plusDays(7)) }
-            .flatMap { d -> d.items.filter { it.kind == FixedItem.KIND_TEST || (it.kind in COMING_KINDS && d.status != "blocked") }.map { d.date to it } }
+            .flatMap { d -> d.items.filter { it.kind == FixedItem.KIND_TEST || (it.kind in COMING_KINDS && !addsToSession(it) && d.status != "blocked") }.map { d.date to it } }
             .sortedBy { it.second.start }.take(COMING)
             .map { (d, x) ->
                 val day = if (d == today.plusDays(1)) "Tomorrow" else d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-                ComingLine(itemName(x), day + " " + time(x.start, i.zone))
+                val visit = i.visits.firstOrNull { it.has(x) && it.date(i.zone) == d }
+                ComingLine(visit?.let(SessionNames::visit) ?: itemName(x), day + " " + time(x.start, i.zone))
             }
     }
 
@@ -385,7 +454,7 @@ object UiToday {
             trained || kinds.any { it == FixedItem.KIND_DONE || it == FixedItem.KIND_DONE_GENERAL } -> StripMark.DONE
             FixedItem.KIND_TEST in kinds -> StripMark.TEST
             d.status == "blocked" -> StripMark.REST
-            kinds.any { it == FixedItem.KIND_CHALLENGE || it == FixedItem.KIND_PLANNED_GYM } -> StripMark.PLANNED
+            kinds.any { it == FixedItem.KIND_CHALLENGE || it == FixedItem.KIND_PLANNED_GYM || it == FixedItem.KIND_VISIT } -> StripMark.PLANNED
             WeeklyPlanner.KIND_RECOMMENDED in kinds -> StripMark.SUGGESTED
             else -> StripMark.REST
         }
@@ -413,11 +482,19 @@ object UiToday {
     }
 
     /**
-     * The sessions the Change sheet offers: today's challenge session, or the engine's options with its choice first. None
-     * when the challenge could not be read, as on the card (UX 9.9): the options may miss its rules.
+     * The sessions the Change sheet offers: the plan with a friend first, then today's challenge session, or the engine's
+     * options with its choice first. None when the challenge could not be read, as on the card (UX 9.9): the options may miss
+     * its rules.
      */
     fun suggestions(i: TodayInputs): List<Suggestion> {
         if (i.challengeFailed) return emptyList()
+        val visit = visit(i)?.takeIf { it.plan != null } ?: return options(i)
+        val first = Suggestion("visit", "With ${visit.friend}", visit.minutes)
+        // The challenge session that stays is part of the plan.
+        return if (visit.stays) listOf(first) else (listOf(first) + options(i)).take(COMING)
+    }
+
+    private fun options(i: TodayInputs): List<Suggestion> {
         val slot = i.slot
         if (slot != null && !slot.done) return if (slot.test) emptyList() else listOf(Suggestion("slot", slot.name, slot.minutes))
         val c = i.card ?: return emptyList()

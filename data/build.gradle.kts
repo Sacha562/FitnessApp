@@ -6,7 +6,8 @@ plugins {
 android {
     namespace = "dev.fitnessapp.data"
     // MigrationTestHelper reads the exported schemas as assets (ANDROID.md 8.5).
-    sourceSets { named("test") { assets.directories.add("$projectDir/schemas") } }
+    // src/testShared is also compiled into the tests of :app (its build file).
+    sourceSets { named("test") { assets.directories.add("$projectDir/schemas"); kotlin.directories.add("$projectDir/src/testShared/kotlin") } }
 }
 
 dependencies {
@@ -33,9 +34,11 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.room.testing)
+    testImplementation(libs.work.testing)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.androidx.lifecycle.process)
 }
 
 // SyncEndToEndTest (ANDROID.md 21.6) talks to the local Supabase stack and is skipped without this property, which only

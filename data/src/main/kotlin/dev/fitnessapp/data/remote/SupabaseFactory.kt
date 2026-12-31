@@ -33,6 +33,9 @@ object SupabaseFactory {
             install(Auth) {
                 alwaysAutoRefresh = true
                 autoLoadFromStorage = true
+                // On, the library forgets the session while no screen of the app is open, and every request would fail then: the
+                // sync, and the news of a friend that a notification tells (ANDROID.md 10.1).
+                enableLifecycleCallbacks = false
                 auth()
             }
             install(Postgrest) {

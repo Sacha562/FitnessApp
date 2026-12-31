@@ -150,6 +150,10 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
                     // D145: a newer definition version (or events that unblock one) applies itself, off the sync run.
                     appScope.launch { runCatching { challengeAutoUpdater.run("sync") } }
                 }
+                // What another phone of this account did can change what a visit's plan needs (D171).
+                visitSync.request()
+                // D173: the first pull of an account that has signed in; its friends are not known here before that.
+                appScope.launch { runCatching { push.settleOnce() } }
             },
             // D153: rows a late writer wrote with the id of a finished move upload under the new id.
             beforePush = { accountAdoption.sweep(account) },
@@ -246,6 +250,29 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
     val history: HistoryRepository by lazy { HistoryRepository(db, outbox, telemetry, writeContext, syncScheduler, sessionRepository) }
     val exports: ExportRepository by lazy {
         ExportRepository(db, outbox, telemetry, writeContext, syncScheduler, syncTables(db), { catalog.version }, { listOf(PARAMS_VERSION) })
+    }
+    /** Friends (D170): the list, the own code and a friend's code. */
+    val friends: dev.fitnessapp.data.together.FriendsRepository by lazy {
+        dev.fitnessapp.data.together.FriendsRepository(db, friendsRemote(), telemetry, writeContext, syncScheduler)
+    }
+    /** The server's side of the friends; a test sets its own before anything uses [friends]. */
+    @androidx.annotation.VisibleForTesting
+    internal var friendsRemote: () -> dev.fitnessapp.data.together.FriendsRemote = { dev.fitnessapp.data.together.PostgrestFriendsRemote { supabase } }
+    /** The server's side of the visits; a test sets its own before anything uses [visits]. */
+    @androidx.annotation.VisibleForTesting
+    internal var visitsRemote: () -> dev.fitnessapp.data.together.VisitsRemote = { dev.fitnessapp.data.together.PostgrestVisitsRemote { supabase } }
+    /** Visits with friends (D171): the steps to agree on one, and the phone's copy. */
+    val visits: dev.fitnessapp.data.together.VisitsRepository by lazy {
+        dev.fitnessapp.data.together.VisitsRepository(db, visitsRemote(), telemetry, writeContext, syncScheduler)
+    }
+    /** What follows from the visits: the joint plan, the week and the calendar (D171, D172). */
+    val visitSync: dev.fitnessapp.app.together.VisitSync by lazy { dev.fitnessapp.app.together.VisitSync(this) }
+    /** Push messages about the visits (D173): where they go, and what they show. */
+    val push: dev.fitnessapp.app.push.Push by lazy { newPush() }
+    /** Google and the server behind [push]; a test sets its own before anything uses it. */
+    @androidx.annotation.VisibleForTesting
+    internal var newPush: () -> dev.fitnessapp.app.push.Push = {
+        dev.fitnessapp.app.push.Push(this, dev.fitnessapp.app.push.FirebaseGateway(context), dev.fitnessapp.data.together.SupabasePushRemote { supabase })
     }
     val settings: LocalSettings by lazy { LocalSettings(context) }
 
@@ -381,7 +408,7 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
 
     companion object {
         /** The bundled params version (ALGORITHMS A8.1); the export lists it in `params_versions`. */
-        const val PARAMS_VERSION = "1.0.10"
+        const val PARAMS_VERSION = "1.0.11"
 
         /** C49: the profile default changeover (minutes) that add-on capacity and validation V13 use. */
         const val CHANGEOVER_MIN = 5

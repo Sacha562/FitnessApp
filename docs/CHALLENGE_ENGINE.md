@@ -1895,6 +1895,10 @@ A challenge session can carry a general block at its end:
   muscles lats, biceps, forearms); `forbidSessionTags`; exercises with `gripDemand > maxGripDemand`
   excluded; at most `maxSets` sets (OAP: 6 after C, 4 after A); every set at RIR >= `minRir` (2); no
   general warm-up (specific warm-up sets only, C34).
+- These rules go by the slot of the session itself, never by the day the week plan has for that slot. The
+  user can train a slot earlier or later than planned, and without a calendar event the plan no longer has
+  a slot whose suggested time is less than `challenge.plan.lead_min` away (7.3), also while that session is
+  going on.
 - B and TEST have no add-on slot (OAP: B already contains rows and dips).
 - The add-on block is a `general_block` in the same `workout_sessions` row; its own recommendation
   snapshot and rest timers; its sets never count for challenge rules (`valid()` reads only challenge

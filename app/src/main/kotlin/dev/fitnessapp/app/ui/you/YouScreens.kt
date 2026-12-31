@@ -91,6 +91,7 @@ fun YouRoute(
     onChallenges: () -> Unit = {},
     onSetUpAccount: () -> Unit = {},
     onSignIn: () -> Unit = {},
+    onFriends: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val app by appVm.state.collectAsState()
@@ -104,6 +105,7 @@ fun YouRoute(
         }.getOrNull()
     }
     val history by remember { c.history.observeHistory() }.collectAsState(initial = emptyList())
+    val friends by remember { c.friends.observe() }.collectAsState(initial = emptyList())
     val syncState by c.sync.state.collectAsState()
     val outbox by c.sync.observeOutbox().collectAsState(initial = 0 to null)
     val dead by c.sync.observeDeadLetters().collectAsState(initial = 0)
@@ -128,6 +130,8 @@ fun YouRoute(
             )
             TileDivider(Modifier.padding(horizontal = 10.dp))
             NavRow("Challenges", challenge ?: "Browse challenges", onChallenges)
+            TileDivider(Modifier.padding(horizontal = 10.dp))
+            NavRow("Friends", friendsSubtitle(friends.size), onFriends)
         }
         Tile(spacing = 0.dp, padding = PaddingValues(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 6.dp)) {
             TileLabel("App", Modifier.padding(start = 10.dp, bottom = 4.dp))
@@ -251,6 +255,13 @@ internal fun dataSyncSubtitle(syncing: Boolean, dead: Int, pending: PendingStatu
     pending is PendingStatus.Offline -> "Offline · ${pending.count} saved on this phone"
     pending is PendingStatus.Long -> "Upload retrying · oldest ${pending.oldestAgeH} h"
     else -> "Everything uploaded"
+}
+
+/** The Friends row's line (UX 28.2). */
+internal fun friendsSubtitle(n: Int): String = when (n) {
+    0 -> "Add a friend"
+    1 -> "1 friend"
+    else -> "$n friends"
 }
 
 @Composable

@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Schedule
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -51,6 +54,8 @@ import dev.fitnessapp.app.planning.PromptPlans
 import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.session.SessionService
+import dev.fitnessapp.app.together.DayVisit
+import dev.fitnessapp.app.together.VisitStart
 import dev.fitnessapp.app.ui.common.FitTextField
 import dev.fitnessapp.app.ui.common.showUndo
 import dev.fitnessapp.app.ui.you.ProgressData
@@ -67,6 +72,7 @@ import dev.fitnessapp.app.uidet.TodayKind
 import dev.fitnessapp.app.uidet.UiProgress
 import dev.fitnessapp.app.uidet.UiToday
 import dev.fitnessapp.app.uidet.UiTrim
+import dev.fitnessapp.app.uidet.UiVisit
 import dev.fitnessapp.data.db.Scaled
 import dev.fitnessapp.data.db.entity.SetLogEntity
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
@@ -76,6 +82,7 @@ import dev.fitnessapp.data.sync.PendingStatus
 import dev.fitnessapp.data.sync.SyncState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -88,8 +95,9 @@ import java.time.temporal.ChronoUnit
 private enum class TodaySheet { NONE, CHANGE, CUSTOM, REPEAT, TIMES }
 
 /**
- * Today (UX 9, D22, D166): gathers the planner's card, the challenge's day, the running or finished session and the
- * user's own choice, and lets [UiToday] turn them into the one card and its button ([TodayContent]).
+ * Today (UX 9, D22, D166): gathers the planner's card, the challenge's day, the running or finished session, the visit with a
+ * friend and the user's own choice, and lets [UiToday] turn them into the one card and its button ([TodayContent]).
+ * [startVisit] is the visit whose page asked to start it: every session starts from here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +107,7 @@ fun TodayRoute(
     onOpenReliability: () -> Unit = {}, onOpenEquipment: () -> Unit = {}, onSetGoals: () -> Unit = {},
     onOpenWeek: (LocalDate) -> Unit = {}, onSignIn: () -> Unit = {}, onOpenChallenges: () -> Unit = {},
     syncing: Boolean = true, moved: Boolean = false, onSetUpAccount: () -> Unit = {}, signedOut: Boolean = false,
+    onInvite: (LocalDate) -> Unit = {}, onOpenVisit: (String) -> Unit = {}, startVisit: String? = null, onStartUsed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,6 +126,9 @@ fun TodayRoute(
     val goals by remember { c.goals.observe() }.collectAsState(initial = null)
     val profile by remember { c.profiles.observe() }.collectAsState(initial = null)
     val calendar by c.calendar.snapshot.collectAsState()
+    val visits by remember { c.visits.observe() }.collectAsState(initial = null)
+    val friends by remember { c.friends.observe() }.collectAsState(initial = null)
+    val visitStatus by c.visitSync.status.collectAsState()
 
     val vm: TodayChallengeViewModel = viewModel(key = "today_challenge", factory = viewModelFactory { initializer { TodayChallengeViewModel(c) } })
     val challenge by vm.ui.collectAsState()
@@ -135,6 +147,8 @@ fun TodayRoute(
     var mix by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var starting by remember { mutableStateOf(false) }
     var weighIn by remember { mutableStateOf(false) }
+    // "Start with Sanne" long before the agreed time: asked first, because it fixes the plan of both.
+    var early by remember { mutableStateOf(false) }
     // The readiness sheet of a general session (UX 16.3) with the start waiting behind it.
     var ready by remember { mutableStateOf<Pair<PreSheet, GeneralStart>?>(null) }
 
@@ -143,7 +157,7 @@ fun TodayRoute(
     var planFailed by remember { mutableStateOf(false) }
     var planTick by remember { mutableIntStateOf(0) }
     var readAt by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, goals, profile?.availability, chipMin, planTick, today) {
+    LaunchedEffect(active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, calendar.visits, goals, profile?.availability, chipMin, planTick, today) {
         // Planning a week can take long, so it waits for the first read of the inputs instead of running twice.
         if (recentRows == null || goals == null) return@LaunchedEffect
         val r = runCatching {
@@ -165,7 +179,21 @@ fun TodayRoute(
             if (plan === p) plan = p.withNext(next)
         }
     }
-    LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, planTick, today) { vm.refresh() }
+    LaunchedEffect(active?.id, recent.map { it.id + it.status }, calendar.anchors, calendar.visits, planTick, today) { vm.refresh() }
+    // Today's visits with friends, with their plans in words. While they are made again the card keeps what it has. It is about
+    // the one that the user asked to start, or else about the first.
+    var days by remember(today) { mutableStateOf<List<DayVisit>?>(null) }
+    var wanted by rememberForDay<String>(today)
+    val day = days?.let { all -> all.firstOrNull { it.visit.id == wanted } ?: all.firstOrNull() }
+    LaunchedEffect(visits, friends, active?.id, recentRows?.map { it.id + it.status }, calendar.anchors, calendar.visits, planTick, today) {
+        val all = visits ?: return@LaunchedEffect
+        val names = friends?.associate { it.friend_id to it.name } ?: return@LaunchedEffect
+        val r = withContext(Dispatchers.Default) { runCatching { DayVisit.all(c, all, names, today) } }
+        r.exceptionOrNull()?.let { if (it is CancellationException) throw it else android.util.Log.w("Today", "the visits of today failed", it) }
+        days = r.getOrDefault(emptyList())
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(day?.visit?.id) { if (day != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { c.visitSync.watch(MINUTE_MS) } }
     // The clock on the card (minutes of a running session, "still open") and a new day; back in the app after a while
     // everything is read again, so a build never starts from old readiness.
     LaunchedEffect(Unit) {
@@ -209,7 +237,8 @@ fun TodayRoute(
             }
             OwnFacts(ownTitle(p, plan), ownBuilt?.let(builds::facts), UiToday.pickWarning(risk, families))
         },
-        trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names,
+        trainedYesterday = gym.any { it.local_date == today.minusDays(1).toString() }, weeks = weeks, groupLabel = names, visits = calendar.visits,
+        visit = day?.facts(now, visitStatus), visitRead = days != null,
     )
     val hero = UiToday.hero(inputs)
     val hard = if (hero.hard) UiToday.hardBanner(plan?.options) else null
@@ -220,7 +249,8 @@ fun TodayRoute(
     /**
      * Starts a general session (an empty one, a Repeat or a built one, D62) and records the readiness sheet. An elbow
      * answer that switches a protocol on or off stops the start (UX 9.8, C33): the card then shows the message and the
-     * session that is left, built after the answer, and the user starts that one.
+     * session that is left, built after the answer, and the user starts that one. The plan with a friend stays what it is, or
+     * nothing starts.
      */
     fun launchGeneral(g: GeneralStart, s: PreSheet?, a: PreAnswers) {
         starting = true
@@ -230,10 +260,17 @@ fun TodayRoute(
             if (elbow?.modeChanged == true) {
                 modeTick++
                 planTick++
+                if (g.visit != null) c.visitSync.request(0)
                 starting = false
                 return@launch
             }
-            val id = if (g.built != null) {
+            val plan = g.visit?.takeIf { g.built == null }
+            plan?.let { VisitStart.refusal(c, it) }?.let { refusal ->
+                vm.tell("info" to refusal)
+                starting = false
+                return@launch
+            }
+            suspend fun general(): String = if (g.built != null) {
                 val b = g.built
                 c.sessionRepository.startBuilt(c.params, SessionBuild.items(c, b.result), SessionBuild.families(b.result, c, b.pick), b.budgetMin, b.budgetSource)
                     .also { (sid, blockId) ->
@@ -243,6 +280,10 @@ fun TodayRoute(
                     }.first
             } else {
                 c.sessionRepository.start(c.params, repeatOf = g.repeatOf)
+            }
+            // To its end, also when the user leaves Today: a session never stands without the visit it belongs to.
+            val id = withContext(NonCancellable) {
+                if (plan != null) VisitStart.session(c, plan.visit) else general().also { sid -> g.visit?.let { c.visitSync.started(it.visit.id, sid) } }
             }
             SessionService.start(context) // user action while the activity is resumed (ANDROID.md 11.3)
             starting = false
@@ -263,7 +304,8 @@ fun TodayRoute(
             if (anyway) runCatching { TodayPlans.action(c, "log_anyway", 0) }
             val s = runCatching {
                 withContext(Dispatchers.Default) {
-                    val fs = g.built?.let { PreSession.plannedFsOfBuilt(c, it.result) } ?: g.repeatOf?.let { PreSession.plannedFsOfSession(c, it) }.orEmpty()
+                    val fs = g.built?.let { PreSession.plannedFsOfBuilt(c, it.result) } ?: g.visit?.let { VisitStart.plannedFs(c, it.visit) }
+                        ?: g.repeatOf?.let { PreSession.plannedFsOfSession(c, it) }.orEmpty()
                     PreSheet(PromptPlans.plan(c, home = false, plannedFs = fs, elbowRequired = false), false, System.currentTimeMillis())
                 }
             }.getOrNull()
@@ -273,7 +315,7 @@ fun TodayRoute(
     }
 
     /** The card's general session, from the newest plan's facts; the builder's cache returns the build the card shows. */
-    fun startShown() {
+    fun startShown(visit: DayVisit? = null) {
         val pick = own ?: primary ?: return
         if (starting) return
         starting = true
@@ -287,11 +329,53 @@ fun TodayRoute(
                 return@launch
             }
             plan?.options?.let { o -> log("start", o.options.indexOfFirst { it.sessionType == (pick as? OwnPick.Type)?.code }.coerceAtLeast(0)) }
-            begin(GeneralStart(built = b))
+            begin(GeneralStart(built = b, visit = visit))
         }
     }
 
-    fun startSlot(slot: String) = vm.start(slot) { onOpenSession(it, false) }
+    fun startSlot(slot: String, visit: DayVisit? = null) = vm.start(slot, visit) { onOpenSession(it, false) }
+
+    /** "Start with Sanne" (UX 28.5): a last look at what the friend's phone sent, then the start of what the card shows. */
+    fun startDay() {
+        val shown = day ?: return
+        if (starting) return
+        starting = true
+        scope.launch {
+            val now = runCatching { VisitStart.look(c, shown) }.getOrNull()
+            starting = false
+            val slot = now?.slot
+            when {
+                now == null -> snackbar.showSnackbar(VisitStart.CHANGED)
+                slot != null -> startSlot(slot, now)
+                now.planned -> begin(GeneralStart(visit = now))
+                else -> startShown(now)
+            }
+        }
+    }
+
+    fun start() {
+        when (hero.action) {
+            StartAction.RESUME -> active?.let { SessionService.start(context); onOpenSession(it.id, true) }
+            StartAction.GENERAL -> startShown()
+            StartAction.SLOT -> challenge?.slotId?.let { startSlot(it) }
+            StartAction.TEST -> challenge?.let { onOpenTest(it.enrollmentId) }
+            StartAction.VISIT -> if (day?.early(c.clock.now(), c.platformConfig.togetherEarlyMin) == true) early = true else startDay()
+            StartAction.SHEET -> sheet = TodaySheet.CHANGE
+            StartAction.GOALS -> onSetGoals()
+            StartAction.NONE -> Unit
+        }
+    }
+    // Asked on the page of the visit: what the card is about, the user's own choice for today or another visit, makes way.
+    LaunchedEffect(startVisit, hero.kind, hero.action, ownCode, wanted) {
+        if (startVisit == null) return@LaunchedEffect
+        if (ownCode != null || wanted != startVisit) {
+            ownCode = null
+            wanted = startVisit
+        } else if (hero.kind != TodayKind.LOADING) {
+            onStartUsed()
+            if (hero.kind == TodayKind.VISIT && day?.visit?.id == startVisit) start()
+        }
+    }
 
     /** "Add to calendar" (UX 9.3, D82 (3)): today's recommended session into the calendar, with Undo. */
     fun planIt(p: TodayPlan, item: PlanItem) {
@@ -323,6 +407,13 @@ fun TodayRoute(
         messages = listOfNotNull(
             challengeNotice?.let { (kind, text) -> MessageUi(text, kind == "stop" || kind == "warn", vm::dismissNotice) },
         ),
+        // A visit of today that the card is not about has a line of its own, until its session runs.
+        visits = days.orEmpty().filter { d -> hero.kind != TodayKind.LOADING && (hero.kind != TodayKind.VISIT || d !== day) && (active == null || active?.id != d.visit.own.session) }.map { d ->
+            NoticeUi(UiVisit.aside(d.friend, d.visit.time.start, d.block, zone), Icons.Rounded.Group, "Open") { onOpenVisit(d.visit.id) }
+        } + visits.orEmpty().mapNotNull { v ->
+            val friend = friends?.firstOrNull { it.friend_id == v.friendId }?.name ?: return@mapNotNull null
+            UiVisit.notice(v, friend, now, zone)?.let { (text, action) -> NoticeUi(text, Icons.Rounded.Group, action) { onOpenVisit(v.id) } }
+        },
         notices = statusNotices(c, syncing, signedOut, onOpenSync, onOpenReliability, onOpenEquipment, onSignIn) + listOfNotNull(
             // D153: a moved account is not backed up until its data moves into an account on the new server.
             if (moved) NoticeUi(MOVED_BANNER, Icons.Rounded.CloudOff, "Set up", alert = true, onAction = onSetUpAccount) else null,
@@ -337,18 +428,10 @@ fun TodayRoute(
     TodayContent(
         view,
         TodayActions(
-            main = {
-                when (hero.action) {
-                    StartAction.RESUME -> active?.let { SessionService.start(context); onOpenSession(it.id, true) }
-                    StartAction.GENERAL -> startShown()
-                    StartAction.SLOT -> challenge?.slotId?.let(::startSlot)
-                    StartAction.TEST -> challenge?.let { onOpenTest(it.enrollmentId) }
-                    StartAction.SHEET -> sheet = TodaySheet.CHANGE
-                    StartAction.GOALS -> onSetGoals()
-                    StartAction.NONE -> Unit
-                }
-            },
-            change = { sheet = TodaySheet.CHANGE }, instead = { challenge?.nowSlot?.let(::startSlot) }, summary = { finished?.let { onOpenPast(it.id) } },
+            // Not `::start`: references to a local function are equal whatever they captured, so the button would keep an old one
+            // and start the session from before an elbow answer.
+            main = { start() }, change = { sheet = TodaySheet.CHANGE }, visit = { day?.let { onOpenVisit(it.visit.id) } },
+            instead = { challenge?.nowSlot?.let { startSlot(it) } }, summary = { finished?.let { onOpenPast(it.id) } },
             retry = { planTick++ }, openDay = onOpenWeek, setTimes = { sheet = TodaySheet.TIMES }, weighIn = { weighIn = true }, history = onHistory,
             habitDone = { id, on -> if (on) vm.quickDone(id) else if (pendingHabit == id) vm.undoQuick() },
             habitStart = { id -> vm.startHabit(id) { onOpenSession(it, false) } },
@@ -385,7 +468,7 @@ fun TodayRoute(
                     notToday = plan?.options?.let { UiToday.notToday(it.excluded, NOT_TODAY_MAX, now, zone) },
                     // A challenge session takes the time its program sets; the time counts for the sessions the app builds.
                     chips = if (chosen != null && chosen.type == null) emptyList() else chips, chip = shownChip,
-                    instead = instead.takeIf { !hero.hard }, canPlan = own == null && base.kind == TodayKind.OPTION && item != null,
+                    instead = instead.takeIf { !hero.hard && base.kind != TodayKind.VISIT }, friend = day?.friend.takeIf { base.kind == TodayKind.VISIT }, canPlan = own == null && base.kind == TodayKind.OPTION && item != null,
                     undo = if (own == null) null else if (rest) "Rest after all" else if (suggestions.isEmpty()) "Never mind" else null,
                 ),
                 ChangeActions(
@@ -396,7 +479,8 @@ fun TodayRoute(
                         log("select_alt", rank)
                     },
                     custom = { mix = (own as? OwnPick.Mix)?.families?.toList().orEmpty(); sheet = TodaySheet.CUSTOM }, chip = pickChip,
-                    instead = { sheet = TodaySheet.NONE; challenge?.nowSlot?.let(::startSlot) },
+                    instead = { sheet = TodaySheet.NONE; challenge?.nowSlot?.let { startSlot(it) } },
+                    friend = { sheet = TodaySheet.NONE; day?.takeIf { base.kind == TodayKind.VISIT }?.let { onOpenVisit(it.visit.id) } ?: onInvite(today) },
                     empty = { sheet = TodaySheet.NONE; begin(GeneralStart()) }, repeat = { sheet = TodaySheet.REPEAT },
                     plan = { item?.let { i -> plan?.let { p -> planIt(p, i) } } },
                     undo = { ownCode = null; sheet = TodaySheet.NONE; if (rest) log("rest_today") }, done = { sheet = TodaySheet.NONE },
@@ -419,6 +503,15 @@ fun TodayRoute(
         }
     }
     slotSheet?.let { s -> ReadinessSheet(c, s, onDismiss = vm::cancelSheet) { a -> vm.submitSheet(a) { onOpenSession(it, false) } } }
+    if (early) day?.let { d ->
+        AlertDialog(
+            onDismissRequest = { early = false },
+            title = { Text("Start now?") },
+            text = { Text("You agreed on ${UiToday.time(d.visit.time.start, zone)}. When you start, the plan is fixed and ${d.friend} sees that you began.") },
+            confirmButton = { TextButton(onClick = { early = false; startDay() }) { Text("Start now") } },
+            dismissButton = { TextButton(onClick = { early = false }) { Text("Wait") } },
+        )
+    }
     if (weighIn) WeighInDialog(onDismiss = { weighIn = false }) { kg ->
         weighIn = false
         scope.launch { c.bodyweight.logWeighIn(kg) }
@@ -447,8 +540,8 @@ internal fun <T : java.io.Serializable> rememberForDay(day: LocalDate): MutableS
     }
 }
 
-/** A general session about to start: [built], a Repeat of [repeatOf], or an empty one. */
-private data class GeneralStart(val built: BuiltStart? = null, val repeatOf: String? = null)
+/** A general session about to start: [built], the plan of the [visit] it belongs to, a Repeat of [repeatOf], or an empty one. */
+private data class GeneralStart(val built: BuiltStart? = null, val repeatOf: String? = null, val visit: DayVisit? = null)
 
 /**
  * [pick] built for [minutes], for showing; null while it is being built (or nothing is picked) and when it failed. A new

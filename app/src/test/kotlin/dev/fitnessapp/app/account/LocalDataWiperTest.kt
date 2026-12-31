@@ -69,7 +69,7 @@ class LocalDataWiperTest {
             settingsForgotten++
         }
 
-        override suspend fun recalibrate() = Unit
+        override suspend fun reread() = Unit
     }
 
     @Before

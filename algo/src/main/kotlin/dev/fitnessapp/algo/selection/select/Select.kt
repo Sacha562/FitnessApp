@@ -142,12 +142,38 @@ object Select : DeclaresParams {
     /** One exercise with its sets in a candidate plan. */
     data class Pick(val e: CatalogExercise, val s: Int)
 
+    /** What the objective reads of one exercise of the pool, computed once ([Search.facts]). */
+    class Facts internal constructor(
+        val e: CatalogExercise,
+        /** The preference multiplier `m_e`. */
+        val m: Double,
+        internal val coeff: DoubleArray,
+        internal val credited: DoubleArray,
+        internal val quality: Double,
+        internal val perSetPen: Double,
+        internal val inHistory: Boolean,
+        internal val stalled: Boolean,
+    )
+
+    /** The work arrays and the last result of [Search.value]; one instance serves many plans of the same search, on one thread. */
+    class Scratch internal constructor(groups: Int) {
+        internal val cov = DoubleArray(groups)
+        internal val direct = DoubleArray(groups)
+        internal val share = DoubleArray(groups)
+        internal var v = 0.0
+        internal var o = 0.0
+        internal var rb = 0.0
+        internal var k = 0.0
+        internal var x = 0.0
+        internal var t = 0.0
+        internal var j = 0.0
+    }
+
     /** The objective and the search, with every per-exercise fact computed once. */
     class Search(val input: SelectInput, val catalog: Catalog, val params: ParamView) {
         private val groups = catalog.taxonomy.activeGroups.map { it.id }
         private val minHyp = params.double("setcredit.min_hyp_coeff")
         private val holdFactor = params.double("setcredit.hold_factor_long")
-        private val w = params.table("targets.w")
         private val restBase = params.table("rest.base")
         private val overCredit = params.double("select.over_credit")
         private val overTol = params.double("select.over_tol")
@@ -167,17 +193,27 @@ object Select : DeclaresParams {
         private val smax = params.table("select.smax")
         private val pinnedSlugs = input.pinned.map { it.slug }.toSet()
 
-        private val coeff = TreeMap<String, DoubleArray>()
-        private val credited = TreeMap<String, DoubleArray>()
-        private val quality = TreeMap<String, Double>()
-        private val perSetPen = TreeMap<String, Double>()
+        // Per group, in the taxonomy's order: the target, the cap, whether the goal is skip, and the weight of its goal.
+        private val target = DoubleArray(groups.size) { input.target[groups[it]] ?: 0.0 }
+        private val cap = DoubleArray(groups.size) { input.capS[groups[it]] ?: Double.MAX_VALUE }
+        private val skip = BooleanArray(groups.size) { (input.goals[groups[it]] ?: "skip") == "skip" }
+        private val weight: DoubleArray = params.table("targets.w").let { w ->
+            DoubleArray(groups.size) {
+                when (input.goals[groups[it]]) {
+                    "improve" -> w.getValue(if (groups[it] in input.focus) "focus" else "improve")
+                    "maintain" -> w.getValue("maintain")
+                    else -> 0.0
+                }
+            }
+        }
+
+        private val facts = TreeMap<String, Facts>()
         private val secondsCache = TreeMap<String, Double>()
 
         init {
             for (e in input.pool) {
                 val c = DoubleArray(groups.size) { catalog.groupCoeff(e, groups[it]) }
-                coeff[e.slug] = c
-                credited[e.slug] = DoubleArray(groups.size) { i ->
+                val credited = DoubleArray(groups.size) { i ->
                     val ci = c[i]
                     when {
                         ci < minHyp -> 0.0
@@ -186,13 +222,20 @@ object Select : DeclaresParams {
                         else -> ci
                     }
                 }
-                quality[e.slug] = 1.0 + bStretch * e.stretchEmphasis + bSfr * (e.sfr - 3)
-                perSetPen[e.slug] = Injury.jointPenaltyPerSet(e, input.jointFlags, params) +
-                    Injury.windowPenaltyPerSet(e, input.penaltyWindows, catalog, params)
+                val pen = Injury.jointPenaltyPerSet(e, input.jointFlags, params) + Injury.windowPenaltyPerSet(e, input.penaltyWindows, catalog, params)
+                facts[e.slug] = Facts(
+                    e, m(e), c, credited, quality = 1.0 + bStretch * e.stretchEmphasis + bSfr * (e.sfr - 3), perSetPen = pen,
+                    inHistory = e.slug in input.history, stalled = e.slug in input.stalled,
+                )
             }
         }
 
         fun m(e: CatalogExercise): Double = input.prefM[e.slug] ?: 1.0
+
+        /** The facts of a pool exercise. */
+        fun facts(slug: String): Facts = facts.getValue(slug)
+
+        fun scratch(): Scratch = Scratch(groups.size)
 
         fun timeItem(e: CatalogExercise, s: Int): TimeItem {
             val hold = e.contraction == "isometric" || e.contraction == "hang"
@@ -208,13 +251,19 @@ object Select : DeclaresParams {
 
         fun minutes(plan: List<Pick>): Double = plan.sumOf { seconds(it.e, it.s) } / 60.0
 
-        fun cov(plan: List<Pick>): DoubleArray {
-            val out = DoubleArray(groups.size)
-            for (p in plan) {
-                val c = credited.getValue(p.e.slug)
-                for (i in groups.indices) out[i] += c[i] * p.s
+        private fun factsOf(plan: List<Pick>): Array<Facts?> = Array(plan.size) { facts.getValue(plan[it].e.slug) }
+
+        private fun setsOf(plan: List<Pick>): IntArray = IntArray(plan.size) { plan[it].s }
+
+        fun cov(plan: List<Pick>): DoubleArray = DoubleArray(groups.size).also { cov(factsOf(plan), setsOf(plan), plan.size, it) }
+
+        /** The credited sets per group of the first [n] exercises, into [out]. */
+        private fun cov(f: Array<Facts?>, sets: IntArray, n: Int, out: DoubleArray) {
+            out.fill(0.0)
+            for (p in 0 until n) {
+                val c = f[p]!!.credited
+                for (i in out.indices) out[i] += c[i] * sets[p]
             }
-            return out
         }
 
         /** `setBounds(e)` (13.4): the preference ± 1 (± 2 with auto-adjust), capped by `SMAX`, scaled by a transform. */
@@ -232,70 +281,102 @@ object Select : DeclaresParams {
         }
 
         /** `alloc(e, R)` (13.4): the sets that cover the largest residual of a group the exercise trains directly. */
-        fun alloc(e: CatalogExercise, residual: DoubleArray): Int {
-            val (lo, hi) = bounds(e)
-            val c = coeff.getValue(e.slug)
-            fun need(min: Double): Double? =
-                groups.indices.filter { c[it] >= min && residual[it] > 1e-9 }.maxOfOrNull { residual[it] / c[it] }
-            val n = need(DIRECT_COEFF) ?: need(minHyp) ?: 0.0
-            val pref = input.sPref[e.slug] ?: input.defaultSPref
+        fun alloc(e: CatalogExercise, residual: DoubleArray): Int = alloc(facts.getValue(e.slug), bounds(e), residual)
+
+        /** [alloc] with the exercise's [facts] and [bounds] at hand. */
+        fun alloc(f: Facts, bounds: Pair<Int, Int>, residual: DoubleArray): Int {
+            val (lo, hi) = bounds
+            val c = f.coeff
+            // The largest residual / coefficient over the groups at [min] or more; negative without one.
+            fun need(min: Double): Double {
+                var x = -1.0
+                for (i in c.indices) if (c[i] >= min && residual[i] > 1e-9) x = maxOf(x, residual[i] / c[i])
+                return x
+            }
+            var n = need(DIRECT_COEFF)
+            if (n < 0.0) n = maxOf(0.0, need(minHyp))
+            val pref = input.sPref[f.e.slug] ?: input.defaultSPref
             val s0 = if (input.mult < 1.0) hi else pref.coerceIn(lo, hi)
             return minOf(s0, kotlin.math.ceil(n - 0.25 - 1e-9).toInt()).coerceIn(lo, hi)
         }
 
-        fun residual(plan: List<Pick>): DoubleArray {
-            val c = cov(plan)
-            return DoubleArray(groups.size) { maxOf(0.0, (input.target[groups[it]] ?: 0.0) - c[it]) }
+        fun residual(plan: List<Pick>): DoubleArray = DoubleArray(groups.size).also { residual(factsOf(plan), setsOf(plan), plan.size, it) }
+
+        /** What the targets still miss after the first [n] exercises, per group, into [out]. */
+        fun residual(f: Array<Facts?>, sets: IntArray, n: Int, out: DoubleArray) {
+            cov(f, sets, n, out)
+            for (i in out.indices) out[i] = maxOf(0.0, target[i] - out[i])
         }
 
         /** `J(S)` of 13.3 with its terms and each exercise's bracket `B_e`. */
         fun evaluate(plan: List<Pick>): Pair<JTerms, Map<String, Double>> {
-            val cov = cov(plan)
+            val b = DoubleArray(plan.size)
+            val w = scratch()
+            val seconds = DoubleArray(plan.size) { seconds(plan[it].e, plan[it].s) }
+            value(factsOf(plan), setsOf(plan), seconds, plan.size, b, w)
+            val brackets = TreeMap<String, Double>()
+            plan.forEachIndexed { i, p -> brackets[p.e.slug] = b[i] }
+            return JTerms(r6(w.v), r6(w.o), r6(w.rb), r6(w.k), r6(w.x), r6(w.t), r6(w.j)) to brackets
+        }
+
+        /**
+         * `J(S)` (13.3) of the first [n] exercises [f] with [sets] sets that take [seconds] each: the one implementation of
+         * the objective, on arrays so that a search can call it many thousand times. Fills the brackets `B_e` in [brackets]
+         * and the terms in [w]. The result is on the 1e-6 grid, as [j].
+         */
+        fun value(f: Array<Facts?>, sets: IntArray, seconds: DoubleArray, n: Int, brackets: DoubleArray, w: Scratch): Double {
+            val cov = w.cov
+            cov(f, sets, n, cov)
             // D99: a skip group is not a priority, so only direct work on it (c >= SKIP_DIRECT_COEFF) is charged, lightly.
-            val direct = DoubleArray(groups.size)
-            for (p in plan) {
-                val c = coeff.getValue(p.e.slug)
-                for (i in groups.indices) if (c[i] >= skipDirect) direct[i] += c[i] * p.s
+            val direct = w.direct
+            direct.fill(0.0)
+            for (p in 0 until n) {
+                val c = f[p]!!.coeff
+                for (i in groups.indices) if (c[i] >= skipDirect) direct[i] += c[i] * sets[p]
             }
-            val share = DoubleArray(groups.size)
+            val share = w.share
+            share.fill(0.0)
             var o = 0.0
             for (i in groups.indices) {
-                val g = groups[i]
-                val goal = input.goals[g] ?: "skip"
-                val t = input.target[g] ?: 0.0
-                if (goal == "skip") { o += (lamSkip / lamOver) * direct[i]; continue }
+                val t = target[i]
+                if (skip[i]) { o += (lamSkip / lamOver) * direct[i]; continue }
                 if (cov[i] <= 0.0) continue
                 if (t <= 0.0) { o += maxOf(0.0, cov[i] - 1.0); continue }
                 val useful = minOf(cov[i], t) + overCredit * maxOf(0.0, minOf(cov[i], overTol * t) - t)
                 share[i] = useful / cov[i]
-                o += maxOf(0.0, cov[i] - maxOf(overTol * t, t + 1.0)) + (lamCap / lamOver) * maxOf(0.0, cov[i] - (input.capS[g] ?: Double.MAX_VALUE))
+                o += maxOf(0.0, cov[i] - maxOf(overTol * t, t + 1.0)) + (lamCap / lamOver) * maxOf(0.0, cov[i] - cap[i])
             }
-            val brackets = TreeMap<String, Double>()
             var v = 0.0
-            for (p in plan) {
-                val c = credited.getValue(p.e.slug)
+            var kept = 0
+            var stalls = 0
+            var axial = 0
+            var pen = 0.0
+            var secs = 0.0
+            for (p in 0 until n) {
+                val fp = f[p]!!
+                val c = fp.credited
                 var inner = 0.0
                 for (i in groups.indices) {
                     if (c[i] <= 0.0 || share[i] <= 0.0) continue
-                    val g = groups[i]
-                    val wg = when (input.goals[g]) {
-                        "improve" -> w.getValue(if (g in input.focus) "focus" else "improve")
-                        "maintain" -> w.getValue("maintain")
-                        else -> 0.0
-                    }
-                    inner += wg * c[i] * p.s * share[i]
+                    inner += weight[i] * c[i] * sets[p] * share[i]
                 }
-                val b = inner * m(p.e) * quality.getValue(p.e.slug)
-                brackets[p.e.slug] = b
+                val b = inner * fp.m * fp.quality
+                brackets[p] = b
                 v += b
+                if (fp.inHistory && b > 0.0) kept++
+                if (fp.stalled) stalls++
+                axial += fp.e.axial
+                pen += sets[p] * fp.perSetPen
+                secs += seconds[p]
             }
-            val rb = regionBonus * input.regionNeeds.count { r -> plan.any { (it.e.stimulus[r] ?: 0.0) >= REGION_COEFF } }
-            val k = consistency * plan.count { it.e.slug in input.history && (brackets[it.e.slug] ?: 0.0) > 0.0 } -
-                stallPen * plan.count { it.e.slug in input.stalled }
-            val x = lamAxial * maxOf(0.0, plan.sumOf { it.e.axial } - axialCap) + plan.sumOf { it.s * perSetPen.getValue(it.e.slug) }
-            val t = minutes(plan)
-            val j = v - lamOver * o + rb + k - x - lamTime * t - lamTimeOver * maxOf(0.0, t - input.budgetMin)
-            return JTerms(r6(v), r6(o), r6(rb), r6(k), r6(x), r6(t), r6(j)) to brackets
+            w.v = v
+            w.o = o
+            w.rb = regionBonus * input.regionNeeds.count { r -> (0 until n).any { (f[it]!!.e.stimulus[r] ?: 0.0) >= REGION_COEFF } }
+            w.k = consistency * kept - stallPen * stalls
+            w.x = lamAxial * maxOf(0.0, axial - axialCap) + pen
+            w.t = secs / 60.0
+            w.j = v - lamOver * o + w.rb + w.k - w.x - lamTime * w.t - lamTimeOver * maxOf(0.0, w.t - input.budgetMin)
+            return r6(w.j)
         }
 
         fun j(plan: List<Pick>): Double = evaluate(plan).first.j

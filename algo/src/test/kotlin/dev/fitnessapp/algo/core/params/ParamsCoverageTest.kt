@@ -49,6 +49,7 @@ class ParamsCoverageTest {
         "allocator" to dev.fitnessapp.algo.planning.allocator.Allocator, "select" to dev.fitnessapp.algo.selection.select.Select,
         "order" to dev.fitnessapp.algo.selection.order.Order, "rotate" to dev.fitnessapp.algo.selection.rotate.Rotation,
         "weekplan" to dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner, "today" to dev.fitnessapp.algo.planning.today.TodayRecommender,
+        "together" to dev.fitnessapp.algo.planning.together.Together,
     )
     private val all: List<DeclaresParams> = complete.values.toList()
 

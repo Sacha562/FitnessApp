@@ -8,6 +8,7 @@ import dev.fitnessapp.algo.challenge.contract.ContractBuilder
 import dev.fitnessapp.algo.challenge.enrollment.EnrollmentState
 import dev.fitnessapp.algo.challenge.materialize.HabitPlanner
 import dev.fitnessapp.algo.challenge.materialize.SessionPlan
+import dev.fitnessapp.algo.planning.together.TogetherUse
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
@@ -22,6 +23,8 @@ import dev.fitnessapp.algo.targets.TargetsInput
 import dev.fitnessapp.algo.targets.WeeklyTargets
 import dev.fitnessapp.algo.targets.runs.Run
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.challenges.HabitDays
 import dev.fitnessapp.app.uidet.UiVolumeBars
@@ -46,14 +49,29 @@ data class Contribution(
     val label: String? = null,
 )
 
+/** A visit with a friend and the fractional sets per group that the user does in it by the joint plan. */
+data class VisitLoad(val visit: PlannedVisit, val fs: Map<String, Double>) {
+    companion object {
+        /** The visits from [today] to [sunday] with a plan, as [view] changes them, whose own session has not begun. */
+        suspend fun ahead(c: AppContainer, view: VisitView?, today: LocalDate, sunday: LocalDate): List<PlannedVisit> {
+            val visits = c.calendar.visits(view).filter { v -> v.lane != null && v.date(PlanningFacts.ZONE).let { !it.isBefore(today) && !it.isAfter(sunday) } }
+            if (visits.isEmpty()) return emptyList()
+            val gym = (c.db.sessions().finishedInIsoWeek(Week.isoWeek(sunday)) + listOfNotNull(c.sessionRepository.observeActiveOnce()))
+                .filter { it.kind == "gym" && it.habit_id == null && it.deleted_at == null }
+            return visits.filter { v -> gym.none { it.local_date == v.date(PlanningFacts.ZONE).toString() && it.challenge_slot == v.slot } }
+        }
+    }
+}
+
 /** The active challenge as the Week tab names it: "Block 1 · week 5", deload or not, the groups it owns. */
 data class WeekChallenge(val enrollmentId: String, val name: String, val blockIndex: Int, val blockWeek: Int, val deload: Boolean, val owns: List<String>)
 
 /**
  * This ISO week's muscle volume (UX 10.8, M4.2): done Vhyp from the logged sets, committed Vhyp of the challenge sessions
- * and habits not done yet (`setcredit` coverage with the definition's credit RIR), the weekly targets (`targets` with
+ * and habits not done yet (`setcredit` coverage with the definition's credit RIR) and of the joint plans of visits with
+ * friends (D172), the weekly targets (`targets` with
  * the challenge's owned groups and its deload week, F8), WE-V1's deficits and the bars of `ui.volumebars`. [compute]
- * runs before the week planner (whose input it is), so its "planned" is the challenge's committed volume only;
+ * runs before the week planner (whose input it is), so its "planned" is the committed volume only;
  * [withPlan] adds the plan's remaining general sessions afterwards (ALGORITHMS_PLANNING 19.4, D113). The target ramp
  * starts at the base target until the week close is stored (M4.5).
  */
@@ -69,8 +87,10 @@ data class WeekVolume(
     val contributions: Map<String, List<Contribution>>,
     val runs: List<Run>,
     val challenge: WeekChallenge?,
-    /** The readiness doses of the logged history and of the committed challenge sessions and habits ahead (4.2). */
+    /** The readiness doses of the logged history and of the committed challenge sessions, visits and habits ahead (4.2). */
     val doses: List<dev.fitnessapp.algo.accounting.readiness.Dose> = emptyList(),
+    /** The visits with friends still ahead whose joint plan is known (D172). */
+    val visits: List<VisitLoad> = emptyList(),
 ) {
     /**
      * This week with [plan]'s remaining general sessions as planned (D113): every plan item with projected Vhyp (the
@@ -144,7 +164,7 @@ data class WeekVolume(
             )
         }
 
-        suspend fun compute(c: AppContainer, now: Instant = c.clock.now()): WeekVolume {
+        suspend fun compute(c: AppContainer, now: Instant = c.clock.now(), view: VisitView? = null): WeekVolume {
             val zone = PlanningFacts.ZONE
             val today = Week.localDate(now, zone)
             val monday = Week.isoWeekStart(today)
@@ -162,7 +182,7 @@ data class WeekVolume(
                 val f = c.challenges.folded(enrollment.id)
                 if (f.state.status == EnrollmentState.ACTIVE) {
                     val facts = c.challengeFacts.facts(f.def, f.state)
-                    val (input, plan) = ChallengeWeek.plan(c, f, facts, now)
+                    val (input, plan) = ChallengeWeek.plan(c, f, facts, now, view = view)
                     val contract = ContractBuilder.build(f.def, params, f.state, plan, profile?.changeover_min ?: AppContainer.CHANGEOVER_MIN)
                     challenge = WeekChallenge(
                         enrollment.id, dev.fitnessapp.app.ui.challenges.ChallengeTexts.title(f.def), contract.blockIndex, contract.blockWeek, contract.deloadWeek,
@@ -187,6 +207,10 @@ data class WeekVolume(
                     }
                 }
             }
+            // The user's half of a joint plan counts like a challenge session: it is agreed, and the rest of the week is planned
+            // around it (D172).
+            val visits = VisitLoad.ahead(c, view, today, monday.plusDays(6))
+            for (v in visits) TogetherUse.plannedSets(v.key, v.lane!!, v.start, c.catalogModel, params).forEach { committedSets += v.key to it }
             val lastDone = TreeMap<String, LocalDate>()
             credited.forEach { cs -> lastDone[cs.set.exerciseSlug] = maxOf(lastDone[cs.set.exerciseSlug] ?: LocalDate.MIN, Week.localDate(cs.set.ts, zone)) }
             val committedCredits = committedSets.map { (_, s) ->
@@ -236,6 +260,7 @@ data class WeekVolume(
                 PlanningFacts.runs(c, monday), challenge,
                 credited.filter { it.set.ts <= now }.map { dev.fitnessapp.algo.accounting.readiness.Dose.of(it.credit, it.set.ts) } +
                     committedCredits.map { dev.fitnessapp.algo.accounting.readiness.Dose.of(it.second, it.first.ts) },
+                visits.map { v -> VisitLoad(v, SetCredit.sum(committedCredits.filter { it.first.sessionId == v.key }.map { it.second.fs })) },
             )
         }
     }

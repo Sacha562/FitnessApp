@@ -70,8 +70,8 @@ internal suspend fun load(c: AppContainer, offset: Int): WeekPage = withContext(
     val canPlan = !degraded && snap.writeOff == null && snap.target != null
     val labels = c.catalogModel.taxonomy.activeGroups.associate { it.id to it.labelEn }
     fun rows(plan: WeekPlan?, done: List<LoggedSession>) =
-        UiWeekRows.rows(plan, monday, snap.anchors, snap.instances, snap.links, snap.prompts, done.map { it.date to it.label }, today, now, zone, canPlan) { g -> labels[g] ?: g }
-    fun grid(plan: WeekPlan?, done: List<LoggedSession>) = UiWeekGrid.grid(plan, monday, snap.anchors, snap.instances, done, today, now, zone)
+        UiWeekRows.rows(plan, monday, snap.anchors, snap.instances, snap.links, snap.prompts, done.map { it.date to it.label }, today, now, zone, canPlan, snap.visits) { g -> labels[g] ?: g }
+    fun grid(plan: WeekPlan?, done: List<LoggedSession>) = UiWeekGrid.grid(plan, monday, snap.anchors, snap.instances, done, today, now, zone, snap.visits)
     when {
         offset == 0 -> {
             val run = WeekPlans.thisWeek(c, now)

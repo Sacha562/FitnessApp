@@ -18,6 +18,7 @@ import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.elig.HardWindow
 import dev.fitnessapp.algo.selection.elig.LightPullRule
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.challenges.HabitDays
 import dev.fitnessapp.data.challenge.HabitExercise
@@ -61,6 +62,9 @@ object ChallengeConstraints {
     ) {
         /** The session tags no general work of the day may carry: the gap day's and the safety state's ([forbiddenSessionTags]). */
         val forbiddenSessionTags: List<String> get() = forbiddenSessionTags(contract, gapTags)
+
+        /** The groups that direct work of the day leaves alone: the challenge's own, those of a hard window, and those its add-on may not train. */
+        val keptGroups: Set<String> get() = (contract.ownsMuscles + windows.filter { !it.allGym }.flatMap { it.groups } + addOnSlot?.forbidGroups.orEmpty()).toSet()
     }
 
     /**
@@ -100,12 +104,12 @@ object ChallengeConstraints {
 
     private fun action(payload: String): String? = runCatching { Json.parseToJsonElement(payload).jsonObject["action"]?.jsonPrimitive?.contentOrNull }.getOrNull()
 
-    /** [day] for a session that does not exist yet (the New session sheet, D62): its start [at], [date] and [slot]. */
-    suspend fun day(c: AppContainer, at: Instant, date: LocalDate, slot: String?, habitId: String? = null): Day? {
+    /** [day] for a session that does not exist yet (the New session sheet, D62): its start [at], [date] and [slot]; [view] for a visit being planned (D172). */
+    suspend fun day(c: AppContainer, at: Instant, date: LocalDate, slot: String?, habitId: String? = null, view: VisitView? = null): Day? {
         val enrollment = c.challenges.open().firstOrNull() ?: return null
         val f = c.challenges.folded(enrollment.id)
         if (f.state.status != EnrollmentState.ACTIVE) return null
-        val (input, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), at)
+        val (input, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), at, view = view)
         val contract = ContractBuilder.build(f.def, c.params, f.state, plan, AppContainer.CHANGEOVER_MIN)
         val habits = if (slot == null && habitId == null) {
             runCatching { c.challengeSessions.habitExercises(HabitDays.of(c, f, date, input, plan)) }.getOrDefault(emptyList())
@@ -120,7 +124,9 @@ object ChallengeConstraints {
             gapTags = plan.blockedDays.filter { it.date == date && it.scope == "tags" }.flatMap { it.tags }.distinct(),
             windows = contract.protectedWindows.filter { it.mode == "hard" && !at.isBefore(it.from) && at.isBefore(it.to) }
                 .map { WindowHit(it.id, it.groups, it.regions, it.sessionTags, it.scope == "all_gym") },
-            addOnSlot = slot?.let { sl -> contract.reservedSessions.firstOrNull { it.slot == sl && it.date == date }?.addOnSlot },
+            // Its own slot's, not the week plan's: that has the slot on another day when the user trains it earlier or later, and
+            // without a calendar event it no longer has a slot whose suggested time is near (`challenge.plan.lead_min`).
+            addOnSlot = slot?.let { ContractBuilder.addOnSlot(f.def, it) },
             slot = slot,
             windowSpecs = f.def.doc.integration.protectedWindows.associateBy { it.id },
             habits = habits,

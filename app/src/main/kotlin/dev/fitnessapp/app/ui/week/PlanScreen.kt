@@ -58,6 +58,8 @@ import dev.fitnessapp.algo.planning.weekplan.PlanIt
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.uidet.SessionNames
 import dev.fitnessapp.app.uidet.UiTrim
 import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.ui.challenges.ChallengeLines
@@ -109,6 +111,8 @@ fun PlanRoute(
     onOpenToday: () -> Unit = {},
     focus: LocalDate? = null,
     onFocusUsed: () -> Unit = {},
+    onInvite: (LocalDate) -> Unit = {},
+    onOpenVisit: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -161,7 +165,7 @@ fun PlanRoute(
         onFocusUsed()
     }
     LaunchedEffect(offset) { runCatching { c.screenViewed("plan", mapOf("iso_week_offset" to offset)) } }
-    LaunchedEffect(tick, offset, snap.refreshedAt) {
+    LaunchedEffect(tick, offset, snap.refreshedAt, snap.visits) {
         runCatching { load(c, offset) }
             .onSuccess { p ->
                 page = p
@@ -205,6 +209,13 @@ fun PlanRoute(
         runCatching { load(c, offset) }.getOrNull()?.let { page = it }
     }
 
+    /** The day of a visit with a friend has room for no other session of the user's own (D172); says so and is true on such a day. */
+    fun taken(date: LocalDate): Boolean {
+        val friend = snap.visits.firstOrNull { it.date(PlanningFacts.ZONE) == date }?.friend ?: return false
+        scope.launch { snackbar.showSnackbar("You already train with $friend that day.") }
+        return true
+    }
+
     /** A tap on an empty spot (D84 (1)): the sheet opens for this and next week, from now on. */
     fun tapSlot(p: WeekPage, date: LocalDate, minute: Int) {
         if (p.run == null) {
@@ -216,6 +227,7 @@ fun PlanRoute(
             scope.launch { snackbar.showSnackbar("That time has passed.") }
             return
         }
+        if (taken(date)) return
         placing = start
     }
 
@@ -227,6 +239,8 @@ fun PlanRoute(
             scope.launch { snackbar.showSnackbar("That time has passed.") }
             return
         }
+        // A challenge session that is moved there becomes part of the visit instead (D171).
+        if (b.marker?.parsedKey() !is SlotKey.Challenge && taken(date)) return
         val run = p.run
         val item = b.planIt
         if (b.look == dev.fitnessapp.app.uidet.BlockLook.SUGGESTED && item != null) {
@@ -396,10 +410,13 @@ fun PlanRoute(
         p.rows.firstOrNull { it.date == d }?.let { r ->
             DaySheet(c, p, r, busy, onDismiss = { day = null }, onAction = { a -> act(p, a) }, onOpenToday = { day = null; onOpenToday() }, onMessage = { m ->
                 scope.launch { snackbar.showSnackbar(m) }
-            }, onChanged = { tick++ }, onChange = { day = null; changing = it })
+            }, onChanged = { tick++ }, onChange = { day = null; changing = it }, onInvite = { day = null; onInvite(d) }, onOpenVisit = { day = null; onOpenVisit(it) })
         }
     }
 }
+
+/** The kinds of days a visit with a friend cannot be on (D171). */
+private val NO_VISIT = setOf("test", "blocked")
 
 /** Hour height range and default of the Plan grid (D114), in dp, and how long a pinch rests before its height is saved. */
 internal const val MIN_HOUR_DP = 24f
@@ -466,7 +483,21 @@ private class SheetSession(
     /** A planned general session's type code and budget (event length minus changeover), for "Change" (D92). */
     val type: String? = null,
     val budgetMin: Double? = null,
+    /** The visit with a friend it is part of. */
+    val visitId: String? = null,
 )
+
+/** A visit with a friend (D172): the exercises of the challenge session that stays in it, then the user's own of the joint plan. */
+private suspend fun visitSession(c: AppContainer, v: PlannedVisit, date: LocalDate, time: String): SheetSession {
+    val challenge = if (v.enrollmentId == null || v.slot == null) emptyList()
+    else runCatching { ChallengeLines.exercises(c.challengeSessions.materialize(v.enrollmentId, v.slot, date)).map { it.name to it.detail } }.getOrDefault(emptyList())
+    val own = v.lane?.steps.orEmpty().mapNotNull { s -> s.slug.takeIf { s.key == null }?.let { (c.catalog.bySlug(it)?.nameEn ?: it) to sets(s.sets) } }
+    return SheetSession(
+        SessionNames.ofVisit(v), "With ${v.friend}", time, if (v.lane == null) "The plan for you two follows." else null, challenge + own, null, false, visitId = v.id,
+    )
+}
+
+private fun sets(n: Int) = if (n == 1) "1 set" else "$n sets"
 
 /**
  * The sessions of [r]'s day for the sheet: the challenge session or test with the exercises of its materialized plan,
@@ -487,6 +518,7 @@ private suspend fun sessionsOf(c: AppContainer, p: WeekPage, r: WeekRow, snap: d
     }
     val gym = r.events.filter { it.kind == AnchorKind.CHALLENGE_SESSION || it.kind == AnchorKind.PLANNED_GYM }
     val out = ArrayList<SheetSession>()
+    r.visit?.let { out += visitSession(c, it, r.date, hm(it.start) + "–" + hm(it.end)) }
     r.challengeItem?.let { ch ->
         val ev = gym.firstOrNull { it.kind == AnchorKind.CHALLENGE_SESSION }
         val enrollment = c.challenges.open().firstOrNull()?.id
@@ -517,7 +549,7 @@ private suspend fun sessionsOf(c: AppContainer, p: WeekPage, r: WeekRow, snap: d
             }.takeIf { it.isNotEmpty() }?.joinToString(" · ", postfix = " recovered")
         }
         val noSets = UiWeekRows.noSession(item.reason, c.clock.now(), zone)?.let { "$it." } ?: "This week's plan gives it no sets: its groups are covered, recovering or not wanted."
-        val rows = content?.result?.exercises?.map { x -> (c.catalog.bySlug(x.slug)?.nameEn ?: x.slug) to (if (x.sets == 1) "1 set" else "${x.sets} sets") }.orEmpty()
+        val rows = content?.result?.exercises?.map { x -> (c.catalog.bySlug(x.slug)?.nameEn ?: x.slug) to sets(x.sets) }.orEmpty()
         out += SheetSession(
             PlanIt.typeName(item.type) ?: item.label,
             when {
@@ -551,12 +583,14 @@ private fun DaySheet(
     onMessage: (String) -> Unit,
     onChanged: () -> Unit,
     onChange: (Changing) -> Unit,
+    onInvite: () -> Unit,
+    onOpenVisit: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val snap by c.calendar.snapshot.collectAsState()
     var sessions by remember { mutableStateOf<List<SheetSession>?>(null) }
     var correct by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(r.date, r.item?.key, r.challengeItem?.key, snap.refreshedAt) {
+    LaunchedEffect(r.date, r.item?.key, r.challengeItem?.key, r.visit, snap.refreshedAt) {
         sessions = withContext(Dispatchers.Default) { runCatching { sessionsOf(c, p, r, snap) }.getOrDefault(emptyList()) }
     }
     val today = Week.localDate(c.clock.now(), PlanningFacts.ZONE)
@@ -597,6 +631,7 @@ private fun DaySheet(
                         val link = e?.marker?.let { m -> snap.links.firstOrNull { it.markerUuid == m.uuid && it.slotKey == m.slotKey } }
                         val anchor = e?.let { ev -> snap.anchors.firstOrNull { it.instanceKey == ev.instanceKey } }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            s.visitId?.let { id -> LinkButton("Open the visit", { onOpenVisit(id) }) }
                             val plan = r.action as? WeekAction.PlanIt
                             if (s.general && s.status == "Suggested" && plan != null) LinkButton("Plan it", { onAction(plan); onDismiss() }, enabled = !busy)
                             if (e != null) {
@@ -626,6 +661,7 @@ private fun DaySheet(
                 }
             }
             r.action?.let { a -> if (a is WeekAction.AddToCalendar) LinkButton("Add to calendar", { onAction(a); onDismiss() }, enabled = !busy) }
+            if (p.run != null && !r.date.isBefore(today) && r.visit == null && r.kind !in NO_VISIT) LinkButton("Train with a friend", onInvite)
             if (r.date == today && !list.isNullOrEmpty() && list.any { it.status != "Done" }) LinkButton("Go to Today", onOpenToday)
         }
     }

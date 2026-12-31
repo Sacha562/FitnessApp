@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -112,6 +113,8 @@ data class TodayView(
     val strips: List<List<StripDay>> = emptyList(),
     val safety: Pair<String, String>? = null,
     val messages: List<MessageUi> = emptyList(),
+    /** Visits with friends that wait for an answer or were called off: never folded, because somebody waits (UX 28.5). */
+    val visits: List<NoticeUi> = emptyList(),
     val notices: List<NoticeUi> = emptyList(),
     val habits: List<HabitRowUi> = emptyList(),
     /** A habit whose checkbox was tapped and that can still be undone. */
@@ -129,6 +132,8 @@ data class TodayView(
 class TodayActions(
     val main: () -> Unit = {},
     val change: () -> Unit = {},
+    /** The page of the visit with a friend that the card is about. */
+    val visit: () -> Unit = {},
     val instead: () -> Unit = {},
     val summary: () -> Unit = {},
     val retry: () -> Unit = {},
@@ -155,6 +160,7 @@ fun TodayContent(v: TodayView, a: TodayActions, modifier: Modifier = Modifier, s
                 if (v.strips.isNotEmpty()) WeekStrip(v.strips, pager, a.openDay)
                 v.safety?.let { (title, line) -> SafetyBanner(title, line) }
                 v.messages.forEach { m -> Banner(m.text, if (m.safety) BannerKind.SAFETY else BannerKind.ADVISORY, action = "OK", onAction = m.onDismiss) }
+                if (v.visits.isNotEmpty()) RowsTile { v.visits.forEachIndexed { i, n -> if (i > 0) TileDivider(); NoticeRow(n) } }
                 if (v.notices.isNotEmpty()) Notices(v.notices)
                 Hero(v, a, Modifier.layoutId(GROW))
                 if (v.hero.kind == TodayKind.SETUP) SetupRows(v, a) else if (dueHabits(v).isNotEmpty()) Habits(v, a)
@@ -299,6 +305,7 @@ private fun Hero(v: TodayView, a: TodayActions, modifier: Modifier) {
                         PillTone.PLAIN -> Pill(p.text)
                         PillTone.ACCENT -> Pill(p.text, container = Fit.Accent, content = Fit.OnAccent)
                         PillTone.SAFETY -> Pill(p.text, container = Fit.SafetyContainer, content = Fit.Safety)
+                        PillTone.FRIEND -> Pill(p.text, container = Fit.FriendContainer, content = Fit.Friend)
                     }
                 }
             }
@@ -310,7 +317,7 @@ private fun Hero(v: TodayView, a: TodayActions, modifier: Modifier) {
             h.facts?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             h.reason?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Fit.Muted) }
             h.progress?.let { ProgressBar(it, Modifier.padding(top = 8.dp)) }
-            val due = dueHabits(v).size + v.notices.size + (if (v.safety != null) 1 else 0)
+            val due = dueHabits(v).size + v.visits.size + v.notices.size + (if (v.safety != null) 1 else 0)
             Coming(h, max = if (due > 1) 1 else 3)
             // The names fill the room a quiet day leaves; a busy day folds them behind a chip.
             val live = h.kind == TodayKind.LIVE
@@ -368,6 +375,7 @@ private fun HeroChips(v: TodayView, a: TodayActions, folds: Boolean, open: Boole
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (folds) IconChip(if (open) "Hide" else if (h.exercises.size == 1) "1 exercise" else "${h.exercises.size} exercises", if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, onFold, end = true)
         if (h.canChange) IconChip("Change", Icons.Rounded.Tune, a.change)
+        h.visit?.let { IconChip(it, null, a.visit) }
         if (instead != null) IconChip("Do $instead today", null, a.instead)
         if (h.kind == TodayKind.DONE) IconChip("See summary", null, a.summary)
         if (h.kind == TodayKind.ERROR) IconChip("Try again", Icons.Rounded.Refresh, a.retry)
@@ -514,6 +522,7 @@ private fun glyph(k: TodayKind): ImageVector = when (k) {
     TodayKind.TEST -> Icons.Rounded.Flag
     TodayKind.DONE -> Icons.Rounded.Check
     TodayKind.SETUP -> Icons.Rounded.TrackChanges
+    TodayKind.VISIT -> Icons.Rounded.Group
     else -> Icons.Rounded.FitnessCenter
 }
 

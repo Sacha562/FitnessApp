@@ -366,7 +366,7 @@ FitnessApp/
 │  ├─ gradle-daemon-jvm.properties
 │  └─ wrapper/gradle-wrapper.properties, gradle-wrapper.jar
 ├─ gradlew, gradlew.bat
-├─ local.properties            # git-ignored: sdk.dir, supabase.url, supabase.publishableKey
+├─ local.properties            # git-ignored: sdk.dir, supabase.url, supabase.publishableKey, firebase.* (5.3)
 ├─ build-logic/                # convention plugins (composite build)
 │  └─ convention/src/main/kotlin/
 │     ├─ fitness.jvm.library.gradle.kts        # :algo, :sim
@@ -399,6 +399,7 @@ FitnessApp/
 │  └─ replay/                  # anonymised exports for replay tests (added after real data exists)
 ├─ supabase/
 │  ├─ migrations/              # fitness_*.sql, applied through Supabase MCP after user review (F3)
+│  ├─ functions/visit-push/    # the Edge Function that sends push messages, with its tests (D173)
 │  ├─ tests/                   # pgTAP / RLS checks run in a rollback transaction, synthetic UUIDs only (C61)
 │  └─ snapshots/fitness.types.ts  # generated TypeScript types, used by the DTO drift test
 ├─ tools/
@@ -445,6 +446,10 @@ ktor = "<same as supabase-kt build>"
 serialization = "<verify>"
 coroutines = "<verify>"
 vico = "<verify, research 3.3.1>"
+zxing = "3.5.4"
+codeScanner = "16.1.0"
+# Verified on Google Maven on 2026-12-31 (D173): the newest, the one of Firebase BoM 35.3.0.
+firebaseMessaging = "26.0.3"
 junit = "<verify>"
 kotest = "<verify, research 6.2.5>"
 turbine = "<verify>"
@@ -484,6 +489,9 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 vico-compose-m3 = { module = "com.patrykandpatrick.vico:compose-m3", version.ref = "vico" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-vintage = { module = "org.junit.vintage:junit-vintage-engine" }
@@ -509,7 +517,20 @@ room = { id = "androidx.room", version.ref = "room" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 ```
 
-No Hilt, no kapt, no Firebase, no analytics or crash-reporting SDKs, no Google Play services.
+No Hilt, no kapt, no analytics or crash-reporting SDKs. Firebase Cloud Messaging and Google's code scanner are the only
+libraries that need Google Play services, for push messages and QR codes (D173).
+
+- **Code scanner (built, UX 28.2).** `GoogleCodeScanner` opens Google's own scan screen, so the app asks for no camera
+  permission. It reads QR codes only. This app is not installed from the Play Store, so Google Play services does not fetch
+  the scanner by itself: the page asks for it with `ModuleInstallClient.installModules` when it opens. Until it is there, or
+  on a phone without Play services, typing the code works.
+- **ZXing core (built)** calculates the squares of the QR code; the app draws them. `FriendScreensTest` reads the drawn
+  picture back with ZXing's reader.
+- **Firebase Cloud Messaging (built, 9.10).** Only `firebase-messaging`, without Analytics, the BoM or Google's Gradle plugin:
+  the app starts it in code with the three values of 5.3. The manifest takes out `FirebaseInitProvider` and switches off the
+  automatic registration, so Google hears nothing of a phone whose user has no friends. The switch
+  `firebase_messaging_installation_id_enabled` makes the library register with the installation id, because the older tokens are
+  being phased out. A phone with older Google Play services may still answer with such a token.
 
 ### 5.2 SDK levels and JVM targets
 
@@ -546,7 +567,10 @@ Rules:
   would produce an APK that cannot update the installed app, and the only "fix" (uninstall) wipes the
   local database.
 - `BuildConfig` fields: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (from `local.properties` or CI
-  secrets), `ENGINE_VERSION` (copied from `:algo`), `SYNC_ENABLED` (false for `sandbox`),
+  secrets), `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`, `FIREBASE_API_KEY` (`firebase.projectId`, `firebase.appId` and
+  `firebase.apiKey` of `local.properties`, D173; Google does not treat them as secrets, but the repository is public. A build
+  without them has no push messages, and `sandbox` never has them, because the Firebase app belongs to the other application
+  id), `ENGINE_VERSION` (copied from `:algo`), `SYNC_ENABLED` (false for `sandbox`),
   `USER_CALENDAR_WRITES_ENABLED` (false for `sandbox`; `CalendarWriteExecutor` then refuses every target
   except the app-owned local test calendar of 16.10), `GIT_SHA`.
 - R8 keep rules are needed for kotlinx-serialization DTOs, Room entities (Room ships its own rules) and
@@ -819,6 +843,7 @@ key unless it is already on top. An unknown or malformed route opens `TodayKey`.
 | `fitapp://challenge/<enrollment_id>/test` | `TestDayWizardKey(enrollmentId)` |
 | `fitapp://challenge/<enrollment_id>` | `ChallengeDetailKey(enrollmentId)`: the Challenges dashboard, used by `N-PROGRAM`, `N-PROGRAM-UPDATE`, `N-SAFETY` and `N-CELEBRATE` (UX §3.4, §18; answers UX OI-32's route request) |
 | `fitapp://you/data` | `SyncStatusKey` (You → Data and sync) |
+| `fitapp://visit/<visit_id>` | `AppKey.Visit(visitId)`: the page of a visit with a friend, used by the notifications of UX §28.8 |
 
 There are no external deep links (no OAuth, no web links), so no intent filters other than the launcher.
 
@@ -880,7 +905,8 @@ In this order, each step idempotent and guarded by try/catch with a `session_eve
 4. Reschedule alarms whose `scheduled_alarm` rows are in the future but whose PendingIntent is missing
    (after force-stop or reboot).
 5. Register the calendar `ContentObserver` if READ_CALENDAR is granted (section 16.4).
-6. Register the `ProcessLifecycleOwner` observer: on `ON_START` enqueue a sync and a calendar refresh.
+6. Register the `ProcessLifecycleOwner` observer: on `ON_START` enqueue a sync and a calendar refresh, and check whether
+   this phone should get push messages (9.10).
 7. Enqueue the periodic workers if not yet enqueued (7.8).
 8. Platform state snapshots at each cold start (7.10): `permission_state { permission, granted }` per
    runtime permission, `exact_alarm_status { allowed }` (`canScheduleExactAlarms()`) and
@@ -893,7 +919,8 @@ In this order, each step idempotent and guarded by try/catch with a `session_eve
 |------|-----------|--------------------|-------------|---------|
 | `sync` | WorkManager unique one-time, `ExistingWorkPolicy.KEEP` | Every outbox enqueue (initial delay `sync.debounceS`), app `ON_START`, network regained, manual "Sync now" | `NetworkType.CONNECTED`; exponential backoff (section 9.4) | Push then pull (section 9). |
 | `sync-expedited` | WorkManager one-time, `setExpedited(RUN_AS_NON_EXPEDITED_WORK_REQUEST)` | Session finish | `CONNECTED` | Get the finished session to the server quickly. |
-| `sync-periodic` | WorkManager periodic, `ExistingPeriodicWorkPolicy.UPDATE` | Every `sync.periodicH` (6 h), flex 1 h | `CONNECTED` | Catch stragglers; pull params and definitions. |
+| `sync-periodic` | WorkManager periodic, `ExistingPeriodicWorkPolicy.UPDATE` | Every `sync.periodicH` (6 h), flex 1 h | `CONNECTED` | Catch stragglers; pull params and definitions. The same run looks for news about visits with friends (9.10), for a phone that gets no push messages. |
+| `visit-news` | WorkManager unique one-time, `ExistingWorkPolicy.APPEND_OR_REPLACE` | A push message whose visit could not be read within `together.pushWaitMs` | `CONNECTED`; exponential backoff from 30 s, six runs at most | Reads the visits and shows the news (9.10). |
 | `daily-maintenance` | WorkManager periodic 24 h, initial delay to the next 05:00 profile-zone time | Daily | none | Challenge tick synthesis first (`challenge.enrollment.synthesizeTicks` for every active or paused enrollment, so that `week.closed` happens on Monday even when the app is not opened; CHALLENGE_ENGINE 4.6, CE-OI-19; a late or skipped run is acceptable, because catch-up at the next app start, session finish, planning call or job run is idempotent and ordered by boundary `occurred_at`), then calendar refresh and write plan (16), reminder horizon (17), pre-migration backup pruning (8.5), dead-letter summary (the export reminder was removed, D128). |
 | Rest end alarm | `AlarmManager.setAlarmClock` | Each rest start / adjust | — | Section 12. |
 | Rest overtime reminder | `AlarmManager.setAlarmClock` | When the rest-end alarm fires | — | One reminder buzz (12.4). |
@@ -1018,6 +1045,8 @@ this section applies.
 | `prompt_state` | `prompt PK`, `skip_streak`, `reduced_every`, `last_shown_session_id` | UI-07 adaptive prompt state; rebuildable from `session_events`. Not created in M4.2: the app folds the `prompt_*` events each time (they are few). |
 | `exercise_fts` | FTS4 over `name_en`, `name_nl`, `aliases` | Catalog search (D12: English and Dutch names). |
 | `device` | `id = 1`, `device_id TEXT`, `created_at_ms`, `last_client_updated_at_ms` | Random UUIDv4 created at first launch; LWW tie-break (C23). `last_client_updated_at_ms` makes `client_updated_at` strictly increasing on this device (`max(now, last + 1)`). |
+| `friend` | `friend_id PK`, `name`, `since_ms` (Room v14, D170) | The friends of the account with the name they gave, as the server last sent them (DATA_MODEL 9.10.1). Shown at once and without a connection; every answer of the server replaces the whole list. Not in the export, because these are names of other people. |
+| `visit` | `visit_id PK`, `friend_id`, `starts_ms`, `doc` (Room v14, D171) | The account's visits with friends until two days after their last start: the terms, the joint plan, and what only this phone keeps, which are the user's wish and challenge choice per day, the plan version it checked and uses, and what it last wrote into the calendar (DATA_MODEL 9.10.2). Not in the export. |
 | `crash_log` | `id`, `at_ms`, `exception_class`, `stack_sha256`, `top_frame`, `app_version` | Local crash record; summarised into a `session_events` row (`app_crash`, with `at_ms` as `crashed_at` and `app_version` as `crash_app_version`, 7.10) on next start. |
 
 No separate local tables are needed for the active-session pin (the pin is stored on the
@@ -1106,7 +1135,7 @@ filter.
 | Session finished | Enqueue `sync-expedited`. |
 | App comes to foreground (`ON_START`) | `SyncScheduler.request()` with zero delay. |
 | Network becomes available | Implicit: pending work has a `CONNECTED` constraint. |
-| Periodic | `sync-periodic` every 6 h. |
+| Periodic | `sync-periodic` every 6 h. Along with it the app looks for news about visits (9.10); what goes wrong there does not change the result of the sync. |
 | User taps "Sync now" | Zero-delay request. |
 
 Events written by the sync worker itself (`sync_run`, `sync_error`) are enqueued with `triggerSync =
@@ -1263,6 +1292,70 @@ clears it, and a signed-out account's queue waits for its sign-in on purpose. Th
 and the calendar refresh, the reminder horizon and the challenge tick synthesis write with the stored
 user id, which a local-only phone has as well.
 
+### 9.10 Requests about friends and visits (D170-D174)
+
+The tables of DATA_MODEL 9.10 are not synced: a request is sent when somebody acts, and the page waits for the answer.
+`dev.fitnessapp.data.together` holds these requests. The rules:
+
+- `TogetherCalls` sends every request. It waits for the stored sign-in, refreshes it once after a 401, and turns every way a
+  request can fail into one `TogetherFailure`: `Refused` with the server's word (SQLSTATE `PTxxx`, DATA_MODEL 9.10.2),
+  `Offline`, `SignedOut`, `OldServer` (the server does not have the tables: `PGRST205`, `42P01`, `PGRST106`) or `Other`. An
+  expired sign-in that cannot be renewed for want of a connection counts as `Offline`.
+- Nothing is queued and nothing is repeated by itself. "Try again" sends the same request with the same id, so a step that did
+  arrive the first time does not count twice: the insert gives no row back, and the client reads the row of the first time.
+- The app calls the server only when `syncActive()` is true (9.9); the pages say why otherwise.
+- What the pages show comes from a local copy (8.3) where that makes sense. An answer is only stored while the same account
+  is still on the phone, also when the phone was erased during the request (D155).
+
+**Visits** need more than requests, and `dev.fitnessapp.app.together.VisitSync` does it in one run at a time:
+
+1. It reads the account's visits, and asks for the friends again when one of them is new.
+2. It looks for each agreed or asked day whether the challenge session is still what the user chose about (D171), and gives
+   the agreed visits to the week planner and the calendar (16.7).
+3. It makes the user's input for the terms that user asked for or said yes to, and sends it when it differs from what the
+   server has.
+4. When both inputs are there it checks the plan (ALGORITHMS_PLANNING 27.9), or makes one and sends it with the next version
+   number. When the other phone was faster (`plan_changed`, `inputs_changed`, `terms_changed`), it reads again, at most three
+   times.
+5. It writes what was agreed into the calendar.
+
+A run is asked for when the app opens, after a finished session, after a sync that brought something, after every step the
+user takes, and by the pages (DATA_MODEL 9.10.4); requests within `together.refreshDelayMs` become one. Without a connection
+steps 2 and 5 still work from the phone's copy. The page of a visit repeats the run every `together.visitPollS` seconds.
+
+**The start** (`VisitStart`, UX 28.5) has its own check, because it cannot be taken back for the friend: `look` reads the visit
+once more, for at most `together.startWaitMs`, and `refusal` checks the user's own half after the questions before a session.
+
+**In the gym** the live session has a `LiveFriend` (UX 28.7). It sends where the user is and what they changed, reads the
+friend's progress every `together.gymPollS` seconds while the screen is on, and settles by itself every change of the friend's
+that needs no question. What the user changed is derived from the rows of their session, with ids that follow from those rows.
+So nothing is lost when the app is closed, nothing is told twice, and there is no table of its own for it. It runs in the
+app's scope, one request at a time, and stops when the visit is over for the user.
+
+**Push messages** (D173) are in `dev.fitnessapp.app.push`. `Push` holds the rules. `PushGateway` is Google's side and
+`PushRemote` (`:data`) is the server's, both behind an interface, so the tests need neither.
+
+- *Which phones get them.* `settle()` runs when the app opens, when the first friend comes or the last one goes, when the user
+  makes a friend code, and after the first pull of an account that has just signed in. While there is a friend or a code that
+  somebody can still use, it registers the phone with Google. The id that Google gives it arrives in `PushService` and goes to
+  the server when the id or the account is new, and again after `together.pushSaveDays` days. With neither, it first asks the
+  server for the friends, because somebody may have used the code since. When there are none, it takes the registration back at
+  the server and at Google, and deletes the id there. When the list cannot be read, nothing changes.
+- *Telling the friend.* `VisitSync` does it for a step of the user's, after the run that sent what the joint plan needs. In the
+  gym `LiveFriend` does it for a swap or skip, when the friend is training and, by the plan and what they changed themselves,
+  has that exercise. It is one request in the background that nothing waits for and that is never repeated.
+- *A message comes in* at `PushService`, also when the app is closed, and says only the kind of news and the visit. The service
+  waits for `Push.received`, because the process may end when it returns. It reads the visits as any other run does. When that
+  takes longer than `together.pushWaitMs`, or there is no connection, the app shows what it has and leaves the rest to the work
+  `visit-news` (7.8).
+- *News* is the friend's last step in a visit. `UiVisit.news`, pure code, says whether it is worth a notification and what it
+  says (UX 28.8). The step that was told, or seen on the visit's page, is stored with the visit (`OwnPart.told`). So a message
+  that comes twice or late changes nothing, and news that the phone's settings kept from showing is still news.
+- *In the gym* a message lets `LiveFriend` do what it does for the screen: read, decide, and when a question is left, that
+  becomes `N-SWAP`. While the live session is on the screen a message does nothing.
+- *Without push* (a build without the values of 5.3, the sandbox, a phone without Google Play services, or the shared project,
+  which has no Edge Function) the look that comes with `sync-periodic` shows the same news.
+
 ---
 
 ## 10. Supabase client and authentication
@@ -1280,6 +1373,7 @@ object SupabaseFactory {
             alwaysAutoRefresh = true                             // default
             autoLoadFromStorage = true                           // default
             sessionManager = KeystoreSessionManager(app)         // 10.3
+            enableLifecycleCallbacks = false                     // see "Requests in the background"
             // no flowType/PKCE, no deeplink scheme: email+password has no redirect
         }
         install(Postgrest) {
@@ -1292,6 +1386,14 @@ object SupabaseFactory {
 ```
 
 - Only `auth-kt` and `postgrest-kt` are used. No realtime, storage, functions or compose-auth modules.
+- **Requests in the background.** With its lifecycle callbacks supabase-kt forgets the session in memory when no screen of the
+  app is open and reads it again when one opens, so a request from a worker, a push message (9.10) or the session service would
+  go out without a sign-in. They are off. The stored session is then read once at the start of the process, and the library
+  renews it when a request needs it.
+- **An expired sign-in without a connection.** The library renews an expired token before a request and throws
+  `TokenExpiredException` when that fails, for whatever reason, a cancelled coroutine included. `TogetherCalls` and
+  `PostgrestSyncRemote` first check for the cancellation and then treat it as a failed connection, because only the server can
+  end a sign-in: when it has, the library drops the session and the app sees that there is none (10.5).
 - The project URL and publishable key reach `BuildConfig` from `local.properties` (`supabase.url`,
   `supabase.publishableKey`) or, in CI, from repository secrets. The publishable key is a public client key
   by design (RLS protects the data); it is still kept out of git for hygiene and so the repository can be
@@ -1392,7 +1494,8 @@ dead-lettered thousands of its own telemetry rows.
 - Sign-out keeps the phone's data and stops sync (D155). `AppViewModel.signOut()` first calls
   `AccountStore.markSignedOut()`, so `syncActive()` is false at once and the screens change before any
   network call, then cancels the sync work (`SyncScheduler.cancelAll()`), drops a half-finished
-  authenticator step and ends the auth session (`signOut()` and `clearSession()`). The account (user id,
+  authenticator step, takes back the registration for push messages (`Push.leave()`, 9.10; it waits at most
+  `together.signOutWaitMs` for the server and Google) and ends the auth session (`signOut()` and `clearSession()`). The account (user id,
   email, server URL), the rows, the outbox, the dead letters and every preference stay, and the gate does not
   change: the app keeps working offline as the same user id. Changes made meanwhile are queued
   (`queuesUploads()`, 9.9); nothing is pushed or pulled and N-SYNC is not posted. While signed out the write
@@ -1423,8 +1526,8 @@ dead-lettered thousands of its own telemetry rows.
   first, then the auth sign-out, then `AccountStore.forget()`; for another account's sign-in the session
   stays. The wipe runs off the main thread and cannot be cancelled half-way. It starts with
   `AccountStore.beginWipe()`, which forgets the account (with its sign-out flag) and records the erase in one
-  commit, so no writer has a user id while the tables empty and sync stops at once; then it cancels the sync
-  work, stops the live session service, cancels the rest timer's alarms, the habit reminder and snooze alarms
+  commit, so no writer has a user id while the tables empty and sync stops at once; then it takes back the
+  registration for push messages when there still is one (9.10), cancels the sync work, stops the live session service, cancels the rest timer's alarms, the habit reminder and snooze alarms
   and the idle prompt alarm, removes the app's notifications except N-UPDATE, clears the per-account
   preference files and the account keys of `local_settings`, gives the phone a new device id, clears every
   Room table with `clearAllTables()` (outside a transaction), deletes the pre-migration database copies in
@@ -1840,9 +1943,10 @@ wall clock is taken as it is.
 | `challenge` | "Challenge updates" | DEFAULT | system default | system default | PRIVATE | Test-day morning (`N-TEST-DAY`), program changes outside a session (`N-PROGRAM`), definition updates applied by themselves (`N-PROGRAM-UPDATE`, D145), phase unlocked (`N-CELEBRATE`). |
 | `safety` | "Safety alerts" | HIGH | system default | system default | PRIVATE | Challenge rule notifications of kind stop/warn, such as a pain-protocol exit or extension (`N-SAFETY`). |
 | `app_status` | "App status" | LOW | none | none | PRIVATE | Sync problems (`N-SYNC`), calendar write problems, session idle prompt (11.5), update available (`N-UPDATE`, D98). |
+| `friends` | "Friends" | HIGH | system default | system default | PRIVATE | A friend's steps about a visit (`N-INVITE`, `N-TERMS`, `N-AGREED`, `N-KEPT`, `N-DECLINED`) and their change in the gym (`N-SWAP`) (D173, 9.10). |
 
 The channel ids, importances and the assignment of each `N-…` notification to a channel above are final
-and authoritative (C54); UX §18 uses exactly these six ids and this assignment (`N-WEIGH` on
+and authoritative (C54); UX §18 uses exactly these seven ids and this assignment (`N-WEIGH` on
 `habit_reminders`; `N-TEST-DAY`, `N-PROGRAM`, `N-CELEBRATE` on `challenge`; `N-SAFETY` on the HIGH
 channel `safety`). The `N-…` ids are the UX §18 catalogue ids and are the `notification_id` values in the
 7.10 events; the channel id is logged next to them (`channel`). Channels are created at startup and never
@@ -1872,6 +1976,8 @@ section only illustrate structure.
 | 4001 / 4002 / 4003 | Test-day morning (and its alarm) / program change / phase unlocked |
 | 4004 | Definition update applied, or a newer app needed (`N-PROGRAM-UPDATE`, D145) |
 | 4101 | Safety alert |
+| 5001 | A friend's step about a visit (D173): one notification per visit, with the visit's id as its tag; the request code of its tap is the hash of that id |
+| 5002 | The friend's change in the gym (`N-SWAP`, D173) |
 
 ### 13.3 Session notification content
 
@@ -2207,7 +2313,8 @@ definition's `writeBack`:
 - `<slotKey>` (C37): matches `[A-Za-z0-9_./-]{1,64}` (upper-case letters allowed, because slot ids such as
   `C` and `TEST` are upper-case). Challenge: `<definitionSlug>/<slot>/<isoYear>-W<ww>` (for example
   `oap/C/2026-W42`, `oap/TEST/2026-W46`). General: `gen/<isoYear>-W<ww>/<isoDow>` with ISO day of week
-  1–7 (for example `gen/2026-W42/5`).
+  1–7 (for example `gen/2026-W42/5`). The event of a visit with a friend has the same key, and as its `<uuid>` a name-based
+  UUID of the visit's id and the user's id, so that every phone of the account finds the same event (D172).
 - Parse regex, applied to the last non-empty line of the description after trimming (anchored; apart
   from the capture groups it is the same pattern as the DATA_MODEL §9.7.3 `calendar_events.marker`
   CHECK, the ALGORITHMS_PLANNING `calendar.classify` marker grammar and the CHALLENGE_ENGINE marker row):
@@ -2267,6 +2374,21 @@ unmodified future events; user deletions are respected.
 | `DESCRIPTION` body | app until the user edits it | Same rule via `last_written_desc_sha256`. The marker line is always kept; if the user deletes the marker the link becomes `released` and the app never touches the event again. |
 | Existence | app for unmodified future events | Delete only if: marker present, `DTSTART > now`, and the link is `active` (unmodified). Otherwise the app shows a one-tap prompt "Remove 'Gym — sessie B' from your calendar?". Past events are never deleted. |
 | User deletion | user | If a linked event disappears, the link becomes `user_deleted` and the app does not re-create that slot for that week unless the user taps "Add to calendar". |
+
+**Visits with friends (D172).** The planners read the agreed visits as anchors of their own, whether or not there is a
+calendar; the calendar's other gym events of that day step aside. What is written, once per agreement:
+
+| The user's session | What the app writes |
+|---|---|
+| A general session | One general event at exactly the agreed time and length, titled by the session ("Gym — Legs + push") and beginning with "With Sanne". The app's own planned session of that day goes, unless the user edited its text. Its title and exercises follow the joint plan as those of a "Plan it" event do. |
+| The day's challenge session stays | No second event: the challenge's own event moves to the agreed time, with "With Sanne" as its first line. |
+| Another session instead of the challenge session | The general event, and the challenge's planner puts its session on another day or leaves it out. |
+
+A new agreed time moves the event, also when the user had moved it before, because both people have just agreed on it; a
+title or text the user edited stays as it is. An event the user deleted is not written again for the same agreement. When the
+user cancels, the app deletes its event if it was not edited. When the friend cancels, the event stays as an ordinary
+planned session. Until the write succeeds it is tried again with the next run (9.10). The causes in telemetry are `visit` and
+`visit_closed`.
 
 Guards enforced by `CalendarWriteExecutor` regardless of what the write plan says:
 
@@ -2432,7 +2554,7 @@ target guard (16.7, guard 1) refuses any other calendar.
 | Permission | Kind | Why | When requested | If denied / unavailable |
 |------------|------|-----|----------------|-------------------------|
 | `INTERNET`, `ACCESS_NETWORK_STATE` | normal | Supabase sync; WorkManager network constraint | install | — |
-| `POST_NOTIFICATIONS` | runtime, API 33+ | Session notification (rest countdown and overtime), reminders | Reliability setup step 1 (M1) | Session and alarms still run; vibration still alerts; no visible countdown; Reliability red; re-ask link |
+| `POST_NOTIFICATIONS` | runtime, API 33+ | Session notification (rest countdown and overtime), reminders, news of friends (D173) | Reliability setup step 1 (M1) | Session and alarms still run; vibration still alerts; no visible countdown; Reliability red; re-ask link |
 | `FOREGROUND_SERVICE` | normal | Session service | install | — |
 | `FOREGROUND_SERVICE_HEALTH` | normal | FGS type `health` (C28) | install | — |
 | `ACTIVITY_RECOGNITION` | runtime, API 29+ (requested only on 34+) | Prerequisite for `health` FGS type; no activity data read | Reliability setup step 2 | `specialUse` FGS type (C28) |
@@ -2445,7 +2567,8 @@ target guard (16.7, guard 1) refuses any other calendar.
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | normal | Show the system exemption dialog (D2) | Reliability setup step 4 | Instructions; Reliability amber |
 | `READ_CALENDAR` | runtime | Planned sessions, anchors (C20) | Calendar onboarding step | Degraded mode without anchors + banner |
 | `WRITE_CALENDAR` | runtime (same group) | Auto-write and "Plan it" (D11) | Same step, same dialog | Auto-write off + banner |
-| `WAKE_LOCK` | normal (merged by WorkManager) | WorkManager | install | — |
+| `WAKE_LOCK` | normal (merged by WorkManager and Firebase Messaging) | WorkManager, push messages | install | — |
+| `com.google.android.c2dm.permission.RECEIVE` | normal (merged by Firebase Messaging) | Push messages from Google Play services (D173) | install | No push messages; the news shows when the app opens |
 
 Not requested: location, contacts, storage (exports use the Storage Access Framework), body sensors,
 Health Connect (later milestone, F6), `USE_FULL_SCREEN_INTENT`, `SYSTEM_ALERT_WINDOW`, accounts. The
@@ -2465,17 +2588,37 @@ manifest declares `<queries>` for the OEM security-centre packages of 15.3 only.
   the `anon` role has no grants. The chess app's tables are not reachable with the user's token because
   they grant nothing to `authenticated` (data-model research).
 - Claude Code's review access goes through the Supabase MCP as the project owner, never through the app.
+- Push messages (D173) are sent by the Edge Function `visit-push`. The key it sends them with belongs to a Google service account
+  that may do nothing else, and is stored as a secret of the dedicated Supabase project (TOGETHER 7.3). The app, the repository
+  and `local.properties` hold only the project id, app id and API key, which let a phone register and nothing more.
 
 ### 20.2 Transport and code
 
 - `network_security_config.xml`: cleartext disabled for all domains; release builds trust system CAs only;
   no certificate pinning (Supabase certificate rotation would brick sync).
-- Exported components: only `MainActivity` (launcher). Services, receivers and providers are
-  `exported=false`. All PendingIntents are `FLAG_IMMUTABLE`.
+- Exported components: of the app's own only `MainActivity` (launcher); its services, receivers and providers are
+  `exported=false`. Libraries add four that ask for a permission which only the system or Google Play services holds: Firebase
+  Messaging's `FirebaseInstanceIdReceiver` (`com.google.android.c2dm.permission.SEND`), WorkManager's job service
+  (`BIND_JOB_SERVICE`) and the diagnostic receivers of WorkManager and ProfileInstaller (`DUMP`). All PendingIntents are
+  `FLAG_IMMUTABLE`.
 - Release logging: no personal data (titles, notes, emails) in logcat; verbose logging only in `debug` and
   `sandbox`.
-- No third-party SDKs that send data (no analytics, no crash reporting); crashes stay in `crash_log` and
-  sync as `app_crash` events with stack hashes only.
+- No analytics and no crash reporting; crashes stay in `crash_log` and sync as `app_crash` events with stack
+  hashes only.
+- Two libraries send data to their maker, Google. The first is the code scanner (5.1, D170). According to Google's page
+  ["Android data disclosure" of ML Kit](https://developers.google.com/ml-kit/android-data-disclosure) (read on
+  2026-12-30) it sends device and app information, an identifier per installation and usage and performance figures, for
+  diagnostics. The picture and the code that was read stay on the phone. The app only uses it when somebody opens "Add a
+  friend". It adds no permission and no exported component.
+- The second is Firebase Cloud Messaging (5.1, D173), while the user has a friend or an open friend code. According to Google's
+  pages ["Prepare for Google Play's data disclosure
+  requirements"](https://firebase.google.com/docs/android/play-data-disclosure) and ["Privacy and Security in
+  Firebase"](https://firebase.google.com/support/privacy) (read on 2026-12-31) it sends an id per installation, by which Google
+  finds the phone, and the phone's model, Android version and library versions, which according to Google are never linked to a
+  user or device. Google delivers the messages, so it also knows when one goes to a phone, of which kind (`visit` or `gym`) and
+  with which visit id; names, days and exercises are not in it. When the last friend or code goes, and at a sign-out, the app
+  deletes the id, and Google removes what belongs to it within 180 days. Otherwise it drops an id after 270 days of silence
+  (["Manage Firebase installations"](https://firebase.google.com/docs/projects/manage-installations)).
 
 ### 20.3 Local database encryption and backup
 
@@ -2563,7 +2706,8 @@ onboarding and in the pain-report sheet (content owned by the safety spec).
 | Golden | JSON fixtures in `fixtures/golden/` and `fixtures/android/`; `-PupdateGoldens` rewrites expected files; diffs reviewed in git | `check` | Engine cases and the platform fixtures of section 24. |
 | Purity | `AlgoPurityTest`, `verifyAlgoDependencies` | `check` | Section 6.3. |
 | `:data` | JUnit + Robolectric (Room in-memory), Ktor `MockEngine` for PostgREST, `work-testing` `TestDriver` | `:data:testDebugUnitTest` | DAOs, outbox ordering, LWW merge, error classification, migrations, DTO drift. |
-| Sync end to end | `SyncEndToEndTest` (`:data`) with the real Supabase client against the local Docker stack | `supabase/tests/run_sync_e2e.sh` (21.6) | The sync engine against real Postgres, triggers and PostgREST. Skipped in every other test run. |
+| Sync end to end | `SyncEndToEndTest` and `TogetherEndToEndTest` (`:data`) with the real Supabase client against the local Docker stack | `supabase/tests/run_sync_e2e.sh` (21.6) | The sync engine and the requests of 9.10 against real Postgres, triggers and PostgREST. Skipped in every other test run. |
+| Edge Function | Node's own test runner (Node 22.18 or later, which reads TypeScript) with a made-up Google and database | `node --test supabase/functions/visit-push/handler.test.ts`; `run_sync_e2e.sh` adds the case against the local stack | `visit-push` (DATA_MODEL 9.10.5): who is told, what the message holds, Google's answers, refusals, no key in the log. |
 | `:app` logic | JUnit + fakes (`FakeAlarmGateway`, `FakeCalendarGateway`, `FakeNotificationPresenter`, `FakeClock`) | `:app:testDebugUnitTest` | Rest timer controller, calendar executor guards, reminder scheduler, FGS type selection, number formatting. |
 | UI screenshots | Robolectric + Roborazzi (+ `compose-ui-test`) | `:app:verifyRoborazziDebug` | Today, Live session (set, rest, overtime, unilateral, hold), Week, Reliability, Sync status; light/dark; font scale 1.0/1.3/2.0; widths 360 dp and 411 dp. |
 | Simulation | `:sim` CLI | `.\gradlew.bat :sim:run --args="…"` | Long synthetic histories and replay (owned by the simulation spec). |
@@ -2612,7 +2756,10 @@ runs the same `SyncEngine` with the real `PostgrestSyncRemote`, the app's own Su
 (`SupabaseFactory`) and a file-backed Room database against the local stack `fitnessapp_test`
 (`supabase/tests/local/`), so Postgres, the triggers and PostgREST give the answers. One command starts and resets
 the stack with the repository's migrations, prepares it and runs the test (about two minutes; Docker Desktop must be
-running). From Git Bash:
+running, and Node 22.18 or later installed). Three more run with it: `TogetherEndToEndTest`, the requests about friends, visits
+and push messages (9.10) by accounts that are signed in at the same time; the tests of the Edge Function `visit-push`, with the
+real database and a made-up Google; and thousands of overlapping requests about friends and visits on the database itself
+(`run_together_stress.sh`, DATA_MODEL 19.11). From Git Bash:
 
 ```bash
 supabase/tests/run_sync_e2e.sh
@@ -2637,6 +2784,9 @@ with it.
 | Edited row with a dead letter | The edit uploads once and clears the dead letter. |
 | Refused rows | A check violation (`23514`, HTTP 400) and a trigger's `P0002` (HTTP 500) hold back only their own rows, in the push and in the daily retry. |
 | Set limits | A set whose typed and measured values are far out of range is stored at the limits of `ServerLimits` (D165) and the server accepts it. |
+| Friends (`TogetherEndToEndTest`) | A code makes two people friends once, under the names they gave; the same code from two phones at once gives one friend, and two people who enter each other's code at once both succeed; an attempt that is sent again gives the first result; ten wrong codes an hour is the limit, also for sixteen at once; a request that is made to fail gives the same error for a good code as for a wrong one; two phones of one person that ask for a code at once both get one; two people who remove each other at once both succeed; a third account sees nothing; an expired sign-in is renewed. |
+| Visits (`TogetherEndToEndTest`) | An invite, its answers and changes, the exchange of what a plan needs, the plan itself and the exchange in the gym give both phones the same visit; two plans or two invites sent at the same moment leave one; a step without a connection can be sent again, also while the first try still runs; an invite sent while the friend ends the friendship leaves no visit. |
+| Push messages (`TogetherEndToEndTest` and `handler.test.ts`) | A phone belongs to the account that signed in on it last and is taken back only by that account; the function tells the friend's phones and nobody else's, and passes the database's refusals on. |
 | Same row twice in one request | `21000` (HTTP 500) is a permanent row error (9.5), not an unreachable server. |
 | Lost connection | With PostgREST paused, before the run or in the middle of it, the run ends as a retry and loses nothing; the next run uploads the rest. |
 
@@ -2925,6 +3075,26 @@ not restated here.
 | `timer.focusModeDefault` | off | — | expert-opinion | UX 19.8 `FOCUS_MODE_DEFAULT` | User setting |
 | `session.overrunLineMin` | 10 min | fixed | canonical | C63 (UX 11.3 overrun line) | No: a different margin needs a change of C63 first |
 
+### 25.6 Friends and visits (D170-D174)
+
+The limits of the server (codes, friends, visits, times) are in DATA_MODEL 9.10 and not repeated here.
+
+| Key | Default | Bounds | Grade | Source | Tunable? |
+|-----|---------|--------|-------|--------|----------|
+| `together.codePollS` | 3 s | 2–15 | assumption | UX 28.2: the two people stand next to each other and wait for it | No data needed |
+| `together.refreshDelayMs` | 2000 ms | 500–10000 | assumption | 9.10: a finished session or a sync causes several requests at once, and a plan takes up to a second | No data needed |
+| `together.visitPollS` | 10 s | 5–60 | assumption | 9.10: the friend may be answering at this moment, and a push message can come late or not at all | No data needed |
+| `together.startWaitMs` | 3000 ms | 1000–10000 | assumption | UX 28.5: the last look at the server must not hold up the start for long | No data needed |
+| `together.earlyMin` | 60 min | 15–240 | assumption | UX 28.5: starting fixes the plan of both, so a start this long before the agreed time asks first | No data needed |
+| `together.gymPollS` | 5 s | 3–30 | assumption | UX 28.7: a set takes about 40 s, so the line is never far behind | Traffic and battery use in the gym |
+| `together.cutOffS` | 20 s | 10–120 | assumption | UX 28.7: four missed reads, so that one bad moment does not show | How often it shows in a gym with weak signal |
+| `together.quietMin` | 10 min | 5–30 | assumption | UX 28.7: longer than any rest or change of equipment | No data needed |
+| `together.changeHoldMs` | 9000 ms | 5000–20000 | assumption | UX 28.7: longer than the 8 s Undo of a swap or skip (D176); a longer Undo time of the phone's accessibility settings adds to it | No data needed |
+| `together.pushWaitMs` | 8000 ms | 3000–15000 | assumption | 9.10: Google's reference gives a message 20 s and its example 10 s; what is not read by then is left to `visit-news` | How often `visit-news` runs |
+| `together.signOutWaitMs` | 3000 ms | 1000–10000 | assumption | 10.5: a sign-out must not hang on a server or Google that does not answer | No data needed |
+| `together.pushSaveDays` | 7 days | 1–60 | assumption | 9.10: the server drops a registration after 270 days (DATA_MODEL 9.10.5), so a phone in use never comes near that | No data needed |
+| `together.askNoticeMin` | 10 min | 3–30 | assumption | UX 28.8: after that the friend is past the exercise, and Google keeps the message as long | No data needed |
+
 ---
 
 ## 26. Open issues
@@ -2956,7 +3126,7 @@ Items closed by the 2026-10-07 decisions are kept for traceability and marked "R
 | OI-19 | Resolved by C55 | C55 named `rest_before_s`, `rest_timer_planned_s`, `rest_timer_overridden` as the canonical `set_logs` columns while DATA_MODEL §9.6.4 still had `rest_planned_s`. | DATA_MODEL §9.6.4 now defines `rest_timer_planned_s`, `rest_adjust_s`, `rest_timer_overridden`, `rest_before_s`, `rest_source`, `rest_end_reason`; 12.3 writes exactly these. | — |
 | OI-20 | Resolved by C37 | C37 fixes the slot-key class but not the uuid sub-pattern; DATA_MODEL and ALGORITHMS_PLANNING still had pre-C37 marker formats. | DATA_MODEL §9.7.3 (CHECK), ALGORITHMS_PLANNING (marker grammar, write-back table) and CHALLENGE_ENGINE now use `[fitapp:v1 <uuid> <slotKey>]` with the version-agnostic lower-case UUID pattern and the last-non-empty-line rule; 16.5 adopted the same pattern (it previously required the UUIDv7 version digit). | — |
 | OI-21 | Resolved by C39 / C72 | Platform event names and payload keys had to be merged into the DATA_MODEL §9.8.1 registry, which lacked `fgs_type = none` below API 34. | The registry carries this document's events and keys, and `fgs_started.fgs_type` now lists `none` (C72); 7.10 copies it. | — |
-| OI-22 | Partly resolved (UX §18 aligned) | UX §18 had a "Done (hang only)" reminder action and other channel ids. | Resolved in UX §18: no Done action, the six channel ids and channel assignment of 13.1, `session_idle_prompted`, and the `fitapp://challenge/<enrollment_id>` route (added to 7.4). Still open in UX: (a) §20.9 lists the `notification_action` codes `minus_15, plus_15, skip, done, start, skip_today, weigh_in, export, open`, without `snooze` (N-HABIT), `finish` and `keep_open` (N-IDLE), and with `done`, which no notification offers; (b) §20 intro, §20.12 and §20.13 still call the UX names canonical and list `promoted_notification_state`, `alarm_capability`, `reliability_test`, `reminder_delivered`, `session_idle_prompt` (C39 makes the registry canonical); (c) §8 ("Check again re-runs the allowlist RPC") and §21.1 ("allowlist RPC") describe an RPC, while 10.4 uses a read probe because `fitness` has no RPC (DATA_MODEL §5.4). | The action codes of 7.10; registry names; the 10.4 read probe. | UX §20.9, §20.12-20.13, §8 and §21.1 alignment. |
+| OI-22 | Partly resolved (UX §18 aligned) | UX §18 had a "Done (hang only)" reminder action and other channel ids. | Resolved in UX §18: no Done action, the channel ids and channel assignment of 13.1, `session_idle_prompted`, and the `fitapp://challenge/<enrollment_id>` route (added to 7.4). Still open in UX: (a) §20.9 lists the `notification_action` codes `minus_15, plus_15, skip, done, start, skip_today, weigh_in, export, open`, without `snooze` (N-HABIT), `finish` and `keep_open` (N-IDLE), and with `done`, which no notification offers; (b) §20 intro, §20.12 and §20.13 still call the UX names canonical and list `promoted_notification_state`, `alarm_capability`, `reliability_test`, `reminder_delivered`, `session_idle_prompt` (C39 makes the registry canonical); (c) §8 ("Check again re-runs the allowlist RPC") and §21.1 ("allowlist RPC") describe an RPC, while 10.4 uses a read probe because `fitness` has no RPC (DATA_MODEL §5.4). | The action codes of 7.10; registry names; the 10.4 read probe. | UX §20.9, §20.12-20.13, §8 and §21.1 alignment. |
 | OI-23 | Resolved by C68 | Package and resource layout: (a) ALGORITHMS_PLANNING §26 used `fit.algo.*` / `fit.app.ui.logic`; (b) its resource paths were outside `resources/fitness/`; (c) three places held marker code; (d) ALGORITHMS.md placed `EngineVersion` inconsistently. | C68: packages `dev.fitnessapp.*` (ALGORITHMS_PLANNING §26 now uses them and `dev.fitnessapp.app.uidet`), resources under `algo/src/main/resources/fitness/`, one `Marker` in `dev.fitnessapp.algo.core.calendar` (16.5, 27.1), `dev.fitnessapp.algo.EngineVersion`. | — |
 | OI-24 | Resolved (ALGORITHMS.md implementation notes) | The P16 scanner pattern (6.3) needs a package convention: each registry module keeps non-public helpers in an `impl` sub-package. | ALGORITHMS.md adopts the `impl` convention and marks its OI-A02 resolved; 27.1 states it. | — |
 | OI-25 | Resolved by D17 | The "full re-push" restore action (DATA_MODEL §15.4 scenario R1, its open issue 12) is not specified here. | A Sync status action "Re-push all data" that re-enqueues every local row of every pushed table in dependency order (9.2), user-triggered only; automatic detection deferred. | Specification before M1 sync code. |
@@ -2998,6 +3168,7 @@ data/src/main/kotlin/dev/fitnessapp/data/
   remote/SupabaseFactory.kt, remote/KeystoreSessionManager.kt, remote/AccessCheck.kt, remote/dto/*.kt
   engine/EngineGateway.kt, engine/EngineInputAssembler.kt, engine/ParamsRepository.kt
   repo/*.kt                           # SessionRepository, SetLogRepository, CatalogRepository, ...
+  together/*.kt                       # friends, visits and push requests (9.10)
   export/ExportWriter.kt
 
 app/src/main/kotlin/dev/fitnessapp/app/
@@ -3012,6 +3183,8 @@ app/src/main/kotlin/dev/fitnessapp/app/
   notify/Channels.kt, notify/NotificationPresenter.kt, notify/SessionNotificationBuilder.kt
   calendar/CalendarProviderGateway.kt, calendar/CalendarSyncController.kt, calendar/CalendarWriteExecutor.kt, calendar/LocalTestCalendar.kt (debug/sandbox)
   reminders/ReminderScheduler.kt, reminders/ReminderReceiver.kt
+  together/VisitSync.kt, together/VisitStart.kt, together/LiveFriend.kt   # visits with friends (9.10)
+  push/Push.kt, push/PushService.kt, push/PushWorker.kt, push/FirebaseGateway.kt   # push messages about them (9.10)
   oem/OemHardening.kt, oem/AutostartIntents.kt
   platform/AndroidClock.kt, AlarmGateway.kt, HapticsPlayer.kt, TonePlayer.kt, PermissionChecker.kt
   receivers/BootReceiver.kt           # BOOT_COMPLETED, MY_PACKAGE_REPLACED, TIME_SET, TIMEZONE_CHANGED, exact-alarm permission change

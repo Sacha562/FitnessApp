@@ -44,6 +44,31 @@ data class PlatformConfig(
     val remindersPreLeadMin: Int = 15,
     /** D108: a wall-clock move larger than this during a session is a jump; the session clock stays anchored. */
     val clockJumpToleranceS: Int = 120,
+    /** D170: how often the phone that shows its friend code asks whether somebody used it. */
+    val togetherCodePollS: Int = 3,
+    /** D171: quiet time before the visits are read again, and how often while a visit is on the screen. */
+    val togetherRefreshDelayMs: Long = 2000,
+    val togetherVisitPollS: Int = 10,
+    /** D174: how long a start waits for the server's news of the visit, and from how early on the app asks whether to start already. */
+    val togetherStartWaitMs: Long = 3000,
+    val togetherEarlyMin: Int = 60,
+    /**
+     * D174, in the gym: how often the live session looks where the friend is; after how long without a connection it says so, and
+     * after how long without news of the friend; and how long a swap or skip stays on this phone, so that its Undo is gone by then.
+     */
+    val togetherGymPollS: Int = 5,
+    val togetherCutOffS: Int = 20,
+    val togetherQuietMin: Int = 10,
+    val togetherChangeHoldMs: Long = 9000,
+    /**
+     * D173, push messages: how long a message may take to become a notification before the app shows what it has; how long a
+     * sign-out waits for the server and Google; after how many days the server hears again where the messages go; and how long the
+     * friend's question stays a notification.
+     */
+    val togetherPushWaitMs: Long = 8000,
+    val togetherSignOutWaitMs: Long = 3000,
+    val togetherPushSaveDays: Int = 7,
+    val togetherAskNoticeMin: Int = 10,
     val sync: SyncConfig = SyncConfig(),
 ) {
     /** Every key of the register with its value, in key order (JCS sorts again). */
@@ -88,6 +113,19 @@ data class PlatformConfig(
             "sync.schemaDriftRetryMin" to JsonPrimitive(sync.schemaDriftRetryMin),
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),
+            "together.askNoticeMin" to JsonPrimitive(togetherAskNoticeMin),
+            "together.changeHoldMs" to JsonPrimitive(togetherChangeHoldMs),
+            "together.codePollS" to JsonPrimitive(togetherCodePollS),
+            "together.cutOffS" to JsonPrimitive(togetherCutOffS),
+            "together.earlyMin" to JsonPrimitive(togetherEarlyMin),
+            "together.gymPollS" to JsonPrimitive(togetherGymPollS),
+            "together.pushSaveDays" to JsonPrimitive(togetherPushSaveDays),
+            "together.pushWaitMs" to JsonPrimitive(togetherPushWaitMs),
+            "together.quietMin" to JsonPrimitive(togetherQuietMin),
+            "together.refreshDelayMs" to JsonPrimitive(togetherRefreshDelayMs),
+            "together.signOutWaitMs" to JsonPrimitive(togetherSignOutWaitMs),
+            "together.startWaitMs" to JsonPrimitive(togetherStartWaitMs),
+            "together.visitPollS" to JsonPrimitive(togetherVisitPollS),
         ),
     )
 

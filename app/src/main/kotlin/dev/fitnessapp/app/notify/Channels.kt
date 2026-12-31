@@ -14,6 +14,8 @@ object Channels {
     const val CHALLENGE = "challenge"
     const val SAFETY = "safety"
     const val APP_STATUS = "app_status"
+    /** D173: invites, answers and questions of a friend. */
+    const val FRIENDS = "friends"
 
     const val ID_SESSION = 1001
     const val RC_MINUS_15 = 1101
@@ -29,6 +31,10 @@ object Channels {
     const val ID_UPDATE = 3005
     /** N-PROGRAM-UPDATE (D145): a challenge definition update applied by itself, or one needing a newer app. */
     const val ID_PROGRAM_UPDATE = 4004
+    /** The news of a visit (D173), one per visit: the visit's id is the tag. */
+    const val ID_VISIT = 5001
+    /** N-SWAP (D173): the friend's question in the gym. */
+    const val ID_GYM = 5002
 
     /** Request codes of PendingIntents that are not notification ids (added to ANDROID.md 13.2 in M1b). */
     const val RC_SESSION_DISMISSED = 1003
@@ -50,6 +56,7 @@ object Channels {
             NotificationChannel(CHALLENGE, "Challenge updates", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(SAFETY, "Safety alerts", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(APP_STATUS, "App status", NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null) },
+            NotificationChannel(FRIENDS, "Friends", NotificationManager.IMPORTANCE_HIGH),
         )
         nm.createNotificationChannels(channels)
     }

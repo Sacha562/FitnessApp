@@ -729,6 +729,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
                 }
                 _state.update { it.copy(gate = next, mfaPending = false, error = null, notice = null, switchPrompt = null) }
             }
+            runCatching { c.push.leave() } // before the session ends: only the account itself can take its phone back
             runCatching { c.supabase.auth.signOut() }
             runCatching { c.supabase.auth.clearSession() }
         }

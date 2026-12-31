@@ -21,6 +21,15 @@ sealed interface AppKey {
     /** You → Progress (UX 15.2, M4.7). */
     data object Progress : AppKey
     data object History : AppKey
+
+    /** Settings → Friends (UX 28.2, D170). */
+    data object Friends : AppKey
+
+    /** Friends → Add a friend: the own code, or typing or scanning theirs (UX 28.2). */
+    data object AddFriend : AppKey
+
+    /** A gym visit with a friend (UX 28.3): [visitId], or a new invite when it is null, for [date] when it was opened from a day. */
+    data class Visit(val visitId: String? = null, val date: String? = null) : AppKey
     data class SessionDetail(val sessionId: String) : AppKey
     data class ExerciseDetail(val exerciseId: String, val from: String) : AppKey
 
@@ -56,6 +65,9 @@ sealed interface AppKey {
             Prompts -> "prompts"
             Progress -> "progress"
             History -> "history"
+            Friends -> "friends"
+            AddFriend -> "add_friend"
+            is Visit -> "visit:" + (k.visitId ?: "") + ":" + (k.date ?: "")
             is SessionDetail -> "session_detail:" + k.sessionId
             is ExerciseDetail -> "exercise:" + k.from + ":" + k.exerciseId
             is CustomExercise -> "custom_exercise:" + k.name
@@ -78,6 +90,9 @@ sealed interface AppKey {
             s == "prompts" -> Prompts
             s == "progress" -> Progress
             s == "history" -> History
+            s == "friends" -> Friends
+            s == "add_friend" -> AddFriend
+            s.startsWith("visit:") -> s.removePrefix("visit:").split(':', limit = 2).takeIf { it.size == 2 }?.let { Visit(it[0].ifEmpty { null }, it[1].ifEmpty { null }) }
             s.startsWith("session_detail:") -> SessionDetail(s.removePrefix("session_detail:"))
             s.startsWith("custom_exercise:") -> CustomExercise(s.removePrefix("custom_exercise:"))
             s.startsWith("exercise:") -> s.removePrefix("exercise:").split(':', limit = 2).takeIf { it.size == 2 }?.let { ExerciseDetail(it[1], it[0]) }
@@ -110,10 +125,13 @@ object Routes {
 
         /** N-PROGRAM-UPDATE (D145) and the other challenge notifications: the Challenges dashboard. */
         data class Challenge(val enrollmentId: String) : Target
+
+        /** The news of a visit with a friend (D173): its page. */
+        data class Visit(val visitId: String) : Target
     }
 
     private val HABIT_ID = Regex("^[a-z][a-z0-9_]{0,63}$")
-    private val ENROLLMENT_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
     fun parse(route: String?): Target = when (route) {
         "fitapp://session/current", "fitapp://session/current/rest" -> Target.CurrentSession
@@ -121,7 +139,8 @@ object Routes {
         "fitapp://you/data", "fitapp://you/data/export" -> Target.DataSync
         "fitapp://update" -> Target.Update
         else -> route?.removePrefix("fitapp://habit/")?.takeIf { it != route && HABIT_ID.matches(it) }?.let(Target::Habit)
-            ?: route?.removePrefix("fitapp://challenge/")?.takeIf { it != route && ENROLLMENT_ID.matches(it) }?.let(Target::Challenge)
+            ?: route?.removePrefix("fitapp://challenge/")?.takeIf { it != route && UUID.matches(it) }?.let(Target::Challenge)
+            ?: route?.removePrefix("fitapp://visit/")?.takeIf { it != route && UUID.matches(it) }?.let(Target::Visit)
             ?: Target.Today
     }
 }

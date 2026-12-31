@@ -205,9 +205,12 @@ class DashboardViewModel(private val c: AppContainer, val enrollmentId: String) 
         return plan.sessions.map { p ->
             val day = p.date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH))
             val label = slotLabel(p.slot)
-            val anchor = p.eventRef?.let { k -> cal.anchors.firstOrNull { it.instanceKey == k } }
+            val visit = p.eventRef?.let { k -> cal.visits.firstOrNull { it.key == k } }
+            val anchor = if (visit != null) null else p.eventRef?.let { k -> cal.anchors.firstOrNull { it.instanceKey == k } }
             val status = when {
-                p.source == "done" || cal.status != "ok" -> null
+                p.source == "done" -> null
+                visit != null -> "with ${visit.friend}"
+                cal.status != "ok" -> null
                 anchor?.marker != null -> cal.links.firstOrNull { it.markerUuid == f.enrollment.id && it.slotKey == anchor.marker!!.slotKey }?.state.let {
                     when (it) {
                         dev.fitnessapp.algo.challenge.calendar.CalendarLink.USER_MOVED -> "moved by you"

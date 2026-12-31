@@ -24,6 +24,7 @@ fun main(args: Array<String>) {
         "golden" -> exitProcess(golden(File(args.getOrElse(1) { "fixtures/golden/algo" })))
         "challenge" -> exitProcess(ChallengeCli.run(args.drop(1)))
         "sessions" -> exitProcess(dev.fitnessapp.sim.sessions.SessionsCli.run(args.drop(1)))
+        "together" -> exitProcess(dev.fitnessapp.sim.together.TogetherCli.run(args.drop(1)))
         "params-hash" -> {
             // params_hash and each module's constants_hash of a params file (ALGORITHMS.md A8.3), for publishing migrations.
             val file = Json.parseToJsonElement(File(args[1]).readText(Charsets.UTF_8)).jsonObject

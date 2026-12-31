@@ -15,6 +15,7 @@ import dev.fitnessapp.algo.planning.weekplan.ReasonCode
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
 import dev.fitnessapp.app.calendar.CalendarPrompt
+import dev.fitnessapp.app.together.PlannedVisit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -54,11 +55,13 @@ data class WeekRow(
     val item: PlanItem?,
     /** The plan gives the day's planned session nothing to do (D82 (4) "planned (not recommended)"). */
     val notRecommended: Boolean,
-    /** `done`, `challenge`, `test`, `planned`, `recommended`, `blocked`, `rest`, `past` (`week_day_opened.row_kind`). */
+    /** `done`, `visit`, `challenge`, `test`, `planned`, `recommended`, `blocked`, `rest`, `past` (`week_day_opened.row_kind`). */
     val kind: String,
     /** The day's challenge session or test still ahead, and its add-on, for the day sheet's exercise list. */
     val challengeItem: PlanItem? = null,
     val addOnItem: PlanItem? = null,
+    /** The agreed visit with a friend on that day (D172); a challenge session that stays in it is part of it and not in [challengeItem]. */
+    val visit: PlannedVisit? = null,
 )
 
 /**
@@ -82,12 +85,14 @@ object UiWeekRows {
         now: Instant,
         zone: ZoneId,
         canPlan: Boolean,
+        visits: List<PlannedVisit> = emptyList(),
         groupLabel: (String) -> String,
     ): List<WeekRow> = (0L..6L).map { i ->
         val date = monday.plusDays(i)
         val day = plan?.days?.firstOrNull { it.date == date }
-        val items = day?.items.orEmpty()
-        val dayAnchors = anchors.filter { it.localDate == date && it.kind != AnchorKind.IGNORED }.sortedWith(compareBy({ it.beginUtc }, { it.instanceKey }))
+        val visit = visits.firstOrNull { it.date(zone) == date }
+        val items = day?.items.orEmpty().filterNot { visit?.has(it) == true }
+        val dayAnchors = anchors.filter { it.localDate == date && it.kind != AnchorKind.IGNORED && PlannedVisit.idOf(it.instanceKey) == null }.sortedWith(compareBy({ it.beginUtc }, { it.instanceKey }))
         val runs = dayAnchors.filter { it.kind == AnchorKind.RUN }
         val runText = runs.joinToString(", ") { "run ${it.runMinutes ?: 0} min" }.ifEmpty { null }
 
@@ -110,6 +115,11 @@ object UiWeekRows {
         val title: String
         var detail: String? = null
         when {
+            visit != null -> {
+                kind = "visit"
+                symbol = "*"
+                title = SessionNames.visit(visit)
+            }
             challenge != null -> {
                 kind = if (challenge.kind == FixedItem.KIND_TEST) "test" else "challenge"
                 symbol = if (challenge.kind == FixedItem.KIND_TEST) "T" else "*"
@@ -185,7 +195,7 @@ object UiWeekRows {
             recommended != null && canPlan && !date.isBefore(today) && recommended.start.isAfter(now) -> WeekAction.PlanIt(recommended)
             else -> null
         }
-        WeekRow(date, symbol, title, detail, events, action, planned ?: recommended, notRecommended, kind, challenge, addOn)
+        WeekRow(date, symbol, title, detail, events, action, planned ?: recommended, notRecommended, kind, challenge, addOn, visit)
     }
 
     /**

@@ -20,7 +20,7 @@ from (
   union all select 23, 'rows fitness.exercise_transfer_ratios', count(*)::text from fitness.exercise_transfer_ratios
   union all select 24, 'rows fitness.challenge_definitions (global)', count(*)::text from fitness.challenge_definitions where user_id is null
   union all select 30, 'active algo_params version', string_agg(params_version, ',') from fitness.algo_params where status = 'active'
-  union all select 31, 'latest catalog release', max(version) from fitness.catalog_releases
+  union all select 31, 'latest catalog release', (select version from fitness.catalog_releases order by string_to_array(version, '.')::int[] desc limit 1)
   union all select 32, 'published oap versions', count(*)::text from fitness.challenge_definitions where user_id is null and slug = 'oap' and status = 'published'
   union all select 40, 'tables in fitness, fitness_private', count(*)::text
     from pg_class c join pg_namespace n on n.oid = c.relnamespace

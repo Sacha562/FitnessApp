@@ -1,0 +1,2914 @@
+{
+    "id": "GF-TOG-BLOCK",
+    "module": "together",
+    "description": "TOG-1 along a challenge session: the first person keeps a pull session of 38 minutes with an add-on after it (at most 4 sets, no direct pull work); the second trains freely with glutes still recovering and a mildly painful shoulder. Expected: the block unchanged, the second person laid along it, the add-on planned for both.",
+    "input": {
+        "module": "together@1.0.0",
+        "scope_key": "golden:GF-TOG-BLOCK",
+        "payload": {
+            "regions": {
+                "chest_clavicular": "chest",
+                "chest_sternal": "chest",
+                "delt_anterior": "front_delts",
+                "delt_lateral": "side_delts",
+                "delt_posterior": "rear_delts",
+                "lats": "lats",
+                "traps_mid": "upper_back",
+                "traps_lower": "upper_back",
+                "rhomboids": "upper_back",
+                "traps_upper": "upper_traps",
+                "biceps_brachii": "biceps",
+                "brachialis": "biceps",
+                "brachioradialis": "biceps",
+                "triceps_long": "triceps",
+                "triceps_lat_med": "triceps",
+                "wrist_flexors_grip": "forearms",
+                "wrist_extensors": "forearms",
+                "pronators_supinators": "forearms",
+                "rectus_abdominis": "abs",
+                "obliques": "abs",
+                "anti_rotation": "abs",
+                "erectors": "lower_back",
+                "glute_max": "glutes",
+                "glute_med_min": "abductors",
+                "adductors": "adductors",
+                "vasti": "quads",
+                "rectus_femoris": "quads",
+                "hams_biarticular": "hamstrings",
+                "bf_short_head": "hamstrings",
+                "gastrocnemius": "calves",
+                "soleus": "calves"
+            },
+            "stations": [
+                "ab_crunch_machine",
+                "adjustable_bench",
+                "assisted_pullup_machine",
+                "back_extension",
+                "back_extension_machine",
+                "cable_station",
+                "calf_machine",
+                "calf_machine_standing",
+                "chest_press_machine",
+                "chest_supported_row",
+                "dip_machine",
+                "dip_station",
+                "fixed_neutral_handle",
+                "hack_squat",
+                "hip_abduction",
+                "hip_adduction",
+                "hip_thrust_machine",
+                "landmine",
+                "lat_pulldown",
+                "lateral_raise_machine",
+                "leg_curl_lying",
+                "leg_curl_seated",
+                "leg_extension",
+                "leg_press",
+                "leg_press_seated",
+                "pec_deck",
+                "preacher_curl_machine",
+                "pullup_bar",
+                "seated_cable_row",
+                "shoulder_press_machine",
+                "smith_machine",
+                "triceps_extension_machine"
+            ],
+            "minutes": 80,
+            "a": {
+                "v": 1,
+                "catalog": "1.0.10",
+                "goals": {
+                    "abductors": "maintain",
+                    "abs": "maintain",
+                    "adductors": "maintain",
+                    "biceps": "covered",
+                    "calves": "maintain",
+                    "chest": "improve",
+                    "forearms": "covered",
+                    "front_delts": "maintain",
+                    "glutes": "improve",
+                    "hamstrings": "improve",
+                    "lats": "covered",
+                    "lower_back": "maintain",
+                    "quads": "improve",
+                    "rear_delts": "improve",
+                    "side_delts": "improve",
+                    "triceps": "improve",
+                    "upper_back": "improve",
+                    "upper_traps": "maintain"
+                },
+                "focus": [],
+                "cap_s": {
+                    "abductors": 4,
+                    "abs": 4,
+                    "adductors": 4,
+                    "biceps": 0,
+                    "calves": 4,
+                    "chest": 10,
+                    "forearms": 0,
+                    "front_delts": 4,
+                    "glutes": 10,
+                    "hamstrings": 10,
+                    "lats": 0,
+                    "lower_back": 4,
+                    "quads": 10,
+                    "rear_delts": 10,
+                    "side_delts": 10,
+                    "triceps": 10,
+                    "upper_back": 10,
+                    "upper_traps": 4
+                },
+                "pool": [
+                    "back_squat_barbell",
+                    "bench_press_barbell",
+                    "bulgarian_split_squat_db",
+                    "cable_crunch",
+                    "cable_kickback",
+                    "cable_lateral_raise",
+                    "db_bench_press",
+                    "db_lateral_raise",
+                    "db_shoulder_press",
+                    "hack_squat_machine",
+                    "hip_thrust_machine",
+                    "incline_db_press",
+                    "leg_extension",
+                    "leg_press_45",
+                    "leg_press_calf_raise",
+                    "lying_leg_curl",
+                    "machine_chest_press",
+                    "machine_crunch",
+                    "machine_shoulder_press",
+                    "plank",
+                    "seated_leg_curl",
+                    "standing_calf_raise_machine",
+                    "triceps_pushdown_rope"
+                ],
+                "suits": {},
+                "regular": [],
+                "tags": [
+                    "elbow_flexor_heavy",
+                    "grip_heavy"
+                ],
+                "tag_rules": [
+                    {
+                        "tag": "elbow_flexor_heavy",
+                        "groups": [
+                            "biceps"
+                        ],
+                        "min_hard_sets": 3,
+                        "or_joint_stress": {
+                            "elbow_medial": 2
+                        }
+                    },
+                    {
+                        "tag": "grip_heavy",
+                        "groups": [],
+                        "min_hard_sets": 2,
+                        "min_grip_demand": 2
+                    },
+                    {
+                        "tag": "pull_heavy",
+                        "groups": [
+                            "lats",
+                            "upper_back"
+                        ],
+                        "min_hard_sets": 4
+                    }
+                ],
+                "rest_ratio": 1,
+                "transition_s": 60,
+                "norm": 34.7,
+                "own": 0.8567,
+                "needs": {},
+                "wish": [],
+                "planned": [],
+                "block": [
+                    {
+                        "key": "warm",
+                        "slug": "scap_pull_bar",
+                        "sets": 1,
+                        "seconds": 480,
+                        "work_s": 410,
+                        "rest_s": 0,
+                        "warmup": true
+                    },
+                    {
+                        "key": "heavy",
+                        "slug": "chinup_weighted",
+                        "sets": 4,
+                        "seconds": 900,
+                        "work_s": 30,
+                        "rest_s": 210
+                    },
+                    {
+                        "key": "own",
+                        "name": "Holds on the small bar",
+                        "sets": 3,
+                        "seconds": 420,
+                        "work_s": 40,
+                        "rest_s": 120
+                    },
+                    {
+                        "key": "cable",
+                        "slug": "face_pull_cable",
+                        "sets": 3,
+                        "seconds": 480,
+                        "work_s": 45,
+                        "rest_s": 120
+                    }
+                ],
+                "add_ons": {
+                    "LEGS": {
+                        "target": {
+                            "adductors": 0.5,
+                            "glutes": 0.83,
+                            "hamstrings": 2,
+                            "quads": 2
+                        },
+                        "mult": 0.6,
+                        "only": [
+                            "back_squat_barbell",
+                            "bulgarian_split_squat_db",
+                            "cable_kickback",
+                            "hack_squat_machine",
+                            "hip_thrust_machine",
+                            "leg_extension",
+                            "leg_press_45",
+                            "leg_press_calf_raise",
+                            "lying_leg_curl",
+                            "seated_leg_curl",
+                            "standing_calf_raise_machine"
+                        ],
+                        "max_sets": 4,
+                        "minutes": 36
+                    },
+                    "PUSH": {
+                        "target": {
+                            "chest": 1,
+                            "front_delts": 0.5,
+                            "side_delts": 1.5,
+                            "triceps": 2
+                        },
+                        "mult": 0.6,
+                        "only": [
+                            "bench_press_barbell",
+                            "cable_lateral_raise",
+                            "db_bench_press",
+                            "db_lateral_raise",
+                            "db_shoulder_press",
+                            "incline_db_press",
+                            "machine_chest_press",
+                            "machine_shoulder_press",
+                            "triceps_pushdown_rope"
+                        ],
+                        "max_sets": 4,
+                        "minutes": 36
+                    },
+                    "PUSH+LEGS": {
+                        "target": {
+                            "adductors": 0.25,
+                            "chest": 1,
+                            "front_delts": 0.5,
+                            "glutes": 0.415,
+                            "hamstrings": 1,
+                            "quads": 1,
+                            "side_delts": 1,
+                            "triceps": 0.5
+                        },
+                        "mult": 0.6,
+                        "only": [
+                            "back_squat_barbell",
+                            "bench_press_barbell",
+                            "bulgarian_split_squat_db",
+                            "cable_kickback",
+                            "cable_lateral_raise",
+                            "db_bench_press",
+                            "db_lateral_raise",
+                            "db_shoulder_press",
+                            "hack_squat_machine",
+                            "hip_thrust_machine",
+                            "incline_db_press",
+                            "leg_extension",
+                            "leg_press_45",
+                            "leg_press_calf_raise",
+                            "lying_leg_curl",
+                            "machine_chest_press",
+                            "machine_shoulder_press",
+                            "seated_leg_curl",
+                            "standing_calf_raise_machine",
+                            "triceps_pushdown_rope"
+                        ],
+                        "max_sets": 4,
+                        "minutes": 36
+                    },
+                    "CORE": {
+                        "target": {
+                            "abs": 2,
+                            "lower_back": 2
+                        },
+                        "mult": 0.6,
+                        "only": [
+                            "cable_crunch",
+                            "machine_crunch",
+                            "plank"
+                        ],
+                        "max_sets": 4,
+                        "minutes": 36
+                    }
+                }
+            },
+            "b": {
+                "v": 1,
+                "catalog": "1.0.10",
+                "goals": {
+                    "abductors": "maintain",
+                    "abs": "maintain",
+                    "adductors": "maintain",
+                    "biceps": "improve",
+                    "calves": "maintain",
+                    "chest": "improve",
+                    "forearms": "maintain",
+                    "front_delts": "maintain",
+                    "glutes": "improve",
+                    "hamstrings": "improve",
+                    "lats": "improve",
+                    "lower_back": "maintain",
+                    "quads": "improve",
+                    "rear_delts": "improve",
+                    "side_delts": "improve",
+                    "triceps": "improve",
+                    "upper_back": "improve",
+                    "upper_traps": "maintain"
+                },
+                "focus": [],
+                "cap_s": {
+                    "abductors": 4,
+                    "abs": 4,
+                    "adductors": 4,
+                    "biceps": 10,
+                    "calves": 4,
+                    "chest": 10,
+                    "forearms": 4,
+                    "front_delts": 4,
+                    "glutes": 10,
+                    "hamstrings": 10,
+                    "lats": 10,
+                    "lower_back": 4,
+                    "quads": 10,
+                    "rear_delts": 10,
+                    "side_delts": 10,
+                    "triceps": 10,
+                    "upper_back": 10,
+                    "upper_traps": 4
+                },
+                "pool": [
+                    "barbell_row_pronated",
+                    "bench_press_barbell",
+                    "cable_crunch",
+                    "cable_curl",
+                    "cable_fly_low_high",
+                    "cable_lateral_raise",
+                    "chest_supported_row_pronated",
+                    "db_bench_press",
+                    "db_curl",
+                    "db_lateral_raise",
+                    "db_shoulder_press",
+                    "face_pull_cable",
+                    "hack_squat_machine",
+                    "hanging_knee_raise",
+                    "hip_abduction_machine",
+                    "incline_db_curl",
+                    "incline_db_press",
+                    "lat_pulldown_neutral",
+                    "lat_pulldown_wide",
+                    "leg_extension",
+                    "leg_press_45",
+                    "leg_press_calf_raise",
+                    "lying_leg_curl",
+                    "machine_chest_press",
+                    "machine_crunch",
+                    "machine_shoulder_press",
+                    "overhead_cable_triceps_ext",
+                    "pallof_press",
+                    "pec_deck",
+                    "plank",
+                    "rdl_barbell",
+                    "reverse_pec_deck",
+                    "seated_cable_row_neutral",
+                    "seated_leg_curl",
+                    "standing_calf_raise_machine",
+                    "triceps_pushdown_rope"
+                ],
+                "suits": {
+                    "face_pull_cable": 1.15
+                },
+                "regular": [],
+                "tags": [],
+                "tag_rules": [],
+                "rest_ratio": 1,
+                "transition_s": 60,
+                "norm": 39.05,
+                "own": 0.9919,
+                "needs": {
+                    "LEGS": {
+                        "target": {
+                            "abductors": 2.5,
+                            "abs": 2.5,
+                            "adductors": 2.5,
+                            "calves": 2.5,
+                            "glutes": 2.49,
+                            "hamstrings": 6,
+                            "lower_back": 2.5,
+                            "quads": 6
+                        },
+                        "mult": 0.6
+                    },
+                    "PUSH": {
+                        "target": {
+                            "abs": 2.5,
+                            "chest": 6,
+                            "front_delts": 3,
+                            "lower_back": 2.5,
+                            "side_delts": 6,
+                            "triceps": 6
+                        },
+                        "mult": 0.6
+                    },
+                    "PULL": {
+                        "target": {
+                            "abs": 2.5,
+                            "biceps": 6,
+                            "forearms": 2.5,
+                            "lats": 6,
+                            "lower_back": 2.5,
+                            "rear_delts": 6,
+                            "upper_back": 7.5,
+                            "upper_traps": 2.5
+                        },
+                        "mult": 0.6
+                    },
+                    "PUSH+LEGS": {
+                        "target": {
+                            "abductors": 1.5,
+                            "abs": 2.5,
+                            "adductors": 1.25,
+                            "calves": 1.5,
+                            "chest": 6,
+                            "front_delts": 3,
+                            "glutes": 2.24,
+                            "hamstrings": 6,
+                            "lower_back": 1.5,
+                            "quads": 5,
+                            "side_delts": 3.5,
+                            "triceps": 3
+                        },
+                        "mult": 0.6
+                    },
+                    "PULL+LEGS": {
+                        "target": {
+                            "abductors": 1,
+                            "abs": 1.5,
+                            "adductors": 0.875,
+                            "biceps": 4,
+                            "calves": 1,
+                            "forearms": 1,
+                            "glutes": 1.535,
+                            "hamstrings": 4,
+                            "lats": 5,
+                            "lower_back": 1,
+                            "quads": 3.5,
+                            "rear_delts": 4.5,
+                            "upper_back": 6.75,
+                            "upper_traps": 1
+                        },
+                        "mult": 0.6
+                    },
+                    "UPPER": {
+                        "target": {
+                            "abs": 2,
+                            "biceps": 4.25,
+                            "chest": 6,
+                            "forearms": 1,
+                            "front_delts": 3,
+                            "lats": 5.5,
+                            "lower_back": 1,
+                            "rear_delts": 5,
+                            "side_delts": 3.5,
+                            "triceps": 3,
+                            "upper_back": 7,
+                            "upper_traps": 1
+                        },
+                        "mult": 0.6
+                    },
+                    "FULL": {
+                        "target": {
+                            "abductors": 1,
+                            "abs": 1,
+                            "adductors": 0.5,
+                            "biceps": 2.75,
+                            "calves": 1,
+                            "chest": 6,
+                            "forearms": 1,
+                            "front_delts": 3,
+                            "glutes": 0.995,
+                            "hamstrings": 3,
+                            "lats": 3.5,
+                            "lower_back": 1,
+                            "quads": 2,
+                            "rear_delts": 3,
+                            "side_delts": 1.5,
+                            "triceps": 3,
+                            "upper_back": 4.5,
+                            "upper_traps": 1
+                        },
+                        "mult": 0.6
+                    },
+                    "CORE": {
+                        "target": {
+                            "abs": 2.5,
+                            "lower_back": 2.5
+                        },
+                        "mult": 0.6
+                    }
+                },
+                "wish": [],
+                "planned": [],
+                "block": [],
+                "add_ons": {}
+            },
+            "exercises": [
+                {
+                    "slug": "back_squat_barbell",
+                    "name_en": "Back squat",
+                    "pattern": "squat",
+                    "family": "squat",
+                    "equipment": [
+                        "barbell"
+                    ],
+                    "requires_station": [
+                        "barbell"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_free_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 3,
+                    "skill": 3,
+                    "axial": 3,
+                    "systemic": 3,
+                    "sfr": 3,
+                    "setup_s": 150,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 2,
+                        "knee": 2,
+                        "hip": 1
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "adductors": 0.75,
+                        "erectors": 0.25,
+                        "glute_max": 0.75,
+                        "rectus_femoris": 0.25,
+                        "vasti": 1
+                    }
+                },
+                {
+                    "slug": "barbell_row_pronated",
+                    "name_en": "Barbell row",
+                    "pattern": "horiz_pull",
+                    "family": "hpull",
+                    "equipment": [
+                        "barbell"
+                    ],
+                    "requires_station": [
+                        "barbell"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "free_compound",
+                    "grip": "pronated",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 2,
+                    "axial": 2,
+                    "systemic": 2,
+                    "sfr": 3,
+                    "setup_s": 120,
+                    "grip_demand": 2,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 2,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.5,
+                        "brachialis": 0.5,
+                        "delt_posterior": 0.5,
+                        "erectors": 0.5,
+                        "lats": 0.5,
+                        "rhomboids": 1,
+                        "traps_mid": 1,
+                        "wrist_flexors_grip": 0.5
+                    }
+                },
+                {
+                    "slug": "bench_press_barbell",
+                    "name_en": "Bench press",
+                    "pattern": "horiz_push",
+                    "family": "press",
+                    "equipment": [
+                        "barbell"
+                    ],
+                    "requires_station": [
+                        "barbell",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 2,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 3,
+                    "setup_s": 150,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 2,
+                        "shoulder_overhead": 0,
+                        "wrist": 1,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 0.75,
+                        "chest_sternal": 1,
+                        "delt_anterior": 0.5,
+                        "triceps_lat_med": 0.5,
+                        "triceps_long": 0.25
+                    }
+                },
+                {
+                    "slug": "bulgarian_split_squat_db",
+                    "name_en": "Bulgarian split squat",
+                    "pattern": "lunge",
+                    "family": "squat",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "unilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_free_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 2,
+                    "stability": 3,
+                    "skill": 2,
+                    "axial": 1,
+                    "systemic": 2,
+                    "sfr": 3,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 2,
+                        "hip": 1
+                    },
+                    "tags": [
+                        "two_dumbbells"
+                    ],
+                    "stimulus": {
+                        "adductors": 0.5,
+                        "glute_max": 0.75,
+                        "vasti": 1
+                    }
+                },
+                {
+                    "slug": "cable_crunch",
+                    "name_en": "Kneeling cable crunch",
+                    "pattern": "core_flex",
+                    "family": "core",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "core",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 1,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "core"
+                    ],
+                    "stimulus": {
+                        "obliques": 0.5,
+                        "rectus_abdominis": 1
+                    }
+                },
+                {
+                    "slug": "cable_curl",
+                    "name_en": "Cable curl",
+                    "pattern": "elbow_flex",
+                    "family": "curl",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "supinated",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 1,
+                        "brachialis": 0.75
+                    }
+                },
+                {
+                    "slug": "cable_fly_low_high",
+                    "name_en": "Cable fly, low to high",
+                    "pattern": "chest_fly",
+                    "family": "fly",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 1,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 1,
+                        "chest_sternal": 0.5,
+                        "delt_anterior": 0.25
+                    }
+                },
+                {
+                    "slug": "cable_kickback",
+                    "name_en": "Cable glute kickback",
+                    "pattern": "hip_ext",
+                    "family": "hinge",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "unilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "glute_max": 1
+                    }
+                },
+                {
+                    "slug": "cable_lateral_raise",
+                    "name_en": "One-arm cable lateral raise",
+                    "pattern": "lateral_raise",
+                    "family": "raise",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "unilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "delt_lateral": 1
+                    }
+                },
+                {
+                    "slug": "chest_supported_row_pronated",
+                    "name_en": "Chest-supported row, pronated",
+                    "pattern": "horiz_pull",
+                    "family": "hpull",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "chest_supported_row"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "pronated",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.5,
+                        "brachialis": 0.5,
+                        "delt_posterior": 0.5,
+                        "lats": 0.5,
+                        "rhomboids": 1,
+                        "traps_mid": 1,
+                        "wrist_flexors_grip": 0.25
+                    }
+                },
+                {
+                    "slug": "chinup_weighted",
+                    "name_en": "Weighted chin-up (underhand)",
+                    "pattern": "vert_pull",
+                    "family": "vpull",
+                    "equipment": [
+                        "bodyweight"
+                    ],
+                    "requires_station": [
+                        "pullup_bar",
+                        "dip_belt"
+                    ],
+                    "load_mode": "bodyweight_plus_external",
+                    "allowed_load_modes": [
+                        "bodyweight",
+                        "bodyweight_plus_external"
+                    ],
+                    "bw_fraction": 1.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "high_risk",
+                    "grip": "supinated",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 2,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 90,
+                    "grip_demand": 2,
+                    "joint_stress": {
+                        "elbow_medial": 2,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.75,
+                        "brachialis": 0.5,
+                        "brachioradialis": 0.25,
+                        "delt_posterior": 0.25,
+                        "lats": 1,
+                        "traps_lower": 0.25,
+                        "wrist_flexors_grip": 0.5
+                    }
+                },
+                {
+                    "slug": "db_bench_press",
+                    "name_en": "Dumbbell bench press",
+                    "pattern": "horiz_push",
+                    "family": "press",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 1,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 0.75,
+                        "chest_sternal": 1,
+                        "delt_anterior": 0.5,
+                        "triceps_lat_med": 0.5,
+                        "triceps_long": 0.25
+                    }
+                },
+                {
+                    "slug": "db_curl",
+                    "name_en": "Dumbbell curl",
+                    "pattern": "elbow_flex",
+                    "family": "curl",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "isolation",
+                    "grip": "supinated",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 20,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 1,
+                        "brachialis": 0.75,
+                        "brachioradialis": 0.5
+                    }
+                },
+                {
+                    "slug": "db_lateral_raise",
+                    "name_en": "Dumbbell lateral raise",
+                    "pattern": "lateral_raise",
+                    "family": "raise",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "isolation",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 20,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "delt_lateral": 1
+                    }
+                },
+                {
+                    "slug": "db_shoulder_press",
+                    "name_en": "Seated dumbbell shoulder press",
+                    "pattern": "vert_push",
+                    "family": "vpush",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 2,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "delt_anterior": 1,
+                        "delt_lateral": 0.5,
+                        "triceps_lat_med": 0.5
+                    }
+                },
+                {
+                    "slug": "face_pull_cable",
+                    "name_en": "Face pull",
+                    "pattern": "rear_delt_fly",
+                    "family": "hpull",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "prehab"
+                    ],
+                    "stimulus": {
+                        "delt_posterior": 1,
+                        "rotator_cuff_er": 0.5,
+                        "traps_mid": 0.5
+                    }
+                },
+                {
+                    "slug": "hack_squat_machine",
+                    "name_en": "Hack squat",
+                    "pattern": "squat_machine",
+                    "family": "squat",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "hack_squat"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_machine_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 2,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "adductors": 0.5,
+                        "glute_max": 0.5,
+                        "rectus_femoris": 0.25,
+                        "vasti": 1
+                    }
+                },
+                {
+                    "slug": "hanging_knee_raise",
+                    "name_en": "Hanging knee raise",
+                    "pattern": "core_flex",
+                    "family": "core",
+                    "equipment": [
+                        "bodyweight"
+                    ],
+                    "requires_station": [
+                        "pullup_bar"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "core",
+                    "safety_class": "bodyweight",
+                    "grip": "pronated",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 15,
+                    "grip_demand": 2,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "core"
+                    ],
+                    "stimulus": {
+                        "obliques": 0.5,
+                        "rectus_abdominis": 1,
+                        "wrist_flexors_grip": 0.5
+                    }
+                },
+                {
+                    "slug": "hip_abduction_machine",
+                    "name_en": "Hip abduction machine",
+                    "pattern": "hip_abd",
+                    "family": "hip",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "hip_abduction"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "glute_max": 0.25,
+                        "glute_med_min": 1
+                    }
+                },
+                {
+                    "slug": "hip_thrust_machine",
+                    "name_en": "Hip thrust machine",
+                    "pattern": "hip_ext",
+                    "family": "hinge",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "hip_thrust_machine"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_machine_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 1
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "glute_max": 1,
+                        "hams_biarticular": 0.25,
+                        "vasti": 0.25
+                    }
+                },
+                {
+                    "slug": "incline_db_curl",
+                    "name_en": "Incline dumbbell curl",
+                    "pattern": "elbow_flex",
+                    "family": "curl",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "isolation",
+                    "grip": "supinated",
+                    "stretch_emphasis": 2,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 45,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 1,
+                        "brachialis": 0.75
+                    }
+                },
+                {
+                    "slug": "incline_db_press",
+                    "name_en": "Incline dumbbell press",
+                    "pattern": "incline_push",
+                    "family": "press",
+                    "equipment": [
+                        "dumbbell"
+                    ],
+                    "requires_station": [
+                        "dumbbells",
+                        "adjustable_bench"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 1,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 1,
+                        "chest_sternal": 0.75,
+                        "delt_anterior": 0.5,
+                        "triceps_lat_med": 0.5
+                    }
+                },
+                {
+                    "slug": "lat_pulldown_neutral",
+                    "name_en": "Lat pulldown, neutral close grip",
+                    "pattern": "vert_pull",
+                    "family": "vpull",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "lat_pulldown"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "neutral",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.5,
+                        "brachialis": 0.5,
+                        "brachioradialis": 0.5,
+                        "lats": 1,
+                        "traps_lower": 0.25,
+                        "wrist_flexors_grip": 0.25
+                    }
+                },
+                {
+                    "slug": "lat_pulldown_wide",
+                    "name_en": "Lat pulldown, wide",
+                    "pattern": "vert_pull",
+                    "family": "vpull",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "lat_pulldown"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "pronated",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.5,
+                        "brachialis": 0.5,
+                        "brachioradialis": 0.25,
+                        "delt_posterior": 0.25,
+                        "lats": 1,
+                        "traps_lower": 0.25,
+                        "wrist_flexors_grip": 0.25
+                    }
+                },
+                {
+                    "slug": "leg_extension",
+                    "name_en": "Leg extension",
+                    "pattern": "knee_ext",
+                    "family": "legiso",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "leg_extension"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 2,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "rectus_femoris": 1,
+                        "vasti": 1
+                    }
+                },
+                {
+                    "slug": "leg_press_45",
+                    "name_en": "45° leg press",
+                    "pattern": "squat_machine",
+                    "family": "squat",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "leg_press"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_machine_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 1,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "adductors": 0.5,
+                        "glute_max": 0.5,
+                        "rectus_femoris": 0.25,
+                        "vasti": 1
+                    }
+                },
+                {
+                    "slug": "leg_press_calf_raise",
+                    "name_en": "Calf press on the leg press",
+                    "pattern": "calf",
+                    "family": "calf",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "leg_press"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "gastrocnemius": 1,
+                        "soleus": 1
+                    }
+                },
+                {
+                    "slug": "lying_leg_curl",
+                    "name_en": "Lying leg curl",
+                    "pattern": "knee_flex",
+                    "family": "legiso",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "leg_curl_lying"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 1,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "bf_short_head": 1,
+                        "gastrocnemius": 0.25,
+                        "hams_biarticular": 1
+                    }
+                },
+                {
+                    "slug": "machine_chest_press",
+                    "name_en": "Chest press machine",
+                    "pattern": "horiz_push",
+                    "family": "press",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "chest_press_machine"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 1,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 0.75,
+                        "chest_sternal": 1,
+                        "delt_anterior": 0.5,
+                        "triceps_lat_med": 0.5,
+                        "triceps_long": 0.25
+                    }
+                },
+                {
+                    "slug": "machine_crunch",
+                    "name_en": "Ab crunch machine",
+                    "pattern": "core_flex",
+                    "family": "core",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "ab_crunch_machine"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "core",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "core"
+                    ],
+                    "stimulus": {
+                        "rectus_abdominis": 1
+                    }
+                },
+                {
+                    "slug": "machine_shoulder_press",
+                    "name_en": "Shoulder press machine",
+                    "pattern": "vert_push",
+                    "family": "vpush",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "shoulder_press_machine"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 2,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "delt_anterior": 1,
+                        "delt_lateral": 0.5,
+                        "triceps_lat_med": 0.5
+                    }
+                },
+                {
+                    "slug": "overhead_cable_triceps_ext",
+                    "name_en": "Overhead cable triceps extension",
+                    "pattern": "elbow_ext_overhead",
+                    "family": "ext",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 2,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 1,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 1,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "triceps_lat_med": 0.75,
+                        "triceps_long": 1
+                    }
+                },
+                {
+                    "slug": "pallof_press",
+                    "name_en": "Pallof press",
+                    "pattern": "core_anti_rot",
+                    "family": "core",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "unilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "core",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "core"
+                    ],
+                    "stimulus": {
+                        "anti_rotation": 1,
+                        "obliques": 0.5
+                    }
+                },
+                {
+                    "slug": "pec_deck",
+                    "name_en": "Pec deck",
+                    "pattern": "chest_fly",
+                    "family": "fly",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "pec_deck"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 1,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "chest_clavicular": 0.75,
+                        "chest_sternal": 1,
+                        "delt_anterior": 0.25
+                    }
+                },
+                {
+                    "slug": "plank",
+                    "name_en": "Plank",
+                    "pattern": "core_anti_ext",
+                    "family": "core",
+                    "equipment": [
+                        "bodyweight"
+                    ],
+                    "requires_station": [],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "duration",
+                    "contraction": "isometric",
+                    "hold_class": "trunk",
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": null,
+                    "rest_class": "hold",
+                    "safety_class": "bodyweight",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 5,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "core",
+                        "home"
+                    ],
+                    "stimulus": {
+                        "anti_rotation": 0.5,
+                        "rectus_abdominis": 1
+                    }
+                },
+                {
+                    "slug": "rdl_barbell",
+                    "name_en": "Romanian deadlift",
+                    "pattern": "hinge",
+                    "family": "hinge",
+                    "equipment": [
+                        "barbell"
+                    ],
+                    "requires_station": [
+                        "barbell"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "lower_free_compound",
+                    "rest_class": "compound_lower",
+                    "safety_class": "free_compound",
+                    "grip": "none",
+                    "stretch_emphasis": 2,
+                    "stability": 2,
+                    "skill": 2,
+                    "axial": 2,
+                    "systemic": 3,
+                    "sfr": 2,
+                    "setup_s": 150,
+                    "grip_demand": 2,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 2,
+                        "knee": 0,
+                        "hip": 1
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "adductors": 0.5,
+                        "erectors": 0.5,
+                        "glute_max": 0.5,
+                        "hams_biarticular": 1,
+                        "wrist_flexors_grip": 0.5
+                    }
+                },
+                {
+                    "slug": "reverse_pec_deck",
+                    "name_en": "Reverse pec deck",
+                    "pattern": "rear_delt_fly",
+                    "family": "hpull",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "pec_deck"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "delt_posterior": 1,
+                        "rhomboids": 0.5,
+                        "traps_mid": 0.5
+                    }
+                },
+                {
+                    "slug": "scap_pull_bar",
+                    "name_en": "Scapular pull-up",
+                    "pattern": "vert_pull",
+                    "family": "vpull",
+                    "equipment": [
+                        "bodyweight"
+                    ],
+                    "requires_station": [
+                        "pullup_bar"
+                    ],
+                    "load_mode": "bodyweight",
+                    "allowed_load_modes": [
+                        "bodyweight"
+                    ],
+                    "bw_fraction": 1.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "bodyweight",
+                    "grip": "pronated",
+                    "stretch_emphasis": 0,
+                    "stability": 2,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 4,
+                    "setup_s": 10,
+                    "grip_demand": 2,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [
+                        "prehab"
+                    ],
+                    "stimulus": {
+                        "lats": 0.25,
+                        "traps_lower": 0.5,
+                        "wrist_flexors_grip": 0.5
+                    }
+                },
+                {
+                    "slug": "seated_cable_row_neutral",
+                    "name_en": "Seated cable row, neutral",
+                    "pattern": "horiz_pull",
+                    "family": "hpull",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "seated_cable_row"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "compound",
+                    "curve_class": "upper_compound",
+                    "rest_class": "compound_upper",
+                    "safety_class": "machine",
+                    "grip": "neutral",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 2,
+                    "sfr": 4,
+                    "setup_s": 45,
+                    "grip_demand": 1,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "biceps_brachii": 0.5,
+                        "brachialis": 0.5,
+                        "delt_posterior": 0.5,
+                        "lats": 0.5,
+                        "rhomboids": 1,
+                        "traps_mid": 1,
+                        "wrist_flexors_grip": 0.25
+                    }
+                },
+                {
+                    "slug": "seated_leg_curl",
+                    "name_en": "Seated leg curl",
+                    "pattern": "knee_flex",
+                    "family": "legiso",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "leg_curl_seated"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 2,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 1,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "bf_short_head": 1,
+                        "gastrocnemius": 0.25,
+                        "hams_biarticular": 1
+                    }
+                },
+                {
+                    "slug": "standing_calf_raise_machine",
+                    "name_en": "Standing calf raise",
+                    "pattern": "calf",
+                    "family": "calf",
+                    "equipment": [
+                        "machine"
+                    ],
+                    "requires_station": [
+                        "calf_machine_standing"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "lower_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "machine",
+                    "grip": "none",
+                    "stretch_emphasis": 1,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 1,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 40,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "gastrocnemius": 1,
+                        "soleus": 1
+                    }
+                },
+                {
+                    "slug": "triceps_pushdown_rope",
+                    "name_en": "Triceps pushdown, rope",
+                    "pattern": "elbow_ext",
+                    "family": "ext",
+                    "equipment": [
+                        "cable"
+                    ],
+                    "requires_station": [
+                        "cable_station"
+                    ],
+                    "load_mode": "external",
+                    "allowed_load_modes": [
+                        "external"
+                    ],
+                    "bw_fraction": 0.0,
+                    "implement_base_kg": 0,
+                    "laterality": "bilateral",
+                    "measure": "reps",
+                    "contraction": "dynamic",
+                    "hold_class": null,
+                    "ecc_emphasis": false,
+                    "mechanics": "isolation",
+                    "curve_class": "upper_isolation",
+                    "rest_class": "isolation",
+                    "safety_class": "cable",
+                    "grip": "none",
+                    "stretch_emphasis": 0,
+                    "stability": 1,
+                    "skill": 1,
+                    "axial": 0,
+                    "systemic": 1,
+                    "sfr": 5,
+                    "setup_s": 45,
+                    "grip_demand": 0,
+                    "joint_stress": {
+                        "elbow_medial": 0,
+                        "elbow_lateral": 0,
+                        "shoulder_ant": 0,
+                        "shoulder_overhead": 0,
+                        "wrist": 0,
+                        "lumbar": 0,
+                        "knee": 0,
+                        "hip": 0
+                    },
+                    "tags": [],
+                    "stimulus": {
+                        "triceps_lat_med": 1,
+                        "triceps_long": 0.75
+                    }
+                }
+            ]
+        }
+    },
+    "params": "default-1.0.3",
+    "expected": {
+        "outputs": {
+            "plan": {
+                "v": 1,
+                "score": 1.8756,
+                "minutes": 72.9,
+                "seconds": {
+                    "same": 1394,
+                    "station": 0,
+                    "near": 450,
+                    "apart": 525
+                },
+                "a": {
+                    "add_on": "PUSH",
+                    "label": "Push",
+                    "value": 0.1157,
+                    "left_out": [],
+                    "steps": [
+                        {
+                            "slug": "scap_pull_bar",
+                            "key": "warm",
+                            "sets": 1,
+                            "start_s": 0,
+                            "end_s": 480,
+                            "closeness": "apart",
+                            "warmup": true
+                        },
+                        {
+                            "slug": "chinup_weighted",
+                            "key": "heavy",
+                            "sets": 4,
+                            "start_s": 480,
+                            "end_s": 1380,
+                            "closeness": "near",
+                            "with": 0
+                        },
+                        {
+                            "key": "own",
+                            "name": "Holds on the small bar",
+                            "sets": 3,
+                            "start_s": 1380,
+                            "end_s": 1800,
+                            "closeness": "apart",
+                            "with": 1
+                        },
+                        {
+                            "slug": "face_pull_cable",
+                            "key": "cable",
+                            "sets": 3,
+                            "start_s": 1800,
+                            "end_s": 2280,
+                            "closeness": "same",
+                            "with": 2
+                        },
+                        {
+                            "slug": "bench_press_barbell",
+                            "sets": 2,
+                            "start_s": 2623,
+                            "end_s": 3088,
+                            "closeness": "same",
+                            "with": 4
+                        },
+                        {
+                            "slug": "cable_lateral_raise",
+                            "sets": 2,
+                            "start_s": 3088,
+                            "end_s": 3537,
+                            "closeness": "same",
+                            "with": 5
+                        }
+                    ]
+                },
+                "b": {
+                    "type": "PULL",
+                    "label": "Push + pull",
+                    "value": 0.7346,
+                    "left_out": [],
+                    "steps": [
+                        {
+                            "slug": "seated_cable_row_neutral",
+                            "sets": 3,
+                            "start_s": 778,
+                            "end_s": 1228,
+                            "closeness": "near",
+                            "with": 1
+                        },
+                        {
+                            "slug": "barbell_row_pronated",
+                            "sets": 3,
+                            "start_s": 1228,
+                            "end_s": 1753,
+                            "closeness": "apart",
+                            "with": 2
+                        },
+                        {
+                            "slug": "face_pull_cable",
+                            "sets": 3,
+                            "start_s": 1800,
+                            "end_s": 2323,
+                            "closeness": "same",
+                            "with": 3
+                        },
+                        {
+                            "slug": "hanging_knee_raise",
+                            "sets": 3,
+                            "start_s": 2323,
+                            "end_s": 2623,
+                            "closeness": "apart"
+                        },
+                        {
+                            "slug": "bench_press_barbell",
+                            "sets": 2,
+                            "start_s": 2623,
+                            "end_s": 3088,
+                            "closeness": "same",
+                            "with": 4
+                        },
+                        {
+                            "slug": "cable_lateral_raise",
+                            "sets": 2,
+                            "start_s": 3088,
+                            "end_s": 3537,
+                            "closeness": "same",
+                            "with": 5
+                        },
+                        {
+                            "slug": "lat_pulldown_neutral",
+                            "sets": 3,
+                            "start_s": 3537,
+                            "end_s": 3982,
+                            "closeness": "apart"
+                        },
+                        {
+                            "slug": "incline_db_curl",
+                            "sets": 3,
+                            "start_s": 3982,
+                            "end_s": 4372,
+                            "closeness": "apart"
+                        }
+                    ]
+                }
+            }
+        },
+        "outputs_jcs_sha256": "93b0500cd69fc1a34ff6199b1c33e30e142fdd1bed896e36ac83ebfe023ef5f9"
+    }
+}

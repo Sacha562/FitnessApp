@@ -23,10 +23,14 @@ class SyncWorker(
     context: Context,
     params: WorkerParameters,
     private val engine: SyncEngine,
+    /** What the app does along with the periodic run; what goes wrong there does not matter to the sync. */
+    private val periodic: suspend () -> Unit = {},
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val trigger = inputData.getString(KEY_TRIGGER) ?: "worker"
-        return when (engine.run(trigger)) {
+        val outcome = engine.run(trigger)
+        if (trigger == PERIODIC) runCatching { periodic() }
+        return when (outcome) {
             RunOutcome.SUCCESS, RunOutcome.STOPPED -> Result.success()
             RunOutcome.RETRY -> Result.retry()
         }
@@ -34,6 +38,7 @@ class SyncWorker(
 
     companion object {
         const val KEY_TRIGGER = "trigger"
+        const val PERIODIC = "periodic"
     }
 }
 
@@ -89,7 +94,7 @@ class SyncScheduler(
         val req = PeriodicWorkRequestBuilder<SyncWorker>(config.periodicH.toLong(), TimeUnit.HOURS, 1, TimeUnit.HOURS)
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, config.backoffInitialS.toLong(), TimeUnit.SECONDS)
-            .setInputData(workDataOf(SyncWorker.KEY_TRIGGER to "periodic"))
+            .setInputData(workDataOf(SyncWorker.KEY_TRIGGER to SyncWorker.PERIODIC))
             .build()
         workManager.enqueueUniquePeriodicWork(WORK_PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
     }

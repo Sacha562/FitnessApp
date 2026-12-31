@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitnessTheme
 import dev.fitnessapp.app.uidet.BuiltFacts
 import dev.fitnessapp.app.uidet.OwnFacts
+import dev.fitnessapp.app.uidet.TodayVisit
 import dev.fitnessapp.app.uidet.UiToday
 import dev.fitnessapp.app.uidet.UiTrim
 import io.kotest.matchers.shouldBe
@@ -97,6 +99,41 @@ class TodayScreensTest {
     @Test fun everything() = shot("everything")
     @Test fun loading() = shot("loading")
     @Test fun error() = shot("error")
+    /** Two friends wait: one asks, one cannot come. */
+    @Test fun visits() = shot(
+        "visits",
+        TodayCases.case("open").view.copy(
+            visits = listOf(
+                NoticeUi("Sanne wants to train on Thursday at 18:00", Icons.Rounded.Group, "Answer", onAction = {}),
+                NoticeUi("Tim can't make it on Friday at 19:45", Icons.Rounded.Group, "Open", onAction = {}),
+            ),
+        ),
+    )
+    /** The day of a visit (UX 28.5): with a plan for both, with a challenge session in it, and before there is a plan. */
+    private fun visit(id: String, base: String, visit: TodayVisit, large: Boolean = false, own: OwnFacts? = null) {
+        val c = TodayCases.case(base)
+        shot(id, c.view.copy(hero = UiToday.hero(c.inputs.copy(visit = visit, own = own))), large)
+    }
+
+    @Test fun visitDay() = visit("visit", "gym", VisitDays.free)
+    @Test fun visitDayLarge() = visit("visit", "gym", VisitDays.free, large = true)
+    @Test fun visitDayChallenge() = visit("visit_challenge", "challenge", VisitDays.stays.copy(started = true))
+    @Test fun visitDayChallengeLarge() = visit("visit_challenge", "challenge", VisitDays.stays.copy(started = true), large = true)
+    @Test fun visitDayNoPlan() = visit("visit_no_plan", "gym", VisitDays.noPlan)
+    @Test fun visitDayOwn() = visit("visit_own", "gym", VisitDays.free, own = OwnFacts("Legs", BuiltFacts(45, listOf("Leg press", "Leg curl", "Leg extension", "Calf raise"))))
+
+    @Test
+    fun changeVisit() {
+        val c = TodayCases.case("gym")
+        val i = c.inputs.copy(visit = VisitDays.free)
+        show {
+            ChangeContent(
+                ChangeUi(suggestions = UiToday.suggestions(i), selected = "visit", notToday = UiToday.notToday(i.today!!.excluded, 2, i.now, i.zone), friend = "Sanne"), ChangeActions(),
+            )
+        }
+        compose.onRoot().captureRoboImage("src/test/screenshots/today_change_visit.png")
+    }
+
     @Test fun challengeLarge() = shot("challenge", large = true)
     @Test fun everythingLarge() = shot("everything", large = true)
     @Test fun plannedHardLarge() = shot("planned-hard", large = true)

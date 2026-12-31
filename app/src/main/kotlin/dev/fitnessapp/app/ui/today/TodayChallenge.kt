@@ -31,6 +31,8 @@ import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.planning.PromptPlans
 import dev.fitnessapp.app.session.SessionService
+import dev.fitnessapp.app.together.DayVisit
+import dev.fitnessapp.app.together.VisitStart
 import dev.fitnessapp.app.ui.challenges.ChallengeLines
 import dev.fitnessapp.app.ui.challenges.ChallengeTexts
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
@@ -46,6 +48,7 @@ import dev.fitnessapp.app.uidet.SlotFacts
 import dev.fitnessapp.app.uidet.UiTrim
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -141,7 +144,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val testSlot = def.doc.structure.block.testSlot
         if (f.state.status == "paused") return TodayChallengeUi(e.id, program, paused = true, testSlot = testSlot)
         val facts = c.challengeFacts.facts(def, f.state)
-        val (input, plan) = ChallengeWeek.plan(c, f, facts)
+        val (input, plan) = ChallengeWeek.plan(c, f, facts, c.clock.now())
         val today = Week.localDate(input.now, input.zone)
         val contract = ContractBuilder.build(def, c.params, f.state, plan, AppContainer.CHANGEOVER_MIN)
         val injury = f.state.mode == Modes.INJURY
@@ -173,6 +176,9 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         val nowSlot = if (now.kind == "challenge" && now.reasons == listOf("train_now")) now.slot else null
         return base.copy(nowSlot = nowSlot, nowName = nowSlot?.let { name(it).substringBefore(':') })
     }
+
+    /** Today by the app's clock, as the rest of the screen reads it. */
+    private fun today(): LocalDate = Week.localDate(c.clock.now(), ChallengeWeek.ZONE)
 
     /** C49: a calendar event matched to this slot today sets the time budget (its length minus the changeover). */
     private fun eventMinutes(enrollmentId: String, slot: String, today: LocalDate): Int? {
@@ -253,8 +259,8 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Start: the prompt plan first (UX 9.8); with nothing to ask the session starts at once. */
-    fun start(slot: String, onOpen: (String) -> Unit) {
+    /** Start: the prompt plan first (UX 9.8); with nothing to ask the session starts at once. [visit]: it is the session of that visit. */
+    fun start(slot: String, visit: DayVisit? = null, onOpen: (String) -> Unit) {
         val u = _ui.value ?: return
         if (_busy.value) return
         viewModelScope.launch {
@@ -263,14 +269,14 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
                 withContext(Dispatchers.Default) {
                     val f = c.challenges.folded(u.enrollmentId)
                     val elbowRequired = "elbow" in Materializer.templateFor(f.def, f.state, slot)?.requiresReadiness.orEmpty()
-                    val plan = c.challengeSessions.materialize(u.enrollmentId, slot, LocalDate.now(ChallengeWeek.ZONE))
+                    val plan = c.challengeSessions.materialize(u.enrollmentId, slot, today())
                     val prompts = PromptPlans.plan(c, home = false, plannedFs = PreSession.plannedFs(c, f.def, plan), elbowRequired = elbowRequired)
-                    PreSheet(prompts, elbowRequired, System.currentTimeMillis(), slot)
+                    PreSheet(prompts, elbowRequired, System.currentTimeMillis(), slot, visit)
                 }
             }.getOrNull()
             _busy.value = false
             if (sheet == null || sheet.plan.pre.isEmpty()) {
-                launchSession(slot, onOpen)?.let { id -> sheet?.let { PreSession.record(c, id, null, it.plan, PreAnswers(), System.currentTimeMillis()) } }
+                launchSession(slot, visit, onOpen)?.let { id -> sheet?.let { PreSession.record(c, id, null, it.plan, PreAnswers(), System.currentTimeMillis()) } }
             } else {
                 _sheet.value = sheet
             }
@@ -284,7 +290,7 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         _sheet.value = null
         viewModelScope.launch {
             a.elbow?.let { score -> PreSession.elbow(c, score, a.symptoms).notice?.let(::tell) }
-            val id = launchSession(slot, onOpen) ?: return@launch
+            val id = launchSession(slot, sheet.visit, onOpen) ?: return@launch
             PreSession.record(c, id, sheet, sheet.plan, a, System.currentTimeMillis())
         }
     }
@@ -302,18 +308,29 @@ class TodayChallengeViewModel(private val c: AppContainer) : ViewModel() {
         _notice.value = null
     }
 
-    private suspend fun launchSession(slot: String, onOpen: (String) -> Unit): String? {
+    private suspend fun launchSession(slot: String, visit: DayVisit?, onOpen: (String) -> Unit): String? {
         val u = _ui.value ?: return null
         _busy.value = true
-        val eventMin = eventMinutes(u.enrollmentId, slot, java.time.LocalDate.now(ChallengeWeek.ZONE))
-        val id = runCatching { withContext(Dispatchers.Default) { c.challengeSessions.start(u.enrollmentId, slot, eventMin) } }
-            .onFailure { _notice.value = "warn" to (it.message ?: "The session could not start.") }.getOrNull()
+        val refusal = visit?.let { VisitStart.refusal(c, it) }
+        if (refusal != null) {
+            tell("info" to refusal)
+            _busy.value = false
+            refresh()
+            return null
+        }
+        val eventMin = eventMinutes(u.enrollmentId, slot, today())
+        // Both or neither, also when the user leaves the page: the session belongs to the visit from its start.
+        val (id, planned) = withContext(NonCancellable + Dispatchers.Default) {
+            val id = runCatching { c.challengeSessions.start(u.enrollmentId, slot, eventMin) }
+                .onFailure { _notice.value = "warn" to (it.message ?: "The session could not start.") }.getOrNull()
+            id to (id != null && visit != null && runCatching { VisitStart.challenge(c, visit.visit, id) }.getOrDefault(false))
+        }
         _busy.value = false
         if (id != null) {
             SessionService.start(c.appContext)
             onOpen(id)
             // The add-on block after C and A (D62) is built in the background; the live list shows it when stored.
-            c.appScope.launch { runCatching { dev.fitnessapp.app.planning.SessionBuild.planAddOn(c, id) } }
+            if (!planned) c.appScope.launch { runCatching { dev.fitnessapp.app.planning.SessionBuild.planAddOn(c, id) } }
         }
         refresh()
         return id

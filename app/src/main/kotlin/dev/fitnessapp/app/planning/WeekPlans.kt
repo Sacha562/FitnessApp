@@ -29,6 +29,9 @@ import dev.fitnessapp.algo.selection.elig.Elig
 import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.elig.HardWindow
 import dev.fitnessapp.app.AppContainer
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitItems
+import dev.fitnessapp.app.together.VisitView
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.app.ui.live.ChallengeConstraints
 import dev.fitnessapp.data.challenge.FoldedEnrollment
@@ -58,27 +61,28 @@ object WeekPlans {
     /** One planner run: its input, the plan, the facts the UI reads beside it, and the cache key of its inputs. */
     class Run(val input: WeekPlanInput, val plan: WeekPlan, val contract: ChallengeContract?, val volume: WeekVolume, val key: String)
 
-    suspend fun thisWeek(c: AppContainer, now: Instant = c.clock.now()): Run = withContext(Dispatchers.Default) {
-        val wv = WeekVolume.compute(c, now)
-        val (base, extra) = input(c, now, 0, wv, wv.doses)
+    /** This week's plan; [view] is the week with a visit with a friend changed (D172), which is not the user's plan and not kept as such. */
+    suspend fun thisWeek(c: AppContainer, now: Instant = c.clock.now(), view: VisitView? = null): Run = withContext(Dispatchers.Default) {
+        val wv = WeekVolume.compute(c, now, view)
+        val (base, extra) = input(c, now, 0, wv, wv.doses, view)
         val input = base.copy(previous = previous(c, base.isoWeek))
-        val k = key(c, "this", input, extra)
+        val k = key(c, if (view == null) "this" else "view", input, extra)
         cached(k) {
             val plan = WeeklyPlanner.plan(input, c.params.fork())
-            remember(c, plan)
-            Run(input, plan, contract(c, now, 0), wv, k)
+            if (view == null) remember(c, plan)
+            Run(input, plan, contract(c, now, 0, view), wv, k)
         }
     }
 
-    /** Next ISO week's provisional plan (8.8): its general items are written only on "Plan it" (D82). */
-    suspend fun nextWeek(c: AppContainer, current: Run, now: Instant = c.clock.now()): Run = withContext(Dispatchers.Default) {
+    /** Next ISO week's provisional plan (8.8): its general items are written only on "Plan it" (D82). [view] as in [thisWeek]. */
+    suspend fun nextWeek(c: AppContainer, current: Run, now: Instant = c.clock.now(), view: VisitView? = null): Run = withContext(Dispatchers.Default) {
         val nextMonday = Week.isoWeekStart(Week.localDate(now, PlanningFacts.ZONE)).plusWeeks(1)
-        val wv = WeekVolume.compute(c, Week.atLocal(nextMonday, LocalTime.of(0, 1), PlanningFacts.ZONE))
+        val wv = WeekVolume.compute(c, Week.atLocal(nextMonday, LocalTime.of(0, 1), PlanningFacts.ZONE), view)
         val carried = current.volume.doses.filter { it.t.isAfter(now) } + current.plan.planDoses
-        val (base, extra) = input(c, now, 1, wv, wv.doses + carried)
+        val (base, extra) = input(c, now, 1, wv, wv.doses + carried, view)
         val input = base.copy(provisional = true)
         val k = key(c, "next", input, extra)
-        cached(k) { Run(input, WeeklyPlanner.plan(input, c.params.fork()), contract(c, now, 1), wv, k) }
+        cached(k) { Run(input, WeeklyPlanner.plan(input, c.params.fork()), contract(c, now, 1, view), wv, k) }
     }
 
     /** Today's options (9) at the chosen time chip ([chipMin] null: the calendar budget or the default length). */
@@ -131,11 +135,11 @@ object WeekPlans {
         return v
     }
 
-    private suspend fun contract(c: AppContainer, now: Instant, weekOffset: Int): ChallengeContract? {
+    private suspend fun contract(c: AppContainer, now: Instant, weekOffset: Int, view: VisitView?): ChallengeContract? {
         val e = c.challenges.open().firstOrNull() ?: return null
         val f = c.challenges.folded(e.id)
         if (f.state.status != EnrollmentState.ACTIVE) return null
-        val (_, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), now, weekOffset)
+        val (_, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), now, weekOffset, view)
         return ContractBuilder.build(f.def, c.params, f.state, plan, c.profiles.get()?.changeover_min ?: AppContainer.CHANGEOVER_MIN)
     }
 
@@ -151,7 +155,7 @@ object WeekPlans {
     }
 
     /** The planner's input and the cache-key part of what its availability function reads. */
-    private suspend fun input(c: AppContainer, now: Instant, weekOffset: Int, wv: WeekVolume, doses: List<Dose>): Pair<WeekPlanInput, String> {
+    private suspend fun input(c: AppContainer, now: Instant, weekOffset: Int, wv: WeekVolume, doses: List<Dose>, view: VisitView?): Pair<WeekPlanInput, String> {
         val zone = PlanningFacts.ZONE
         val monday = Week.isoWeekStart(Week.localDate(now, zone)).plusWeeks(weekOffset.toLong())
         val sunday = monday.plusDays(6)
@@ -167,7 +171,7 @@ object WeekPlans {
         val e = c.challenges.open().firstOrNull()
         val f = e?.let { c.challenges.folded(it.id) }?.takeIf { it.state.status == EnrollmentState.ACTIVE }
         if (f != null) {
-            val (_, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), now, weekOffset)
+            val (_, plan) = ChallengeWeek.plan(c, f, c.challengeFacts.facts(f.def, f.state), now, weekOffset, view)
             contract = ContractBuilder.build(f.def, c.params, f.state, plan, changeover)
             val testSlot = f.def.doc.structure.block.testSlot
             for (s in plan.sessions) {
@@ -178,7 +182,9 @@ object WeekPlans {
                 }
                 var addOn: AddOnSpec? = null
                 val slot = contract.reservedSessions.firstOrNull { it.slot == s.slot && it.date == s.date }?.addOnSlot
-                if (kind == FixedItem.KIND_CHALLENGE && slot != null && s.interval.end.isAfter(now)) {
+                // With a joint plan the add-on is chosen already (D172).
+                val joint = wv.visits.any { it.visit.slot == s.slot && it.visit.date(zone) == s.date }
+                if (kind == FixedItem.KIND_CHALLENGE && slot != null && !joint && s.interval.end.isAfter(now)) {
                     val booked = Duration.between(s.interval.start, s.interval.end).toMinutes().toInt()
                     val sp = runCatching { c.challengeSessions.materialize(f.enrollment.id, s.slot, s.date, booked) }.getOrNull()
                     val cap = sp?.addOnCapacityMin
@@ -220,14 +226,20 @@ object WeekPlans {
         general.forEach { fixed += item(it) }
         val priorGeneral = c.db.sessions().finishedInIsoWeek(Week.isoWeek(monday.minusWeeks(1))).filter(::generalOnly).map(::item)
 
-        // The user's own planned gym events (C49: the event is training time; its length minus the changeover is the budget).
-        val anchors = c.calendar.snapshot.value.anchors.filter { !it.localDate.isBefore(monday) && !it.localDate.isAfter(sunday) }
+        // The user's half of a joint plan (D172): the whole session, or what comes after a challenge session that stays.
+        wv.visits.forEach { (v, fs) -> VisitItems.fixed(v, fs, tagRules, zone)?.let { fixed += it } }
+
+        // The user's own planned gym events (C49: the event is training time; its length minus the changeover is the budget). A
+        // visit with a friend without a joint plan is one as well; the two agreed on how long they train, so all of it counts.
+        val anchors = c.calendar.anchors(view).filter { !it.localDate.isBefore(monday) && !it.localDate.isAfter(sunday) }
         val doneDates = fixed.filter { it.kind == FixedItem.KIND_DONE_GENERAL }.map { it.date }.toSet()
-        anchors.filter { it.kind == AnchorKind.PLANNED_GYM && it.localDate !in doneDates }.forEach { a ->
+        val planned = fixed.filter { it.kind == FixedItem.KIND_VISIT }.map { it.key }.toSet()
+        anchors.filter { it.kind == AnchorKind.PLANNED_GYM && it.localDate !in doneDates && it.instanceKey !in planned }.forEach { a ->
+            val length = Duration.between(a.beginUtc, a.endUtc).toMinutes()
             fixed += FixedItem(
                 key = a.instanceKey, kind = FixedItem.KIND_PLANNED_GYM, date = a.localDate, start = a.beginUtc, end = a.endUtc, label = "Planned gym",
                 plannedType = a.gymType?.let { runCatching { SessionType.of(it) }.getOrNull() },
-                budgetMin = (Duration.between(a.beginUtc, a.endUtc).toMinutes() - changeover).toDouble(),
+                budgetMin = (if (PlannedVisit.idOf(a.instanceKey) != null) length else length - changeover).toDouble(),
             )
         }
 

@@ -8,6 +8,8 @@ import dev.fitnessapp.algo.core.calendar.CalendarInstance
 import dev.fitnessapp.algo.core.calendar.Marker
 import dev.fitnessapp.algo.core.calendar.MatchMethod
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.TogetherLane
 import dev.fitnessapp.algo.planning.weekplan.Band
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
 import dev.fitnessapp.algo.planning.weekplan.PlanDay
@@ -17,6 +19,8 @@ import dev.fitnessapp.algo.planning.weekplan.Visits
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
 import dev.fitnessapp.app.calendar.CalendarPrompt
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitAnchors
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -77,6 +81,27 @@ class UiWeekRowsTest {
 
     private fun rows(p: WeekPlan? = week, a: List<Anchor> = anchors, links: List<CalendarLink> = emptyList(), canPlan: Boolean = true, done: List<Pair<LocalDate, String>> = emptyList()) =
         UiWeekRows.rows(p, monday, a, instances, links, listOf(adoptA), done, today, now, zone, canPlan) { it }
+
+    @Test
+    fun `a visit with a friend is the row of its day, whatever the plan lists of it`() {
+        val v = PlannedVisit("v1", "Sanne", at("2026-10-08", "19:45"), 90, enrollment, "A", TogetherLane(null, SessionType.LEGS, "Legs", 0.7, emptyList()))
+        val p = plan(week.days.map { d -> if (d.date != v.date(zone)) d else day("2026-10-08", "fixed", listOf(d.items.first(), item(FixedItem.KIND_VISIT, "2026-10-08", "Legs", type = "LEGS", slot = "A", key = v.key))) })
+        val a = VisitAnchors.merge(anchors, listOf(v), zone)
+        val r = UiWeekRows.rows(p, monday, a, instances, emptyList(), listOf(adoptA), emptyList(), today, now, zone, true, listOf(v)) { it }[3]
+        r.kind shouldBe "visit"
+        r.title shouldBe "Session A with Sanne"
+        r.visit shouldBe v
+        // The day sheet lists the visit and not the challenge session once more, and there is nothing to adopt or plan.
+        r.challengeItem.shouldBeNull()
+        r.addOnItem.shouldBeNull()
+        r.item.shouldBeNull()
+        r.events shouldBe emptyList()
+        r.action.shouldBeNull()
+        // Before there is a plan it is a gym visit.
+        val open = PlannedVisit("v2", "Sanne", at("2026-10-09", "18:00"), 75)
+        UiWeekRows.rows(plan(listOf(day("2026-10-09", "fixed", listOf(item(FixedItem.KIND_PLANNED_GYM, "2026-10-09", "Planned gym", key = open.key))))), monday, emptyList(), emptyMap(), emptyList(), emptyList(), emptyList(), today, now, zone, true, listOf(open)) { it }[4]
+            .let { (it.kind to it.title) shouldBe ("visit" to "Gym with Sanne"); it.item.shouldBeNull() }
+    }
 
     @Test
     fun `the W41 week reads as UX 10_2 sketches it`() {

@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import android.os.Build
 import dev.fitnessapp.app.maintenance.MaintenanceWorker
 import dev.fitnessapp.app.notify.Channels
+import dev.fitnessapp.app.push.PushWorker
 import dev.fitnessapp.app.update.UpdateWorker
 import kotlinx.serialization.json.JsonPrimitive
 import dev.fitnessapp.app.ui.equipment.EquipmentUpgrade
@@ -21,6 +22,7 @@ import android.util.Log
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -108,7 +110,21 @@ class FitnessApplication : Application(), Configuration.Provider {
                         runCatching { container.estimation.run() }.onFailure { Log.w("Estimation", "L8 run failed", it) }
                         // D93: a finished (or edited) session moves TIME-1's calibration.
                         runCatching { container.recalibrateTime() }.onFailure { Log.w("TimeCalibration", "calibration failed", it) }
+                        // D171: what was trained changes what the plan of a visit needs.
+                        container.visitSync.request()
                     }
+                }
+            }
+            // D174: the friend of a visit sees that the user's session is over, however it ended.
+            stepS("visits") {
+                container.appScope.launch {
+                    container.sessionRepository.observeActive().map { it?.id }.distinctUntilChanged().drop(1).collect { container.visitSync.request(0) }
+                }
+            }
+            // D173: the first friend turns push messages on, and without friends there are none.
+            stepS("push") {
+                container.appScope.launch {
+                    container.friends.observe().map { it.isNotEmpty() }.distinctUntilChanged().drop(1).collect { runCatching { container.push.settle() } }
                 }
             }
             stepS("reminders") {
@@ -131,6 +147,8 @@ class FitnessApplication : Application(), Configuration.Provider {
             override fun onStart(owner: LifecycleOwner) {
                 foreground = true
                 container.calendar.requestRefresh("app_start", 0)
+                container.visitSync.request()
+                container.appScope.launch { runCatching { container.push.settle() } }
                 container.syncScheduler.request(trigger = "app_start", immediate = true)
                 runCatching { container.updates.checkIfDue() }
                 val cold = coldStart
@@ -194,9 +212,11 @@ class FitnessApplication : Application(), Configuration.Provider {
         get() = Configuration.Builder().setWorkerFactory(object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker? =
                 when (workerClassName) {
-                    SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, container.syncEngine)
+                    // D173 (4): a phone that gets no push messages hears of a friend's news a few times a day.
+                    SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, container.syncEngine) { container.push.lookUnasked() }
                     MaintenanceWorker::class.java.name -> MaintenanceWorker(appContext, workerParameters, container)
                     UpdateWorker::class.java.name -> UpdateWorker(appContext, workerParameters, container)
+                    PushWorker::class.java.name -> PushWorker(appContext, workerParameters, container)
                     else -> null
                 }
         }).build()

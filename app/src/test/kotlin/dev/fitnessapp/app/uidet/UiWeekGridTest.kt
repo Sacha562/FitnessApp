@@ -5,6 +5,8 @@ import dev.fitnessapp.algo.core.calendar.AnchorKind
 import dev.fitnessapp.algo.core.calendar.CalendarInstance
 import dev.fitnessapp.algo.core.calendar.MatchMethod
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.planning.allocator.SessionType
+import dev.fitnessapp.algo.planning.together.TogetherLane
 import dev.fitnessapp.algo.planning.weekplan.Band
 import dev.fitnessapp.algo.planning.weekplan.FixedItem
 import dev.fitnessapp.algo.planning.weekplan.PlanDay
@@ -12,6 +14,8 @@ import dev.fitnessapp.algo.planning.weekplan.PlanItem
 import dev.fitnessapp.algo.planning.weekplan.Visits
 import dev.fitnessapp.algo.planning.weekplan.WeekPlan
 import dev.fitnessapp.algo.planning.weekplan.WeeklyPlanner
+import dev.fitnessapp.app.together.PlannedVisit
+import dev.fitnessapp.app.together.VisitAnchors
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -69,6 +73,48 @@ class UiWeekGridTest {
         // Overlapping: two lanes.
         thu.values.map { it.lanes }.toSet() shouldBe setOf(2)
         thu.values.map { it.lane }.sorted() shouldBe listOf(0, 1)
+    }
+
+    private fun lane(type: SessionType?, addOn: SessionType? = null) = TogetherLane(type, addOn, "", 0.7, emptyList())
+
+    @Test
+    fun `a visit with a friend is one block from its start to its end, and is not dragged`() {
+        val v = PlannedVisit("v1", "Sanne", at("2026-11-05", "18:00"), 75, lane = lane(SessionType.PUSH_LEGS))
+        val p = plan("2026-11-05" to listOf(item(FixedItem.KIND_VISIT, "2026-11-05", "18:00", "19:15", "Legs + push", type = "PUSH+LEGS").copy(key = v.key)))
+        val own = VisitAnchors.merge(emptyList(), listOf(v), zone).single()
+        val chess = busy("chess", "2026-11-05", "20:00", "22:30")
+        val blocks = UiWeekGrid.grid(p, monday, listOf(own, chess), mapOf(inst(chess, "Schaken")), emptyList(), today, now, zone, listOf(v)).days[3].blocks
+        blocks.map { it.key } shouldBe listOf(v.key, "chess")
+        blocks.first().let {
+            it.look shouldBe BlockLook.GYM
+            it.friend shouldBe "Sanne"
+            it.title shouldBe "Legs + push with Sanne"
+            it.short shouldBe "L+P"
+            (it.startMin to it.endMin) shouldBe (18 * 60 to 19 * 60 + 15)
+            it.movable shouldBe false
+        }
+        // Agreed, and there is no plan yet, also not of the week.
+        UiWeekGrid.grid(null, monday, listOf(own), emptyMap(), emptyList(), today, now, zone, listOf(v.copy(lane = null))).days[3].blocks.single().let {
+            it.title shouldBe "Gym with Sanne"
+            it.short shouldBe "Gym"
+        }
+    }
+
+    @Test
+    fun `a challenge session that stays in a visit is part of its block`() {
+        val v = PlannedVisit("v1", "Sanne", at("2026-11-04", "19:45"), 90, "e", "C", lane(null, SessionType.PUSH))
+        val p = plan(
+            "2026-11-04" to listOf(
+                item(FixedItem.KIND_CHALLENGE, "2026-11-04", "19:45", "20:45", "Session C", slot = "C"),
+                item(FixedItem.KIND_VISIT, "2026-11-04", "20:50", "21:15", "Push", slot = "C", type = "PUSH").copy(key = v.key),
+            ),
+        )
+        val g = UiWeekGrid.grid(p, monday, VisitAnchors.merge(emptyList(), listOf(v), zone), emptyMap(), emptyList(), today, now, zone, listOf(v))
+        g.days[2].blocks.single().let {
+            it.title shouldBe "Session C with Sanne"
+            it.short shouldBe "C"
+            (it.startMin to it.endMin) shouldBe (19 * 60 + 45 to 21 * 60 + 15)
+        }
     }
 
     @Test

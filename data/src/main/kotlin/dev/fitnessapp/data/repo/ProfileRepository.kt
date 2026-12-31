@@ -61,6 +61,9 @@ class ProfileRepository(
         stepCompleted("profile", fields)
     }
 
+    /** The name a friend sees (D170). Without a `settings_changed` event: a name does not belong in the telemetry. */
+    suspend fun setDisplayName(name: String) = update { it.copy(display_name = name) }
+
     suspend fun setDefaultGym(gymId: String) = update { it.copy(default_gym_id = gymId) }
 
     suspend fun setRestAlarmMode(mode: String) = update { it.copy(rest_alarm_mode = mode) }
