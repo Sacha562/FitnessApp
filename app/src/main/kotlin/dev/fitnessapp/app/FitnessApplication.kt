@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import android.os.Build
 import dev.fitnessapp.app.maintenance.MaintenanceWorker
 import dev.fitnessapp.app.notify.Channels
+import dev.fitnessapp.app.push.PushWorker
 import dev.fitnessapp.app.update.UpdateWorker
 import kotlinx.serialization.json.JsonPrimitive
 import dev.fitnessapp.app.ui.equipment.EquipmentUpgrade
@@ -120,6 +121,12 @@ class FitnessApplication : Application(), Configuration.Provider {
                     container.sessionRepository.observeActive().map { it?.id }.distinctUntilChanged().drop(1).collect { container.visitSync.request(0) }
                 }
             }
+            // D173: the first friend turns push messages on, and without friends there are none.
+            stepS("push") {
+                container.appScope.launch {
+                    container.friends.observe().map { it.isNotEmpty() }.distinctUntilChanged().drop(1).collect { runCatching { container.push.settle() } }
+                }
+            }
             stepS("reminders") {
                 container.appScope.launch {
                     container.challenges.observeOpen().map { l -> l.map { Triple(it.id, it.last_folded_event_id, it.status) } }.distinctUntilChanged()
@@ -141,6 +148,7 @@ class FitnessApplication : Application(), Configuration.Provider {
                 foreground = true
                 container.calendar.requestRefresh("app_start", 0)
                 container.visitSync.request()
+                container.appScope.launch { runCatching { container.push.settle() } }
                 container.syncScheduler.request(trigger = "app_start", immediate = true)
                 runCatching { container.updates.checkIfDue() }
                 val cold = coldStart
@@ -204,9 +212,11 @@ class FitnessApplication : Application(), Configuration.Provider {
         get() = Configuration.Builder().setWorkerFactory(object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker? =
                 when (workerClassName) {
-                    SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, container.syncEngine)
+                    // D173 (4): a phone that gets no push messages hears of a friend's news a few times a day.
+                    SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, container.syncEngine) { container.push.lookUnasked() }
                     MaintenanceWorker::class.java.name -> MaintenanceWorker(appContext, workerParameters, container)
                     UpdateWorker::class.java.name -> UpdateWorker(appContext, workerParameters, container)
+                    PushWorker::class.java.name -> PushWorker(appContext, workerParameters, container)
                     else -> null
                 }
         }).build()

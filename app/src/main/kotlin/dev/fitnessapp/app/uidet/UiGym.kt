@@ -64,17 +64,17 @@ object UiGym {
         val f = n.friend
         val p = n.theirs
         return when {
-            p?.state == GymState.DONE -> FriendLine("$f is done", ALONE)
+            p?.state == GymState.DONE -> FriendLine("${first(f)} is done", ALONE)
             n.news == News.CUT_OFF || (n.news == News.OLD && p != null) ->
                 FriendLine(if (n.news == News.CUT_OFF) "No connection to $f" else "No news from $f", listOfNotNull(p?.let { last(it, n.at, names) }, ALONE).joinToString(" "), live = false)
             n.news == News.NONE -> FriendLine("With $f", "Their progress shows here.")
-            p == null -> FriendLine("$f has not started yet", "You can begin on your own.")
+            p == null -> FriendLine("${first(f)} has not started yet", "You can begin on your own.")
             else -> training(n, p, names, places.closeness(n.mine, p.exercise))
         }
     }
 
     private fun training(n: GymNow, p: Progress, names: (String) -> String?, closeness: Closeness): FriendLine {
-        val f = n.friend
+        val f = first(n.friend)
         val what = Words.start(name(p, names))
         val now = when (p.state) {
             GymState.WARMUP -> return FriendLine("$f is warming up", what, closeness)
@@ -140,19 +140,38 @@ object UiGym {
      */
     fun swap(friend: String, changed: Changed, row: String, to: String, names: (String) -> String?, station: String?): GymAsk {
         fun the(slug: String?) = Words.the(slug?.let(names).orEmpty())
-        val title = "$friend swapped ${the(changed.from)} for ${the(changed.to)}"
+        val title = "${first(friend)} swapped ${the(changed.from)} for ${the(changed.to)}"
         val no = "Keep ${the(changed.from)}"
         if (to == changed.to) return GymAsk(changed.changes, listOf(row), to, "same", title, "Do the same? It suits you as well.", "Do the same", no)
         val where = station?.let { "on the same ${Words.inline(it.substringBefore(" ("))}" } ?: "right beside them"
         return GymAsk(changed.changes, listOf(row), to, "beside", title, "You could do ${the(to)} $where.", "Do ${the(to)}", no)
     }
 
+    /** The question [ask] as a notification, while the live session is not on the screen (UX 28.8): its title and its text. */
+    fun notice(friend: String, ask: GymAsk): Pair<String, String> {
+        val what = if (ask.rows.size == 1) "an exercise" else "${ask.rows.size} exercises"
+        return "${first(friend)} ${if (ask.to == null) "skips" else "swapped"} $what" to "${ask.title}. ${ask.text}"
+    }
+
+    /**
+     * Whether one of the user's [changes] is about an exercise that the friend does as well, by their half of the plan and what they
+     * [changed] so far. Only then they could want to follow it.
+     */
+    fun concerns(changes: List<GymChange>, theirs: TogetherLane, changed: List<GymChange>): Boolean {
+        val instead = changes(changed).associateBy { it.from }
+        val now = theirs.steps.filter { it.key == null && !it.warmup }.map { s -> instead[s.slug].let { c -> if (c == null) s.slug else c.to } }
+        return changes.any { it.from in now }
+    }
+
     /** The friend skips the exercises in the user's rows [rows], whose names are [names]. */
     fun skip(friend: String, changed: List<Changed>, rows: List<String>, names: List<String>): GymAsk {
         val one = names.size == 1
         return GymAsk(
-            changed.flatMap { it.changes }, rows, null, "same", "$friend skips ${Words.list(names.map(Words::the))}", if (one) "Skip it too?" else "Skip them too?",
+            changed.flatMap { it.changes }, rows, null, "same", "${first(friend)} skips ${Words.list(names.map(Words::the))}", if (one) "Skip it too?" else "Skip them too?",
             if (one) "Skip it too" else "Skip them too", if (one) "Keep ${Words.the(names.single())}" else "Keep them",
         )
     }
+
+    /** [friend] as the first word: somebody whose name has not arrived yet is "your friend". */
+    private fun first(friend: String) = friend.replaceFirstChar(Char::uppercase)
 }

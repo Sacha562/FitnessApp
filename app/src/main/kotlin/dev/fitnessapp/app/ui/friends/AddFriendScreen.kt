@@ -97,7 +97,7 @@ data class AddFriendActions(
 @Composable
 fun AddFriendRoute(c: AppContainer, onClose: () -> Unit, friends: FriendsRepository = c.friends, newScanner: (Context) -> CodeScanner = ::GoogleCodeScanner) {
     val vm: AddFriendViewModel = viewModel(
-        factory = viewModelFactory { initializer { AddFriendViewModel(friends, c.profiles, { c.ids.next() }, c.platformConfig.togetherCodePollS * 1000L) } },
+        factory = viewModelFactory { initializer { AddFriendViewModel(friends, c.profiles, { c.ids.next() }, c.platformConfig.togetherCodePollS * 1000L, c.push::codeMade) } },
     )
     val ui by vm.ui.collectAsState()
     val context = LocalContext.current

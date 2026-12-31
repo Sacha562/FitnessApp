@@ -152,6 +152,8 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
                 }
                 // What another phone of this account did can change what a visit's plan needs (D171).
                 visitSync.request()
+                // D173: the first pull of an account that has signed in; its friends are not known here before that.
+                appScope.launch { runCatching { push.settleOnce() } }
             },
             // D153: rows a late writer wrote with the id of a finished move upload under the new id.
             beforePush = { accountAdoption.sweep(account) },
@@ -251,10 +253,11 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
     }
     /** Friends (D170): the list, the own code and a friend's code. */
     val friends: dev.fitnessapp.data.together.FriendsRepository by lazy {
-        dev.fitnessapp.data.together.FriendsRepository(
-            db, dev.fitnessapp.data.together.PostgrestFriendsRemote { supabase }, telemetry, writeContext, syncScheduler,
-        )
+        dev.fitnessapp.data.together.FriendsRepository(db, friendsRemote(), telemetry, writeContext, syncScheduler)
     }
+    /** The server's side of the friends; a test sets its own before anything uses [friends]. */
+    @androidx.annotation.VisibleForTesting
+    internal var friendsRemote: () -> dev.fitnessapp.data.together.FriendsRemote = { dev.fitnessapp.data.together.PostgrestFriendsRemote { supabase } }
     /** The server's side of the visits; a test sets its own before anything uses [visits]. */
     @androidx.annotation.VisibleForTesting
     internal var visitsRemote: () -> dev.fitnessapp.data.together.VisitsRemote = { dev.fitnessapp.data.together.PostgrestVisitsRemote { supabase } }
@@ -264,6 +267,13 @@ class AppContainer(private val context: Context, wallClock: () -> Long = { Syste
     }
     /** What follows from the visits: the joint plan, the week and the calendar (D171, D172). */
     val visitSync: dev.fitnessapp.app.together.VisitSync by lazy { dev.fitnessapp.app.together.VisitSync(this) }
+    /** Push messages about the visits (D173): where they go, and what they show. */
+    val push: dev.fitnessapp.app.push.Push by lazy { newPush() }
+    /** Google and the server behind [push]; a test sets its own before anything uses it. */
+    @androidx.annotation.VisibleForTesting
+    internal var newPush: () -> dev.fitnessapp.app.push.Push = {
+        dev.fitnessapp.app.push.Push(this, dev.fitnessapp.app.push.FirebaseGateway(context), dev.fitnessapp.data.together.SupabasePushRemote { supabase })
+    }
     val settings: LocalSettings by lazy { LocalSettings(context) }
 
     /** D153: moves this phone's rows into the signed-in account on this build's server. */

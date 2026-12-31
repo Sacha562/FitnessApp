@@ -130,6 +130,44 @@ class UiGymTest {
     }
 
     @Test
+    fun `the question is a notification while the phone is put away`() {
+        fun swapped(offer: String, station: String? = null) =
+            UiGym.notice("Sanne", UiGym.swap("Sanne", UiGym.changes(listOf(swap("bench_press_barbell", "machine_chest_press"))).single(), "row", offer, ::names, station))
+        swapped("machine_chest_press") shouldBe ("Sanne swapped an exercise" to "Sanne swapped bench press for the chest press machine. Do the same? It suits you as well.")
+        swapped("db_bench_press") shouldBe ("Sanne swapped an exercise" to "Sanne swapped bench press for the chest press machine. You could do ${Words.the(names("db_bench_press")!!)} right beside them.")
+
+        fun skipped(vararg slugs: String, friend: String = "Sanne") =
+            UiGym.notice(friend, UiGym.skip(friend, UiGym.changes(slugs.map(::skip)), slugs.toList(), slugs.map { names(it)!! }))
+        skipped("bench_press_barbell") shouldBe ("Sanne skips an exercise" to "Sanne skips bench press. Skip it too?")
+        skipped("bench_press_barbell", "leg_extension") shouldBe ("Sanne skips 2 exercises" to "Sanne skips bench press and leg extension. Skip them too?")
+        // Their name has not arrived yet.
+        skipped("bench_press_barbell", friend = "your friend") shouldBe ("Your friend skips an exercise" to "Your friend skips bench press. Skip it too?")
+        UiGym.line(GymNow("your friend", null, false, Progress(GymState.REST, "leg_extension", 1, 3), News.FRESH), ::names, PlanCases.places).title shouldBe "Your friend is resting after set 1"
+        UiGym.line(GymNow("your friend", null, false, null, News.FRESH), ::names, PlanCases.places).title shouldBe "Your friend has not started yet"
+    }
+
+    @Test
+    fun `the friend hears of a change only when they do that exercise too`() {
+        val theirs = lane(
+            step("bench_press_barbell", 3, 5.0, 17.0), step("leg_extension", 3, 17.5, 26.0), step("scap_pull_bar", 2, 26.5, 30.0, warmup = true),
+            step("plank", 2, 30.0, 35.0, key = "core", name = "Core"), step(null, 2, 35.0, 40.0),
+        )
+        fun concerns(vararg mine: GymChange, changed: List<GymChange> = emptyList()) = UiGym.concerns(mine.toList(), theirs, changed)
+        concerns(swap("bench_press_barbell", "db_bench_press")) shouldBe true
+        concerns(skip("leg_extension")) shouldBe true
+        concerns(skip("cable_curl"), skip("leg_extension")) shouldBe true
+        concerns(skip("cable_curl")) shouldBe false
+        // Their own challenge and its warm-up stay as they are.
+        concerns(skip("plank")) shouldBe false
+        concerns(skip("scap_pull_bar")) shouldBe false
+        concerns(swap(GymChange.OWN, "plank")) shouldBe false
+        // They do something else by now, or nothing in its place.
+        concerns(skip("bench_press_barbell"), changed = listOf(swap("bench_press_barbell", "db_bench_press"))) shouldBe false
+        concerns(skip("db_bench_press"), changed = listOf(swap("bench_press_barbell", "db_bench_press"))) shouldBe true
+        concerns(skip("leg_extension"), changed = listOf(skip("leg_extension"))) shouldBe false
+    }
+
+    @Test
     fun `a question waits until no set is interrupted`() {
         val ask = UiGym.skip("Sanne", UiGym.changes(listOf(skip("bench_press_barbell"))), listOf("row"), listOf("Bench press"))
         fun may(resting: Boolean = false, holding: Boolean = false, current: String? = "other", touched: Boolean = false) = UiGym.mayAsk(ask, resting, holding, current, touched)

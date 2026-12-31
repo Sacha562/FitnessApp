@@ -6,7 +6,7 @@ plugins {
 }
 
 // local.properties (git-ignored): sdk.dir, supabase.url, supabase.publishableKey, signup.enabled (D151), turnstile.siteKey,
-// turnstile.baseUrl (ANDROID.md 5.3, 10.1).
+// turnstile.baseUrl, firebase.projectId, firebase.appId, firebase.apiKey (D173) (ANDROID.md 5.3, 10.1).
 val localProps = Properties().apply {
     val text = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
     if (text != null) load(text.reader())
@@ -43,6 +43,10 @@ android {
         // Turnstile CAPTCHA for password sign-in (D95): public site key; empty builds without the check.
         buildConfigField("String", "TURNSTILE_SITE_KEY", "\"${localProp("turnstile.siteKey")}\"")
         buildConfigField("String", "TURNSTILE_BASE_URL", "\"${localProp("turnstile.baseUrl").ifEmpty { "https://chessanvil.com/" }}\"")
+        // Push messages (D173): no secrets, but the repository is public; empty builds without push.
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${localProp("firebase.projectId")}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${localProp("firebase.appId")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${localProp("firebase.apiKey")}\"")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("boolean", "SYNC_ENABLED", "true")
         // D151: "Create account" only in builds that point at the dedicated fitness project.
@@ -86,6 +90,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "debug"
             buildConfigField("boolean", "SYNC_ENABLED", "false")
+            buildConfigField("String", "FIREBASE_APP_ID", "\"\"") // belongs to the other application id
             buildConfigField("boolean", "USER_CALENDAR_WRITES_ENABLED", "false")
             buildConfigField("boolean", "UPDATE_CHECK_ENABLED", "false")
         }
@@ -142,6 +147,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.firebase.messaging)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

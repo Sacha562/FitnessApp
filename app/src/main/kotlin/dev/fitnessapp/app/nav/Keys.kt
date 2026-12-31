@@ -125,10 +125,13 @@ object Routes {
 
         /** N-PROGRAM-UPDATE (D145) and the other challenge notifications: the Challenges dashboard. */
         data class Challenge(val enrollmentId: String) : Target
+
+        /** The news of a visit with a friend (D173): its page. */
+        data class Visit(val visitId: String) : Target
     }
 
     private val HABIT_ID = Regex("^[a-z][a-z0-9_]{0,63}$")
-    private val ENROLLMENT_ID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
     fun parse(route: String?): Target = when (route) {
         "fitapp://session/current", "fitapp://session/current/rest" -> Target.CurrentSession
@@ -136,7 +139,8 @@ object Routes {
         "fitapp://you/data", "fitapp://you/data/export" -> Target.DataSync
         "fitapp://update" -> Target.Update
         else -> route?.removePrefix("fitapp://habit/")?.takeIf { it != route && HABIT_ID.matches(it) }?.let(Target::Habit)
-            ?: route?.removePrefix("fitapp://challenge/")?.takeIf { it != route && ENROLLMENT_ID.matches(it) }?.let(Target::Challenge)
+            ?: route?.removePrefix("fitapp://challenge/")?.takeIf { it != route && UUID.matches(it) }?.let(Target::Challenge)
+            ?: route?.removePrefix("fitapp://visit/")?.takeIf { it != route && UUID.matches(it) }?.let(Target::Visit)
             ?: Target.Today
     }
 }

@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -66,6 +67,9 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
 
     /** Counts what the user changed on this phone, so that the next look does not take the visits for unchanged. */
     private val changes = AtomicInteger()
+
+    /** Visits with a step of the user's that the friend's phone has not been told of (D173). */
+    private val untold = ConcurrentHashMap.newKeySet<String>()
 
     /** What the last run in which everything worked was about: the server's [rows] and this phone's [changes]. */
     private data class Known(val rows: List<Any>, val changes: Int)
@@ -97,6 +101,7 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         withContext(Dispatchers.Default) {
             var failed: TogetherException? = null
             val changes = changes.get()
+            val steps = untold.toSet()
             val live = try {
                 read()
             } catch (e: TogetherException) {
@@ -125,6 +130,11 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
             }
             show()
             events()
+            // By now the server has what the friend's phone needs to say what came of the step.
+            if (live != null && failed?.failure != TogetherFailure.Offline) {
+                untold -= steps
+                live.map { it.visit }.filter { it.id in steps && it.last?.by == Who.ME }.forEach { c.push.tell(it.id) }
+            }
             // Last, because nothing waits for it.
             open.forEach { compare(it) }
             failed?.let { throw it }
@@ -161,6 +171,7 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         try {
             visits.step(step, own)
         } finally {
+            untold += step.visitId
             changes.incrementAndGet()
             show()
             request(0)

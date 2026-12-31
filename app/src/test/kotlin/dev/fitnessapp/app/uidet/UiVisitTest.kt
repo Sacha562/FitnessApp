@@ -7,6 +7,7 @@ import dev.fitnessapp.app.ui.together.VisitCases.day
 import dev.fitnessapp.app.ui.together.VisitCases.days
 import dev.fitnessapp.app.ui.together.VisitCases.draft
 import dev.fitnessapp.app.ui.together.VisitCases.facts
+import dev.fitnessapp.app.ui.together.VisitCases.kept
 import dev.fitnessapp.app.ui.together.VisitCases.needs
 import dev.fitnessapp.app.ui.together.VisitCases.now
 import dev.fitnessapp.app.ui.together.VisitCases.suggested
@@ -18,6 +19,7 @@ import dev.fitnessapp.app.ui.together.VisitCases.yes
 import dev.fitnessapp.app.ui.together.VisitCases.zone
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.OwnPart
+import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitState
 import dev.fitnessapp.data.together.Who
 import io.kotest.assertions.withClue
@@ -432,6 +434,72 @@ class UiVisitTest {
         // Nobody answered in time.
         notice(visit(thursday, invited = false), "2026-12-03T18:31").shouldBeNull()
         notice(visit(thursday, invited = false).copy(startedMs = 1)).shouldBeNull()
+    }
+
+    /** The notification about [v] at [at]: its id, title and text. */
+    private fun news(v: Visit, at: String = "2026-12-01T10:00", session: String? = null, friend: String = "Sanne") =
+        UiVisit.news(v, friend, session, at(at), zone)?.let { listOf(it.id, it.title, it.text) }
+
+    @Test
+    fun `a notification says what the friend did`() {
+        val thursday = time("2026-12-03T18:00")
+        news(visit(thursday, invited = false)) shouldBe listOf("N-INVITE", "Sanne wants to train together", "Thursday at 18:00 for 75 min")
+        news(visit(time("2026-12-01T18:00", 45), invited = false)) shouldBe listOf("N-INVITE", "Sanne wants to train together", "Today at 18:00 for 45 min")
+        news(visit(time("2026-12-10T18:00"), invited = false)) shouldBe listOf("N-INVITE", "Sanne wants to train together", "Thursday 10 December at 18:00 for 75 min")
+
+        fun suggests(local: String, minutes: Int) = news(visit(thursday).suggested(time(local, minutes), Who.FRIEND))
+        suggests("2026-12-03T18:00", 60) shouldBe listOf("N-TERMS", "Sanne suggests 60 min", "Thursday at 18:00. Tap to answer.")
+        suggests("2026-12-03T19:00", 75) shouldBe listOf("N-TERMS", "Sanne suggests 19:00", "Thursday at 19:00 for 75 min. Tap to answer.")
+        suggests("2026-12-02T19:00", 60) shouldBe listOf("N-TERMS", "Sanne suggests tomorrow, 19:00 and 60 min", "Tomorrow at 19:00 for 60 min. Tap to answer.")
+        // The same goes for a change of what was agreed.
+        news(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.FRIEND)) shouldBe listOf("N-TERMS", "Sanne suggests Friday", "Friday at 18:00 for 75 min. Tap to answer.")
+
+        news(visit(thursday).yes()) shouldBe listOf("N-AGREED", "Sanne said yes", "Thursday at 18:00 for 75 min")
+        news(visit(thursday).yes(), session = "Legs + push") shouldBe listOf("N-AGREED", "Sanne said yes", "Thursday at 18:00 for 75 min · Legs + push")
+        news(visit(thursday).yes().suggested(time("2026-12-04T18:00", 60), Who.ME).yes()) shouldBe listOf("N-AGREED", "Sanne said yes", "Friday at 18:00 for 60 min")
+        news(visit(thursday).yes().suggested(time("2026-12-04T18:00", 60), Who.ME).kept()) shouldBe listOf("N-KEPT", "Sanne keeps it as it was", "You train on Thursday at 18:00 for 75 min.")
+
+        news(visit(thursday).closed(Who.FRIEND)) shouldBe listOf("N-DECLINED", "Sanne can't make it", "Thursday at 18:00")
+        news(visit(thursday, own = OwnPart(event = "1/general")).yes().closed(Who.FRIEND)) shouldBe
+            listOf("N-DECLINED", "Sanne can't make it", "Thursday at 18:00. Your own session stays in your calendar.")
+        // The friend's name has not arrived yet.
+        news(visit(thursday, invited = false), friend = "your friend") shouldBe listOf("N-INVITE", "Your friend wants to train together", "Thursday at 18:00 for 75 min")
+        news(visit(thursday).yes(), friend = "your friend") shouldBe listOf("N-AGREED", "Your friend said yes", "Thursday at 18:00 for 75 min")
+    }
+
+    @Test
+    fun `there is no notification about what the user did or has answered`() {
+        val thursday = time("2026-12-03T18:00")
+        val friday = time("2026-12-04T18:00")
+        news(visit(thursday)).shouldBeNull()
+        news(visit(thursday, invited = false).yes()).shouldBeNull()
+        news(visit(thursday, invited = false).suggested(friday, Who.ME)).shouldBeNull()
+        news(visit(thursday, invited = false).closed(Who.ME)).shouldBeNull()
+        news(visit(thursday).yes().suggested(friday, Who.FRIEND).kept()).shouldBeNull()
+        // The friend took their own change back: it is as it was.
+        news(visit(thursday).yes().suggested(friday, Who.FRIEND).kept(Who.FRIEND)).shouldBeNull()
+        // The user trains, or has trained: they know.
+        news(visit(thursday, own = OwnPart(session = "s")).yes()).shouldBeNull()
+        news(visit(thursday, own = OwnPart(session = "s")).yes().copy(state = VisitState.DONE)).shouldBeNull()
+        // A copy from before the app kept the last step.
+        news(visit(thursday, invited = false).copy(last = null)).shouldBeNull()
+    }
+
+    @Test
+    fun `a notification is there for as long as it is news`() {
+        val thursday = time("2026-12-03T18:00")
+        fun last(v: Visit, until: String) = withClue(v.last) {
+            UiVisit.news(v, "Sanne", null, now, zone).shouldNotBeNull().until shouldBe at(until)
+            news(v, until).shouldBeNull()
+        }
+        // An invite can be answered until half an hour after its start.
+        last(visit(thursday, invited = false), "2026-12-03T18:30")
+        last(visit(thursday).suggested(time("2026-12-04T17:00"), Who.FRIEND), "2026-12-04T17:30")
+        last(visit(thursday).yes(), "2026-12-03T19:15")
+        last(visit(thursday).yes().suggested(time("2026-12-04T18:00"), Who.ME).kept(), "2026-12-03T19:15")
+        last(visit(thursday).yes().closed(Who.FRIEND), "2026-12-03T18:00")
+        // Somebody has begun, so a change that was not answered is off, and what was agreed is not news.
+        news(visit(thursday).yes().suggested(time("2026-12-03T19:00"), Who.FRIEND).copy(startedMs = 1)).shouldBeNull()
     }
 
     @Test

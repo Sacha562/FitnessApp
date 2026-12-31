@@ -14,12 +14,21 @@ import dev.fitnessapp.app.planning.PlanningFacts
 import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.planning.WeekPlans
 import dev.fitnessapp.app.platform.AppClock
+import dev.fitnessapp.app.push.FakeGoogle
+import dev.fitnessapp.app.push.FakePushServer
+import dev.fitnessapp.app.push.Push
 import dev.fitnessapp.app.ui.equipment.BasicFitSetup
 import dev.fitnessapp.data.db.local.FriendEntity
 import dev.fitnessapp.data.repo.Setting
+import dev.fitnessapp.data.together.CodeUseRow
 import dev.fitnessapp.data.together.FakeVisitServer
+import dev.fitnessapp.data.together.FriendCodeRow
+import dev.fitnessapp.data.together.FriendRow
+import dev.fitnessapp.data.together.FriendsRemote
 import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.StepKind
+import dev.fitnessapp.data.together.TogetherException
+import dev.fitnessapp.data.together.TogetherFailure
 import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitStep
 import dev.fitnessapp.data.together.VisitTime
@@ -45,6 +54,15 @@ class TogetherPhone : ExternalResource() {
         private set
     lateinit var sanne: FakeVisitServer.Phone
         private set
+
+    /** Google and the server as far as push messages go, and how often the app put off a look until there is a connection. */
+    val google = FakeGoogle()
+    val pushes = FakePushServer()
+    var later = 0
+    var signedIn = true
+
+    /** The user's friends as the server has them. */
+    val people = People()
     var now = ms("2026-12-01T10:00")
     val server = FakeVisitServer { now }
     private val appClock = AppClock.nowMs
@@ -61,6 +79,10 @@ class TogetherPhone : ExternalResource() {
         sanne = server.phone(SANNE)
         server.befriend(me, SANNE)
         c.visitsRemote = { mine }
+        people.rows = listOf(FriendRow(SANNE, "Sanne", now))
+        c.friendsRemote = { people }
+        c.newPush = { Push(c, google, pushes, signedIn = { signedIn }, later = { later++ }) }
+        google.registered = { c.push.registered(it) }
         runBlocking {
             c.db.friends().upsert(listOf(FriendEntity(SANNE, "Sanne", now)))
             BasicFitSetup.apply(c.equipment, ownBelt = true)
@@ -104,6 +126,10 @@ class TogetherPhone : ExternalResource() {
         sanne.sendInput(id, terms, "test", TogetherJson.encode(TogetherJson.input(row.data).copy(stations = null)))
     }
 
+    /** Sanne invites the user; this phone does not know of it yet. */
+    suspend fun friendInvites(local: String = "2026-12-03T18:00"): String =
+        FakeVisitServer.uuid().also { friend(StepKind.INVITE, it, time = time(local), invites = c.writeContext.userId()) }
+
     /** An agreed visit at [time] with a joint plan, and nothing left to write into the calendar. */
     suspend fun agreed(time: VisitTime, own: OwnPart = OwnPart()): String = invite(time, own).also { id ->
         c.visitSync.refresh()
@@ -111,6 +137,27 @@ class TogetherPhone : ExternalResource() {
         friendSendsTheSame(id)
         c.visitSync.refresh()
         c.calendar.refresh("test")
+    }
+
+    inner class People : FriendsRemote {
+        var rows = emptyList<FriendRow>()
+        var failure: TogetherFailure? = null
+
+        /** How often the list was read. */
+        var reads = 0
+
+        override fun userId(): String? = c.writeContext.userId()
+
+        override suspend fun friends(): List<FriendRow> {
+            reads++
+            failure?.let { throw TogetherException(it) }
+            return rows
+        }
+
+        override suspend fun remove(friendId: String) = error("not in these tests")
+        override suspend fun openCode(): FriendCodeRow? = error("not in these tests")
+        override suspend fun makeCode(name: String): FriendCodeRow = error("not in these tests")
+        override suspend fun useCode(id: String, name: String, code: String): CodeUseRow = error("not in these tests")
     }
 
     /** The events whose text says that the user trains with Sanne. */

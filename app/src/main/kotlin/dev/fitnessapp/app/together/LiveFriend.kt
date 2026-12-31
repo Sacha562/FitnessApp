@@ -20,6 +20,7 @@ import dev.fitnessapp.app.uidet.Words
 import dev.fitnessapp.data.together.ChangeKind
 import dev.fitnessapp.data.together.FriendNow
 import dev.fitnessapp.data.together.GymChange
+import dev.fitnessapp.data.together.GymState
 import dev.fitnessapp.data.together.Progress
 import dev.fitnessapp.data.together.TogetherException
 import dev.fitnessapp.data.together.TogetherFailure
@@ -48,7 +49,7 @@ data class FriendUi(val name: String, val line: FriendLine, val next: NextUp?, v
  * What it sends goes on after the screen is gone, because a phone is put away right after a set. What is still to be sent is
  * always worked out from the session and from what the server has, so a break loses nothing.
  */
-class LiveFriend(private val c: AppContainer, private val sessionId: String) : AutoCloseable {
+class LiveFriend(private val c: AppContainer, val sessionId: String) : AutoCloseable {
     private class With(val visit: Visit, val friend: String, val lanes: Pair<TogetherLane, TogetherLane>?, val places: Places)
 
     private data class Answer(val change: GymChange, val same: Boolean, val offered: String, val sent: Boolean = false)
@@ -73,6 +74,10 @@ class LiveFriend(private val c: AppContainer, private val sessionId: String) : A
 
     /** Null for a session without a friend, and once the visit is over. */
     val ui: StateFlow<FriendUi?> = _ui
+
+    /** The live screen is on, so a question shows there. */
+    @Volatile var watching = false
+        private set
 
     private val deciding = Mutex()
     private val sending = Mutex()
@@ -132,9 +137,15 @@ class LiveFriend(private val c: AppContainer, private val sessionId: String) : A
     /** Follows the friend, for as long as the live screen is on. */
     suspend fun watch() {
         if (with.await() == null) return
-        while (state.value.now?.over != true) {
-            look()
-            delay(c.platformConfig.togetherGymPollS * 1000L)
+        watching = true
+        c.notifications.cancelGym()
+        try {
+            while (state.value.now?.over != true) {
+                look()
+                delay(c.platformConfig.togetherGymPollS * 1000L)
+            }
+        } finally {
+            watching = false
         }
     }
 
@@ -176,6 +187,7 @@ class LiveFriend(private val c: AppContainer, private val sessionId: String) : A
 
     /** The live screen is gone. What is still to be sent is sent. */
     override fun close() {
+        if (c.push.live === this) c.push.live = null
         ticks.close()
     }
 
@@ -243,6 +255,9 @@ class LiveFriend(private val c: AppContainer, private val sessionId: String) : A
         for (batch in batches(due.map { it.change })) {
             if (!settled { c.visits.sendChanges(w.visit.id, batch) }) return again()
             told += batch.map { it.id }
+            // Their phone may be in a pocket. A message that would show nothing there is better not sent (D173).
+            val training = s.now.progress?.let { it.state != GymState.DONE } == true
+            if (training && w.lanes != null && UiGym.concerns(batch, w.lanes.second, s.now.changes)) c.push.tell(w.visit.id)
         }
         failures = 0
         return later.minOfOrNull { it.at + hold - now }

@@ -77,6 +77,8 @@ class AddFriendViewModel(
     private val profiles: ProfileRepository,
     private val newId: () -> String,
     private val pollMs: Long,
+    /** Somebody can use the code that shows until this time, also when the page is closed by then. */
+    private val onCode: (untilMs: Long) -> Unit,
 ) : ViewModel() {
     private val state = MutableStateFlow(AddFriendUi())
     val ui: StateFlow<AddFriendUi> = state
@@ -121,6 +123,7 @@ class AddFriendViewModel(
                 if (code == null) {
                     if (known == null) known = friends.refresh().map { it.friend_id }.toSet()
                     val new = friends.code(state.value.name)
+                    onCode(new.expiresAtMs)
                     state.update { it.copy(code = new) }
                 } else {
                     when (val now = friends.check(code, known.orEmpty())) {

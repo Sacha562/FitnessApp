@@ -1,6 +1,7 @@
 package dev.fitnessapp.app.notify
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import dev.fitnessapp.app.MainActivity
 import dev.fitnessapp.app.R
 import dev.fitnessapp.app.timer.RestActionReceiver
 import dev.fitnessapp.app.timer.RestTimerReducer
+import dev.fitnessapp.app.uidet.VisitNews
 
 /**
  * What the session notification says (UX 11.13.3 wording). The live session screen keeps it current; it is
@@ -232,12 +234,53 @@ class NotificationPresenter(
 
     fun cancelSession() = NotificationManagerCompat.from(context).cancel(Channels.ID_SESSION)
 
+    // ---- Visits with friends (D173, UX 28.8) ----
+
+    /** The [news] of a visit, in place of what stood there about it; the tap opens the visit. */
+    fun postVisit(visitId: String, news: VisitNews): Boolean = notify(
+        Channels.ID_VISIT,
+        friends(news.title, news.text, news.until.toEpochMilli() - appNowMs())
+            .setContentIntent(openIntent("fitapp://visit/$visitId", news.id, Channels.FRIENDS, visitId.hashCode()))
+            .build(),
+        tag = visitId,
+    )
+
+    fun cancelVisit(visitId: String) = NotificationManagerCompat.from(context).cancel(visitId, Channels.ID_VISIT)
+
+    /** Takes away the notifications of all visits but [visitIds]. */
+    fun keepVisits(visitIds: Set<String>) {
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications
+        shown.filter { it.id == Channels.ID_VISIT && it.tag !in visitIds }.forEach { cancelVisit(it.tag) }
+    }
+
+    /** N-SWAP: the friend's question while the live session is not on the screen; the tap opens it there. */
+    fun postGym(title: String, text: String, forMs: Long): Boolean = notify(
+        Channels.ID_GYM,
+        friends(title, text, forMs).setContentIntent(openIntent("fitapp://session/current", "N-SWAP", Channels.FRIENDS, Channels.ID_GYM)).build(),
+    )
+
+    fun cancelGym() = NotificationManagerCompat.from(context).cancel(Channels.ID_GYM)
+
+    fun cancelFriends() {
+        keepVisits(emptySet())
+        cancelGym()
+    }
+
+    /** A notification of the channel "Friends" that goes after [forMs], when it is no news any more. */
+    private fun friends(title: String, text: String, forMs: Long) = NotificationCompat.Builder(context, Channels.FRIENDS)
+        .setSmallIcon(R.drawable.ic_stat_session)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setAutoCancel(true)
+        .setTimeoutAfter(forMs)
+
     /** Posts unless notifications are denied; returns whether it was posted. */
-    private fun notify(id: Int, n: Notification): Boolean {
+    private fun notify(id: Int, n: Notification, tag: String? = null): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return false
-        NotificationManagerCompat.from(context).notify(id, n)
+        NotificationManagerCompat.from(context).notify(tag, id, n)
         return true
     }
 

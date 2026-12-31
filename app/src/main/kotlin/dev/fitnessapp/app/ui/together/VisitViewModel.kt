@@ -100,7 +100,7 @@ class VisitViewModel(private val c: AppContainer, visitId: String?, private val 
     private data class Shown(val title: String, val plan: PlanUi)
 
     /** A new invite gets its id here: when the server got the invite but its answer was lost, the page finds the visit by it. */
-    private val id = visitId ?: c.ids.next()
+    val id = visitId ?: c.ids.next()
     private val existing = visitId != null
     private val state = MutableStateFlow(State(c.clock.now()))
     private val visit = c.visits.observe().map { all -> all.firstOrNull { it.id == id } }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

@@ -164,6 +164,7 @@ class LocalDataWiper internal constructor(private val d: Deps) {
 
         override suspend fun stopAccountWork() {
             val ctx = c.appContext
+            runCatching { c.push.leave() } // first, while the old account may still be signed in at the server
             runCatching { c.syncScheduler.cancelAll() }
             runCatching { SessionService.stop(ctx) }
             runCatching { AlarmGateway(ctx).cancel("") } // the rest end and overtime alarms (extras do not identify them)

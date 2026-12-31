@@ -1,8 +1,14 @@
 package dev.fitnessapp.data.sync
 
+import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import dev.fitnessapp.algo.core.clock.Clock
 import dev.fitnessapp.data.account.AccountAdoption
 import dev.fitnessapp.data.account.AccountStore
@@ -112,6 +118,24 @@ class SyncEngineTest {
         engine.run("test") shouldBe RunOutcome.SUCCESS
         engine.state.value::class shouldBe SyncState.Synced::class
         db.outbox().pendingCount("workout_sessions", "s8") shouldBe 0
+    }
+
+    @Test
+    fun `what the app does along with the periodic run is done then only, and cannot spoil it`() = blocking {
+        var looks = 0
+        val factory = object : WorkerFactory() {
+            override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters): ListenableWorker =
+                SyncWorker(appContext, workerParameters, engine) {
+                    looks++
+                    error("no answer")
+                }
+        }
+        suspend fun run(trigger: String) =
+            TestListenableWorkerBuilder<SyncWorker>(ApplicationProvider.getApplicationContext(), workDataOf(SyncWorker.KEY_TRIGGER to trigger)).setWorkerFactory(factory).build().doWork()
+        run("app_start") shouldBe ListenableWorker.Result.success()
+        looks shouldBe 0
+        run(SyncWorker.PERIODIC) shouldBe ListenableWorker.Result.success()
+        looks shouldBe 1
     }
 
     @Test

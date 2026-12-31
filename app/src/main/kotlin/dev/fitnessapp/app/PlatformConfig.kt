@@ -60,6 +60,15 @@ data class PlatformConfig(
     val togetherCutOffS: Int = 20,
     val togetherQuietMin: Int = 10,
     val togetherChangeHoldMs: Long = 9000,
+    /**
+     * D173, push messages: how long a message may take to become a notification before the app shows what it has; how long a
+     * sign-out waits for the server and Google; after how many days the server hears again where the messages go; and how long the
+     * friend's question stays a notification.
+     */
+    val togetherPushWaitMs: Long = 8000,
+    val togetherSignOutWaitMs: Long = 3000,
+    val togetherPushSaveDays: Int = 7,
+    val togetherAskNoticeMin: Int = 10,
     val sync: SyncConfig = SyncConfig(),
 ) {
     /** Every key of the register with its value, in key order (JCS sorts again). */
@@ -104,13 +113,17 @@ data class PlatformConfig(
             "sync.schemaDriftRetryMin" to JsonPrimitive(sync.schemaDriftRetryMin),
             "sync.unreachableBannerH" to JsonPrimitive(sync.unreachableBannerH),
             "sync.pendingLongH" to JsonPrimitive(sync.pendingLongH),
+            "together.askNoticeMin" to JsonPrimitive(togetherAskNoticeMin),
             "together.changeHoldMs" to JsonPrimitive(togetherChangeHoldMs),
             "together.codePollS" to JsonPrimitive(togetherCodePollS),
             "together.cutOffS" to JsonPrimitive(togetherCutOffS),
             "together.earlyMin" to JsonPrimitive(togetherEarlyMin),
             "together.gymPollS" to JsonPrimitive(togetherGymPollS),
+            "together.pushSaveDays" to JsonPrimitive(togetherPushSaveDays),
+            "together.pushWaitMs" to JsonPrimitive(togetherPushWaitMs),
             "together.quietMin" to JsonPrimitive(togetherQuietMin),
             "together.refreshDelayMs" to JsonPrimitive(togetherRefreshDelayMs),
+            "together.signOutWaitMs" to JsonPrimitive(togetherSignOutWaitMs),
             "together.startWaitMs" to JsonPrimitive(togetherStartWaitMs),
             "together.visitPollS" to JsonPrimitive(togetherVisitPollS),
         ),

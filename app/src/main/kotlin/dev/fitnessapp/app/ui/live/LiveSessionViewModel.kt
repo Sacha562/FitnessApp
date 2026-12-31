@@ -299,7 +299,7 @@ class LiveSessionViewModel(private val c: AppContainer, private val sessionId: S
     val ui: StateFlow<LiveUi> = _ui
 
     /** The friend of the visit this session belongs to, if it does (D174). */
-    val friend = LiveFriend(c, sessionId).also(::addCloseable)
+    val friend = LiveFriend(c, sessionId).also(::addCloseable).also { c.push.live = it }
     private val params get() = c.params.fork()
     /** D112: starts from the exercise the user was on when the screen was last left (minimise, process death). */
     private var focusOverride: String? = c.liveFocus.load(sessionId)

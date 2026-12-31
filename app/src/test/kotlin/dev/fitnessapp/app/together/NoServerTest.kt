@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Friends and visits are read by Today, the planner and the calendar of every phone, also of one without an account (D152). That
- * must not need the server: the client is made by the first request.
+ * must not need the server: the client is made by the first request. Nor does turning push messages on or off (D173).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -30,6 +30,10 @@ class NoServerTest {
             c.visits.observe().first() shouldBe emptyList()
             c.visitSync.agreed() shouldBe emptyList()
             c.visitSync.request(0)
+            c.push.settle()
+            c.push.lookUnasked()
+            c.push.received(null, null)
+            c.push.leave()
             c.calendar.refresh("test")
             client(c).isInitialized() shouldBe false
         } finally {

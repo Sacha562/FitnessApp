@@ -190,6 +190,7 @@ private fun MainNav(
             Routes.Target.Update -> c.updates.checkNow()
             // N-PROGRAM-UPDATE (D145): the challenge's dashboard.
             is Routes.Target.Challenge -> push(AppKey.ChallengeDashboard((pending as Routes.Target.Challenge).enrollmentId))
+            is Routes.Target.Visit -> push(AppKey.Visit((pending as Routes.Target.Visit).visitId))
             Routes.Target.Today -> {}
         }
         route.value = null

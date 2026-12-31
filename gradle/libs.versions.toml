@@ -23,6 +23,8 @@ vico = "3.3.1"
 # drawing a QR code needs nothing from it.
 zxing = "3.5.4"
 codeScanner = "16.1.0"
+# Verified on Google Maven on 2026-12-31 (D173): the newest, the one of Firebase BoM 35.3.0.
+firebaseMessaging = "26.0.3"
 junit = "6.1.3"
 junit4 = "4.13.2"
 kotest = "6.2.5"
@@ -76,6 +78,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 vico-compose-m3 = { module = "com.patrykandpatrick.vico:compose-m3", version.ref = "vico" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

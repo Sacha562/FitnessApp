@@ -91,6 +91,7 @@ import dev.fitnessapp.app.uidet.VisitStage
 import dev.fitnessapp.app.uidet.VisitWord
 import dev.fitnessapp.app.uidet.WordLook
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /** What the page can ask for; the view model's functions, or nothing in a picture. */
 data class VisitActions(
@@ -125,7 +126,12 @@ fun VisitRoute(
     val back = { if (!vm.back()) onClose() }
     BackHandler(onBack = back)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watch() } }
+    LaunchedEffect(vm) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch { c.push.reading(vm.id) }
+            vm.watch()
+        }
+    }
     LaunchedEffect(ui.page.stage) { if (ui.page.stage == VisitStage.OVER) vm.seen() }
     val act = { act: VisitAct ->
         when (act) {

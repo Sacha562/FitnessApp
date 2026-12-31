@@ -6,6 +6,7 @@ import dev.fitnessapp.app.uidet.Words.clock
 import dev.fitnessapp.app.uidet.Words.list
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.OwnPart
+import dev.fitnessapp.data.together.StepKind
 import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitState
 import dev.fitnessapp.data.together.VisitTime
@@ -159,6 +160,12 @@ data class VisitFacts(
 ) {
     val today: LocalDate get() = now.atZone(zone).toLocalDate()
 }
+
+/**
+ * A notification about a visit (UX 28.8): its [id] in the catalogue of UX 18, the friend's [step] it tells of, and [until] when
+ * that is worth telling.
+ */
+data class VisitNews(val id: String, val step: String, val title: String, val text: String, val until: Instant)
 
 /**
  * The page of a visit with a friend (UX 28.3, 28.4): the words, choices and buttons of every state it can be in. Pure, so that
@@ -421,7 +428,7 @@ object UiVisit {
             notes = listOfNotNull(
                 when {
                     f.kept -> "The time is yours: you find the session in your calendar and in Plan."
-                    off && v.own.event != null -> "Your own session stays in your calendar."
+                    off && v.own.event != null -> STAYS
                     else -> null
                 },
             ),
@@ -532,6 +539,31 @@ object UiVisit {
         }
     }
 
+    /**
+     * What a notification says about the friend's last step (UX 28.8, D173); null when there is nothing to tell, also because the
+     * user has answered it. [session] is the name of the user's own session, once there is a plan.
+     */
+    fun news(v: Visit, friend: String, session: String?, now: Instant, zone: ZoneId): VisitNews? {
+        val step = v.last?.takeIf { it.by == Who.FRIEND && v.own.session == null } ?: return null
+        val f = VisitFacts(now, zone, friend)
+        val asked = v.asked?.takeIf { v.askedBy == Who.FRIEND && v.answerable(now.toEpochMilli()) }
+        val until = asked?.start?.plusMillis(Visit.ANSWER_UNTIL_MS) ?: if (step.kind == StepKind.CLOSE) v.time.start else v.time.end
+        fun news(id: String, title: String, text: String) = VisitNews(id, step.id, title.replaceFirstChar(Char::uppercase), text, until).takeIf { until.isAfter(now) }
+        return when (step.kind) {
+            StepKind.INVITE -> asked?.let { news("N-INVITE", "$friend wants to train together", start(whole(it, f))) }
+            StepKind.PROPOSE -> asked?.let {
+                val before = v.before
+                // The title says what is different; when that is all there is to it, the text only says what the visit is about.
+                val rest = if (before != null && minutesOnly(before, it)) at(it, f) else whole(it, f)
+                news("N-TERMS", "$friend suggests ${if (before == null) whole(it, f) else changes(before, it, f)}", "${start(rest)}. Tap to answer.")
+            }
+            StepKind.ACCEPT -> if (v.stands) news("N-AGREED", "$friend said yes", listOfNotNull(start(whole(v.time, f)), session).joinToString(" · ")) else null
+            // A friend who takes a proposal of their own back changes nothing for the user.
+            StepKind.KEEP -> if (v.stands && v.askedBy == Who.ME) news("N-KEPT", "$friend keeps it as it was", "You train ${whole(v.time, f)}.") else null
+            StepKind.CLOSE -> news("N-DECLINED", "$friend can't make it", start(at(v.time, f)) + if (v.own.event != null) ". $STAYS" else "")
+        }
+    }
+
     /** What Today says about an agreed visit of today that its card cannot be about, because of [block] or for another reason. */
     fun aside(friend: String, start: Instant, block: DayBlock?, zone: ZoneId): String = "You train with $friend today at ${clock(start.atZone(zone).toLocalTime())}" + when (block) {
         DayBlock.Test -> ", but it is your test day."
@@ -549,7 +581,7 @@ object UiVisit {
             v.askedBy == Who.ME -> "Waiting for $friend"
             else -> "$friend waits for your answer"
         }
-        return at(if (v.stands) v.time else asked!!, f).removePrefix("on ").replaceFirstChar(Char::uppercase) to status
+        return start(at(if (v.stands) v.time else asked!!, f)) to status
     }
 
     // ---- Words ----
@@ -599,6 +631,9 @@ object UiVisit {
 
     private fun whole(t: VisitTime, f: VisitFacts) = "${at(t, f)} for ${t.minutes} min"
 
+    /** [time] of [at] or [whole] at the start of a line: "Thursday at 18:00". */
+    private fun start(time: String) = time.removePrefix("on ").replaceFirstChar(Char::uppercase)
+
     private fun day(t: VisitTime, f: VisitFacts) = day(t.date(f.zone), f.today)
 
     private fun clock(t: VisitTime, zone: ZoneId): String = clock(t.start.atZone(zone).toLocalTime())
@@ -622,5 +657,6 @@ object UiVisit {
     fun wish(parts: Set<String>): String = list(SessionNames.PARTS.filter { it in parts }.map { SessionNames.part(it).lowercase() }).ifEmpty { "anything" }
 
     private val NEAR_DAYS = listOf("today", "tomorrow")
+    private const val STAYS = "Your own session stays in your calendar."
     private const val PARTS_OF_TERMS = 3
 }

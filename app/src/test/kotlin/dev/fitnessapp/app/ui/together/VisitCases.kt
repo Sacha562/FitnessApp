@@ -9,8 +9,10 @@ import dev.fitnessapp.app.uidet.VisitDraft
 import dev.fitnessapp.app.uidet.VisitFacts
 import dev.fitnessapp.data.together.DayChoice
 import dev.fitnessapp.data.together.JointPlan
+import dev.fitnessapp.data.together.LastStep
 import dev.fitnessapp.data.together.OtherChoice
 import dev.fitnessapp.data.together.OwnPart
+import dev.fitnessapp.data.together.StepKind
 import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitState
 import dev.fitnessapp.data.together.VisitTime
@@ -62,13 +64,23 @@ internal object VisitCases {
     /** A visit that this user ([invited]) or Sanne started, for the terms [time]. */
     fun visit(time: VisitTime, invited: Boolean = true, own: OwnPart = OwnPart(), friendWish: Set<String> = emptySet()) =
         Visit("v", SANNE, invited, VisitState.OPEN, 1, time, asked = time, askedBy = if (invited) Who.ME else Who.FRIEND, own = own, friendWish = friendWish)
+            .after(StepKind.INVITE, if (invited) Who.ME else Who.FRIEND)
 
     /** The visit after somebody suggested [time] instead. */
-    fun Visit.suggested(time: VisitTime, by: Who) = copy(terms = terms + 1, time = if (stands) this.time else time, asked = time, askedBy = by, before = if (stands) this.time else asked)
+    fun Visit.suggested(time: VisitTime, by: Who) =
+        copy(terms = terms + 1, time = if (stands) this.time else time, asked = time, askedBy = by, before = if (stands) this.time else asked).after(StepKind.PROPOSE, by)
 
-    fun Visit.yes() = copy(state = VisitState.AGREED, agreedTerms = terms, time = asked!!, asked = null, before = null)
+    fun Visit.yes() = copy(state = VisitState.AGREED, agreedTerms = terms, time = asked!!, asked = null, before = null).after(StepKind.ACCEPT, other(askedBy))
 
-    fun Visit.closed(by: Who?) = copy(state = VisitState.CLOSED, asked = null, closedBy = by)
+    /** The visit after a change was refused, or taken back by the one who asked for it. */
+    fun Visit.kept(by: Who = other(askedBy)) = copy(asked = null, before = null).after(StepKind.KEEP, by)
+
+    /** Without [by] nobody closed it: it was not answered in time. */
+    fun Visit.closed(by: Who?) = copy(state = VisitState.CLOSED, asked = null, closedBy = by).let { if (by == null) it else it.after(StepKind.CLOSE, by) }
+
+    private fun Visit.after(kind: StepKind, by: Who) = copy(last = LastStep("$terms ${kind.code}", kind, by))
+
+    private fun other(who: Who) = if (who == Who.ME) Who.FRIEND else Who.ME
 
     /** Its plan is there and checked; what it says is in [PlanCases]. */
     fun Visit.planned() = copy(plan = JointPlan(1, terms, 1, 1, true, JsonObject(emptyMap())), own = own.copy(used = 1))

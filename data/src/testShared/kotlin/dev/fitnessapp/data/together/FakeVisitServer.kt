@@ -197,11 +197,12 @@ class FakeVisitServer(private val now: () -> Long) {
     }
 
     /**
-     * The requests of one account's phone. Set [failure] to make them all fail, as without a connection, and [answersLost] for a
-     * connection that breaks after the server has done what was asked.
+     * The requests of one account's phone. Set [failure] to make them all fail, as without a connection, or [fails] for those of
+     * one name, and [answersLost] for a connection that breaks after the server has done what was asked.
      */
     inner class Phone(val user: String) : VisitsRemote {
         var failure: TogetherFailure? = null
+        val fails = mutableMapOf<String, TogetherFailure>()
         var answersLost = false
         var signedIn: String? = user
 
@@ -210,7 +211,7 @@ class FakeVisitServer(private val now: () -> Long) {
 
         private fun <T> answer(name: String, value: () -> T): T {
             calls += name
-            failure?.let { throw TogetherException(it) }
+            (fails[name] ?: failure)?.let { throw TogetherException(it) }
             return value().also { if (answersLost) throw TogetherException(TogetherFailure.Offline) }
         }
 

@@ -403,6 +403,52 @@ class LiveFriendTest {
         answers() shouldBe listOf("keep", "keep")
     }
 
+    /** The friend's phone has been told [n] times that there is something to read. That goes on in the background. */
+    private suspend fun pushed(n: Int) {
+        withTimeout(10_000) { while (phone.pushes.told.size < n) delay(20) }
+        delay(100)
+        phone.pushes.told.toList() shouldBe List(n) { visit }
+    }
+
+    @Test
+    fun `the friend's phone is told of a change when they could follow it`(): Unit = runBlocking {
+        started()
+        look()
+        pushed(1) // the invite
+        suspend fun skip(row: String) {
+            c.sessionRepository.skip(row)
+            phone.now += 10_000
+            now()
+        }
+        val (a, b, d) = items()
+        // Sanne has not begun: they see it when they do.
+        skip(d.se.id)
+        pushed(1)
+        sanne(GymState.SET, a.ex.slug, 1, 3)
+        skip(b.se.id)
+        pushed(2)
+        // Nothing they have to do.
+        skip(add("wrist_roller"))
+        pushed(2)
+        val gone = items().last { it.open && it.ex.slug != a.ex.slug }
+        sanneChanges(gone.ex.slug to null)
+        friend.answer(ask()!!) { null }
+        skip(gone.se.id)
+        pushed(2)
+        // What the server did not get is no news either.
+        phone.mine.fails["change"] = TogetherFailure.Offline
+        skip(a.se.id)
+        pushed(2)
+        phone.mine.fails.clear()
+        friend.round()
+        pushed(3)
+        // They are done.
+        sanne(GymState.DONE)
+        skip(add("bench_press_barbell"))
+        pushed(3)
+        told().size shouldBe 6
+    }
+
     @Test
     fun `without a visit there is no friend`(): Unit = runBlocking {
         val calls = phone.mine.calls.size

@@ -1,6 +1,7 @@
 package dev.fitnessapp.app.together
 
 import dev.fitnessapp.algo.common.Ids
+import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.timer.RestTimerReducer
 import dev.fitnessapp.app.ui.live.ExerciseItem
 import dev.fitnessapp.data.db.entity.SessionExerciseEntity
@@ -62,6 +63,16 @@ data class OwnNow(
                 items = items.map { OwnItem(it.se.id, it.ex.slug, planned(catalog, rows, it.se) ?: it.ex.slug, it.ex.nameEn, it.open, it.open && it.se.challenge_item_key == null && it.workingDone == 0) },
                 changes = changes(catalog, rows),
             )
+        }
+
+        /** The same from the phone's own rows, while no live session is open: it is not known then which exercise is on the card. */
+        suspend fun read(c: AppContainer, sessionId: String): OwnNow {
+            val rows = c.sessionRepository.exercises(sessionId)
+            val sets = c.sessionRepository.sets(sessionId)
+            val items = rows.filter { it.status != "removed" }.mapNotNull { r ->
+                c.catalog.byId(r.exercise_id)?.let { ex -> ExerciseItem(r, ex, sets.filter { it.session_exercise_id == r.id }) }
+            }
+            return of(c.catalog, c.sessionRepository.session(sessionId), rows, items, card = null, warmup = false, rest = null)
         }
 
         /**
