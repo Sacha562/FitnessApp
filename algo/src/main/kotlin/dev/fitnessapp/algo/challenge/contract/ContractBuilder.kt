@@ -123,6 +123,22 @@ object ContractBuilder : DeclaresParams {
         else -> false
     }
 
+    /** What may follow a session of [slot] (C34), with the room that its own plan [sp] leaves; null when nothing may. */
+    fun addOnSlot(def: CompiledDefinition, slot: String, sp: SessionPlan? = null): AddOnSlot? {
+        val ig = def.doc.integration
+        val a = ig.addOnSlots.firstOrNull { it.slot == slot && it.position == "end" } ?: return null
+        return AddOnSlot(
+            capacityMin = sp?.addOnCapacityMin, offered = sp?.addOnOffered ?: false, allowPatterns = a.allowPatterns,
+            forbidGroups = when (val f = a.forbidGroups) {
+                is JsonPrimitive -> if (f.content == "ownsMuscles") ig.ownsMuscles else listOf(f.content)
+                null -> emptyList()
+                else -> dev.fitnessapp.algo.challenge.cds.TemplateResolver.strings(f)
+            },
+            forbidSessionTags = a.forbidSessionTags, maxGripDemand = a.maxGripDemand, maxSets = a.maxSets, minRir = a.minRir,
+            generalWarmup = a.generalWarmup ?: false,
+        )
+    }
+
     fun build(
         def: CompiledDefinition,
         params: ParamView,
@@ -143,22 +159,10 @@ object ContractBuilder : DeclaresParams {
         val reserved = plan.sessions.map { p ->
             val booked = Duration.between(p.interval.start, p.interval.end).toMinutes().toInt()
                 .takeIf { it > 0 } ?: sessionPlans[p.slot]?.bookedMin ?: 0
-            val addOnSpec = ig.addOnSlots.firstOrNull { it.slot == p.slot && it.position == "end" }
             val sp = sessionPlans[p.slot]
             ReservedSession(
                 p.date, p.interval.start, p.interval.end, p.slot, p.templateId, p.source, booked, booked - changeoverMin, sp?.estMin, p.tags,
-                addOnSpec?.let { a ->
-                    AddOnSlot(
-                        capacityMin = sp?.addOnCapacityMin, offered = sp?.addOnOffered ?: false, allowPatterns = a.allowPatterns,
-                        forbidGroups = when (val f = a.forbidGroups) {
-                            is JsonPrimitive -> if (f.content == "ownsMuscles") ig.ownsMuscles else listOf(f.content)
-                            null -> emptyList()
-                            else -> dev.fitnessapp.algo.challenge.cds.TemplateResolver.strings(f)
-                        },
-                        forbidSessionTags = a.forbidSessionTags, maxGripDemand = a.maxGripDemand, maxSets = a.maxSets, minRir = a.minRir,
-                        generalWarmup = a.generalWarmup ?: false,
-                    )
-                },
+                addOnSlot(def, p.slot, sp),
             )
         }
         val windows = ArrayList<ContractWindow>()
