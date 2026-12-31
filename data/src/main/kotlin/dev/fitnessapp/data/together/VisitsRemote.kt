@@ -102,7 +102,7 @@ interface VisitsRemote {
     /** The signed-in account, or null. */
     fun userId(): String?
 
-    /** The account's visits that start after [sinceMs], open or not, with everything that belongs to them. */
+    /** The account's visits that start after [sinceMs], or would by a change that waits, open or not, with everything that belongs to them. */
     suspend fun visits(sinceMs: Long): List<VisitRow>
 
     /** Takes [step]. Sent again with the same id, the server ignores it. */
@@ -133,7 +133,7 @@ class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
 
     override suspend fun visits(sinceMs: Long): List<VisitRow> = calls.call {
         // Row level security leaves only the visits this account takes part in.
-        from("visits").select(VISIT) { filter { gt("starts_at", EpochMsIso.format(sinceMs)) } }.decodeList()
+        from("visits").select(VISIT) { filter { gt("last_start", EpochMsIso.format(sinceMs)) } }.decodeList()
     }
 
     override suspend fun step(step: VisitStep) {

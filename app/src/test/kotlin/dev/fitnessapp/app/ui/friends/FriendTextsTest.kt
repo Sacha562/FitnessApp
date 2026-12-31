@@ -36,7 +36,7 @@ class FriendTextsTest {
     @Test
     fun `every failure has its own sentence`() {
         FriendTexts.failure(TogetherFailure.Refused("too_many_codes")) shouldBe "Too many wrong codes. Try again in an hour."
-        FriendTexts.failure(TogetherFailure.Refused("too_many_friends")) shouldBe "One of you already has 50 friends, and that is the limit."
+        FriendTexts.failure(TogetherFailure.Refused("too_many_friends")) shouldBe "You already have 50 friends, and that is the limit."
         val known = listOf(TogetherFailure.Offline, TogetherFailure.SignedOut, TogetherFailure.OldServer, TogetherFailure.Other("42501"))
         known.map(FriendTexts::failure).toSet().size shouldBe 4
     }

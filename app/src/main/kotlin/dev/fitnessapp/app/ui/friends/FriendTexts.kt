@@ -23,7 +23,7 @@ object FriendTexts {
     fun failure(f: TogetherFailure): String = when (f) {
         is TogetherFailure.Refused -> when (f.code) {
             "too_many_codes" -> "Too many wrong codes. Try again in an hour."
-            "too_many_friends" -> "One of you already has 50 friends, and that is the limit."
+            "too_many_friends" -> "You already have 50 friends, and that is the limit."
             else -> "That did not work. Try again later."
         }
         TogetherFailure.Offline -> "No connection. Check your internet and try again."

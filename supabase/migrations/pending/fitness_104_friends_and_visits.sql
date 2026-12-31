@@ -48,13 +48,12 @@ create table fitness.friend_code_uses (
   created_at  timestamptz not null default now(),
 
   constraint friend_code_uses_name_ck check (length(name) between 1 and 30 and name = btrim(name) and name !~ '[[:cntrl:]]'),
-  constraint friend_code_uses_code_ck check (code is null),   -- the trigger reads the code and never stores it
   constraint friend_code_uses_result_ck check (result in ('friend', 'own', 'wrong') and (result = 'friend') = (friend_id is not null))
 );
 create index friend_code_uses_user_idx on fitness.friend_code_uses (user_id, created_at);
 create index friend_code_uses_created_idx on fitness.friend_code_uses (created_at);
 comment on table fitness.friend_code_uses is
-  'FitnessApp: friend codes a person entered and the result (D170). Kept one day; the code itself is not stored.';
+  'FitnessApp: friend codes a person entered and the result (D170). Kept one day; the code itself goes with the look-up.';
 
 create table fitness.friends (
   user_id     uuid not null references auth.users (id) on delete cascade,
@@ -82,6 +81,7 @@ create table fitness.visits (
   day           date not null,
   starts_at     timestamptz not null,
   minutes       smallint not null check (minutes between 20 and 240),
+  last_start    timestamptz not null,
   started_at    timestamptz,
   closed_by     uuid,
   created_at    timestamptz not null default now(),
@@ -91,19 +91,20 @@ create table fitness.visits (
   constraint visits_asked_by_ck check (asked_by in (inviter_id, invitee_id)),
   constraint visits_closed_by_ck check (closed_by is null or closed_by in (inviter_id, invitee_id)),
   constraint visits_day_ck check (abs(day - (starts_at at time zone 'UTC')::date) <= 1),
+  constraint visits_last_start_ck check (last_start >= starts_at),
   constraint visits_agreed_ck check (
     (agreed_terms is null or agreed_terms <= terms)
     and (state <> 'open' or (agreed_terms is null and ask_open))
     and (state not in ('agreed', 'done') or agreed_terms is not null)
     and (started_at is null or agreed_terms is not null))
 );
-create index visits_inviter_idx on fitness.visits (inviter_id, starts_at);
-create index visits_invitee_idx on fitness.visits (invitee_id, starts_at);
+create index visits_inviter_idx on fitness.visits (inviter_id, last_start);
+create index visits_invitee_idx on fitness.visits (invitee_id, last_start);
 -- Two people have one visit a day at most, so two invites that cross cannot both stand.
 create unique index visits_pair_day_uq on fitness.visits (least(inviter_id, invitee_id), greatest(inviter_id, invitee_id), day)
   where state in ('open', 'agreed');
 comment on table fitness.visits is
-  'FitnessApp: gym visits of two people (D171). day, starts_at and minutes are the agreed terms, or the latest ones while nothing is agreed. Written only by triggers.';
+  'FitnessApp: gym visits of two people (D171). day, starts_at and minutes are the agreed terms, or the latest ones while nothing is agreed; last_start is that start, or the later one of a change that waits. Written only by triggers.';
 
 create table fitness.visit_actions (
   id          uuid primary key,
@@ -120,7 +121,10 @@ create table fitness.visit_actions (
   constraint visit_actions_friend_ck check ((kind = 'invite') = (friend_id is not null)),
   constraint visit_actions_terms_ck check ((kind = 'close') = (terms is null)),
   constraint visit_actions_values_ck check (
-    case when kind in ('invite', 'propose') then num_nulls(day, starts_at, minutes) = 0 else num_nonnulls(day, starts_at, minutes) = 0 end)
+    case when kind in ('invite', 'propose') then num_nulls(day, starts_at, minutes) = 0 else num_nonnulls(day, starts_at, minutes) = 0 end),
+  -- As in fitness.visits: a change of an agreed visit gets there only with the yes.
+  constraint visit_actions_minutes_ck check (minutes between 20 and 240),
+  constraint visit_actions_day_ck check (abs(day - (starts_at at time zone 'UTC')::date) <= 1)
 );
 create index visit_actions_visit_idx on fitness.visit_actions (visit_id, created_at);
 create index visit_actions_user_idx on fitness.visit_actions (user_id);
@@ -248,12 +252,12 @@ end;
 $$;
 revoke all on function fitness_private.new_friend_code() from public;
 
--- Deletes what is over: codes, entered codes after a day, and what a visit exchanged a day after its start time. Rows that
--- somebody else is deleting are left to them.
+-- Deletes what is over: codes, entered codes after a day, and what a visit exchanged a day after its start time, or after that
+-- of a change that waits. Rows that somebody else is deleting are left to them. It runs after everything else a request
+-- does, so nobody waits for anything while others wait for the rows deleted here.
 create function fitness_private.sweep_together()
-returns void
+returns trigger
 language plpgsql
-volatile
 security definer
 set search_path = ''
 as $$
@@ -265,18 +269,28 @@ begin
   delete from fitness.visit_inputs x
    where (x.visit_id, x.terms, x.user_id) in (
      select o.visit_id, o.terms, o.user_id from fitness.visit_inputs o join fitness.visits v on v.id = o.visit_id
-      where v.starts_at < now() - interval '1 day' limit 200 for update of o skip locked);
+      where v.last_start < now() - interval '1 day' limit 200 for update of o skip locked);
   delete from fitness.visit_progress x
    where (x.visit_id, x.user_id) in (
      select o.visit_id, o.user_id from fitness.visit_progress o join fitness.visits v on v.id = o.visit_id
-      where v.starts_at < now() - interval '1 day' limit 200 for update of o skip locked);
+      where v.last_start < now() - interval '1 day' limit 200 for update of o skip locked);
   delete from fitness.visit_changes x
    where x.id in (
      select o.id from fitness.visit_changes o join fitness.visits v on v.id = o.visit_id
-      where v.starts_at < now() - interval '1 day' limit 200 for update of o skip locked);
+      where v.last_start < now() - interval '1 day' limit 200 for update of o skip locked);
+  return null;
 end;
 $$;
 revoke all on function fitness_private.sweep_together() from public;
+create trigger z_sweep after insert on fitness.friend_codes for each statement execute function fitness_private.sweep_together();
+create trigger z_sweep after insert on fitness.friend_code_uses for each statement execute function fitness_private.sweep_together();
+create trigger z_sweep after insert on fitness.visit_actions for each statement execute function fitness_private.sweep_together();
+
+-- What two requests that meet have to wait for, always in this order, so that they never wait for each other:
+--   1. fitness.friends (one lock for all)   a friendship begins or ends
+--   2. the rows of the friendship           an invite holds its own one, whoever ends the friendship both
+--   3. fitness.visits: + the two people     a step of the two, or the end of their visits
+--   4. the visit, and then what belongs to it
 
 -- ---------------------------------------------------------------------------------------------------
 -- Friends
@@ -293,7 +307,11 @@ begin
   if new.user_id is distinct from me then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  perform fitness_private.sweep_together();
+  if (select count(*) from fitness.friends f where f.user_id = me) >= 50 then
+    raise exception 'too_many_friends' using errcode = 'PT409';
+  end if;
+  -- One new code at a time per person, so that two phones that ask at once both get an answer; the last one counts.
+  perform pg_advisory_xact_lock(hashtextextended('fitness.friend_codes:' || me::text, 0));
   delete from fitness.friend_codes c where c.user_id = me;
   new.code := fitness_private.new_friend_code();
   new.created_at := now();
@@ -305,6 +323,7 @@ revoke all on function fitness_private.tg_friend_code() from public;
 create trigger a_make before insert on fitness.friend_codes
   for each row execute function fitness_private.tg_friend_code();
 
+-- Before the insert: may this person try a code now?
 create function fitness_private.tg_friend_code_use()
 returns trigger
 language plpgsql
@@ -312,10 +331,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  me          uuid := fitness_private.together_caller();
-  typed       text := regexp_replace(upper(coalesce(new.code, '')), '[^0-9A-Z]', '', 'g');
-  owner       uuid;
-  owner_name  text;
+  me uuid := fitness_private.together_caller();
 begin
   if new.user_id is distinct from me then
     raise exception 'not allowed' using errcode = '42501';
@@ -325,41 +341,74 @@ begin
   if exists (select 1 from fitness.friend_code_uses u where u.id = new.id and u.user_id = me) then
     return null;   -- the phone sent it again because the answer got lost
   end if;
-  perform fitness_private.sweep_together();
   if (select count(*) from fitness.friend_code_uses u
        where u.user_id = me and u.result = 'wrong' and u.created_at > now() - interval '1 hour') >= 10 then
     raise exception 'too_many_codes' using errcode = 'PT429';
   end if;
-
-  new.code := null;
+  if (select count(*) from fitness.friends f where f.user_id = me) >= 50 then
+    raise exception 'too_many_friends' using errcode = 'PT409';
+  end if;
+  new.code := regexp_replace(upper(coalesce(new.code, '')), '[^0-9A-Z]', '', 'g');
   new.friend_id := null;
   new.result := 'wrong';
   new.created_at := now();
-  delete from fitness.friend_codes c
-   where c.code = typed and c.expires_at > now() and c.user_id <> me
-  returning c.user_id, c.name into owner, owner_name;
-  if owner is not null then
-    if (select count(*) from fitness.friends f where f.user_id = me and f.friend_id <> owner) >= 50
-       or (select count(*) from fitness.friends f where f.user_id = owner and f.friend_id <> me) >= 50 then
-      raise exception 'too_many_friends' using errcode = 'PT409';
-    end if;
-    -- Always in the same order, so that two people who use each other's code at the same moment do not block each other.
-    insert into fitness.friends (user_id, friend_id, name)
-    select p.user_id, p.friend_id, p.name
-      from (values (me, owner, owner_name), (owner, me, new.name)) as p (user_id, friend_id, name)
-     order by p.user_id
-    on conflict (user_id, friend_id) do update set name = excluded.name;
-    new.result := 'friend';
-    new.friend_id := owner;
-  elsif exists (select 1 from fitness.friend_codes c where c.user_id = me and c.code = typed) then
-    new.result := 'own';
-  end if;
   return new;
 end;
 $$;
 revoke all on function fitness_private.tg_friend_code_use() from public;
 create trigger a_use before insert on fitness.friend_code_uses
   for each row execute function fitness_private.tg_friend_code_use();
+
+-- After the insert: the look-up. What a client asks back with its insert is worked out before this runs, so it learns the
+-- result only from its next request, and by then the try has counted. Nothing below may refuse, or a refusal would tell
+-- that the code is good.
+create function fitness_private.tg_friend_code_used()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  owner       uuid;
+  owner_name  text;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('fitness.friends', 0));   -- as in tg_friend_removing
+  delete from fitness.friend_codes c
+   where c.code = new.code and c.expires_at > now() and c.user_id <> new.user_id
+  returning c.user_id, c.name into owner, owner_name;
+  if owner is not null then
+    insert into fitness.friends (user_id, friend_id, name) values (new.user_id, owner, owner_name), (owner, new.user_id, new.name)
+    on conflict (user_id, friend_id) do update set name = excluded.name;
+  end if;
+  update fitness.friend_code_uses u
+     set code = null, friend_id = owner,
+         result = case when owner is not null then 'friend'
+                       when exists (select 1 from fitness.friend_codes c where c.user_id = new.user_id and c.code = new.code) then 'own'
+                       else 'wrong' end
+   where u.id = new.id;
+  return null;
+end;
+$$;
+revoke all on function fitness_private.tg_friend_code_used() from public;
+create trigger b_used after insert on fitness.friend_code_uses
+  for each row execute function fitness_private.tg_friend_code_used();
+
+-- Friendships change one at a time in the whole app. Each change touches the rows of both people, and two people who
+-- remove each other at the same moment would otherwise wait for each other. It happens seldom enough.
+create function fitness_private.tg_friend_removing()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('fitness.friends', 0));
+  return null;
+end;
+$$;
+revoke all on function fitness_private.tg_friend_removing() from public;
+create trigger a_removing before delete on fitness.friends
+  for each statement execute function fitness_private.tg_friend_removing();
 
 -- Runs for the person who removes a friend and when an account is deleted, so it does not ask who the caller is.
 create function fitness_private.tg_friend_removed()
@@ -370,6 +419,8 @@ set search_path = ''
 as $$
 begin
   delete from fitness.friends f where f.user_id = old.friend_id and f.friend_id = old.user_id;
+  perform pg_advisory_xact_lock(hashtextextended(
+    'fitness.visits:' || least(old.user_id, old.friend_id)::text || greatest(old.user_id, old.friend_id)::text, 0));   -- as in tg_visit_action
   delete from fitness.visits v
    where (v.inviter_id = old.user_id and v.invitee_id = old.friend_id)
       or (v.inviter_id = old.friend_id and v.invitee_id = old.user_id);
@@ -390,15 +441,35 @@ security definer
 set search_path = ''
 as $$
 declare
-  me  uuid := fitness_private.together_caller();
-  v   fitness.visits%rowtype;
-  t   fitness.visit_actions%rowtype;
+  me     uuid := fitness_private.together_caller();
+  other  uuid := new.friend_id;
+  taker  uuid;
+  v      fitness.visits%rowtype;
+  t      fitness.visit_actions%rowtype;
 begin
   if new.user_id is distinct from me then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if exists (select 1 from fitness.visit_actions a where a.id = new.id and a.user_id = me) then
+  if new.kind = 'invite' then
+    -- A friend who ends the friendship at this moment waits for the end of this step and then takes the visit along.
+    perform 1 from fitness.friends f where f.user_id = me and f.friend_id = other for key share;
+    if not found then
+      raise exception 'not_friends' using errcode = 'PT409';
+    end if;
+  else
+    select case when x.inviter_id = me then x.invitee_id else x.inviter_id end into other
+      from fitness.visits x where x.id = new.visit_id and me in (x.inviter_id, x.invitee_id);
+    if not found then
+      raise exception 'no_visit' using errcode = 'PT404';
+    end if;
+  end if;
+  -- One step of the two at a time. A step that is sent again while the first try still runs waits here and is then known.
+  perform pg_advisory_xact_lock(hashtextextended('fitness.visits:' || least(me, other)::text || greatest(me, other)::text, 0));
+  select a.user_id into taker from fitness.visit_actions a where a.id = new.id;
+  if taker = me then
     return null;   -- the phone sent it again because the answer got lost
+  elsif taker is not null then
+    raise exception 'not allowed' using errcode = '42501';   -- or the step would count without a row of its own
   end if;
   new.created_at := now();
   if new.kind in ('invite', 'propose')
@@ -406,24 +477,22 @@ begin
     raise exception 'outside_two_weeks' using errcode = 'PT422';
   end if;
 
-  perform fitness_private.sweep_together();
+  if new.kind in ('invite', 'propose', 'accept') then
+    -- An invite that nobody answered in time makes room for another visit of the two on its day.
+    update fitness.visits x set state = 'closed', ask_open = false, updated_at = now()
+     where x.state = 'open' and x.starts_at < now() - interval '30 minutes' and x.id <> new.visit_id
+       and least(x.inviter_id, x.invitee_id) = least(me, other)
+       and greatest(x.inviter_id, x.invitee_id) = greatest(me, other);
+  end if;
 
   if new.kind = 'invite' then
-    if not exists (select 1 from fitness.friends f where f.user_id = me and f.friend_id = new.friend_id) then
-      raise exception 'not_friends' using errcode = 'PT409';
-    end if;
-    -- An invite of that day that nobody answered in time makes room for the new one.
-    update fitness.visits x set state = 'closed', ask_open = false, updated_at = now()
-     where x.state = 'open' and x.starts_at < now() - interval '30 minutes'
-       and least(x.inviter_id, x.invitee_id) = least(me, new.friend_id)
-       and greatest(x.inviter_id, x.invitee_id) = greatest(me, new.friend_id);
     if (select count(*) from fitness.visits x
-         where x.inviter_id = me and x.state in ('open', 'agreed') and x.starts_at > now() - interval '1 day') >= 20 then
+         where x.inviter_id = me and x.state in ('open', 'agreed') and x.last_start > now() - interval '1 day') >= 20 then
       raise exception 'too_many_visits' using errcode = 'PT409';
     end if;
     new.terms := 1;
-    insert into fitness.visits (id, inviter_id, invitee_id, asked_by, day, starts_at, minutes)
-    values (new.visit_id, me, new.friend_id, me, new.day, new.starts_at, new.minutes);
+    insert into fitness.visits (id, inviter_id, invitee_id, asked_by, day, starts_at, minutes, last_start)
+    values (new.visit_id, me, other, me, new.day, new.starts_at, new.minutes, new.starts_at);
     return new;
   end if;
 
@@ -447,9 +516,10 @@ begin
     -- While nothing is agreed the latest terms are the visit's own; afterwards the agreed ones stand until a yes.
     update fitness.visits x
        set terms = new.terms, asked_by = me, ask_open = true, updated_at = now(),
-           day       = case when v.state = 'open' then new.day       else x.day end,
-           starts_at = case when v.state = 'open' then new.starts_at else x.starts_at end,
-           minutes   = case when v.state = 'open' then new.minutes   else x.minutes end
+           day        = case when v.state = 'open' then new.day       else x.day end,
+           starts_at  = case when v.state = 'open' then new.starts_at else x.starts_at end,
+           minutes    = case when v.state = 'open' then new.minutes   else x.minutes end,
+           last_start = case when v.state = 'open' then new.starts_at else greatest(x.starts_at, new.starts_at) end
      where x.id = v.id;
     delete from fitness.visit_inputs i where i.visit_id = v.id and i.terms not in (new.terms, coalesce(v.agreed_terms, new.terms));
 
@@ -467,7 +537,7 @@ begin
     end if;
     update fitness.visits x
        set state = 'agreed', agreed_terms = v.terms, ask_open = false, updated_at = now(),
-           day = t.day, starts_at = t.starts_at, minutes = t.minutes
+           day = t.day, starts_at = t.starts_at, minutes = t.minutes, last_start = t.starts_at
      where x.id = v.id;
     delete from fitness.visit_inputs i where i.visit_id = v.id and i.terms <> v.terms;
 
@@ -476,7 +546,7 @@ begin
     if v.state <> 'agreed' or not v.ask_open or new.terms is distinct from v.terms then
       raise exception 'terms_changed' using errcode = 'PT409';
     end if;
-    update fitness.visits x set ask_open = false, updated_at = now() where x.id = v.id;
+    update fitness.visits x set ask_open = false, last_start = x.starts_at, updated_at = now() where x.id = v.id;
     delete from fitness.visit_inputs i where i.visit_id = v.id and i.terms <> v.agreed_terms;
 
   elsif new.kind = 'close' then
@@ -522,7 +592,7 @@ begin
   -- The lock makes a start wait for this row, so that it deletes it too.
   perform 1 from fitness.visits v
    where v.id = new.visit_id and me in (v.inviter_id, v.invitee_id)
-     and v.state in ('open', 'agreed') and v.started_at is null and v.starts_at > now() - interval '1 day'
+     and v.state in ('open', 'agreed') and v.started_at is null and v.last_start > now() - interval '1 day'
      and new.terms in (v.terms, v.agreed_terms)
      for share;
   if not found then
@@ -609,7 +679,7 @@ begin
   end if;
   -- The first of the two starts: from now on the plan stays as it is, and what it was made from is not needed any more.
   if v.started_at is null then
-    update fitness.visits x set started_at = now(), ask_open = false, updated_at = now() where x.id = v.id;
+    update fitness.visits x set started_at = now(), ask_open = false, last_start = x.starts_at, updated_at = now() where x.id = v.id;
     delete from fitness.visit_inputs i where i.visit_id = v.id;
   end if;
   -- Both are done: nobody has to follow anybody any more.
@@ -715,12 +785,12 @@ create policy visits_select on fitness.visits for select to authenticated
   using ((select fitness_private.is_allowed())
          and (inviter_id = (select auth.uid()) or invitee_id = (select auth.uid())));
 
--- Not readable any more one day after the start time, also when nothing has deleted it yet.
+-- Not readable any more one day after the start time (or that of a change that waits), also when nothing has deleted it yet.
 create policy visit_inputs_select on fitness.visit_inputs for select to authenticated
   using ((select fitness_private.is_allowed()) and visit_id in (
     select v.id from fitness.visits v
      where (v.inviter_id = (select auth.uid()) or v.invitee_id = (select auth.uid()))
-       and v.state in ('open', 'agreed') and v.starts_at > now() - interval '1 day'));
+       and v.state in ('open', 'agreed') and v.last_start > now() - interval '1 day'));
 
 create policy friends_delete on fitness.friends for delete to authenticated
   using ((select fitness_private.is_allowed()) and user_id = (select auth.uid()));
@@ -780,8 +850,8 @@ begin
      and p.proconfig @> array['search_path=""']
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE');
-  if n <> 11 then
-    raise exception '104: expected 11 closed functions, found %', n;
+  if n <> 13 then
+    raise exception '104: expected 13 closed functions, found %', n;
   end if;
 end;
 $$;
@@ -792,6 +862,7 @@ $$;
 --   drop function fitness_private.tg_visit_change(); drop function fitness_private.tg_visit_progress();
 --   drop function fitness_private.tg_visit_plan(); drop function fitness_private.tg_visit_input();
 --   drop function fitness_private.tg_visit_action(); drop function fitness_private.tg_friend_removed();
+--   drop function fitness_private.tg_friend_removing(); drop function fitness_private.tg_friend_code_used();
 --   drop function fitness_private.tg_friend_code_use(); drop function fitness_private.tg_friend_code();
 --   drop function fitness_private.sweep_together(); drop function fitness_private.new_friend_code();
 --   drop function fitness_private.together_caller();

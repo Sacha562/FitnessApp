@@ -95,10 +95,8 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   new.created_at := now();
-  delete from fitness.visit_pushes p
-   where p.id in (select o.id from fitness.visit_pushes o where o.created_at < now() - interval '2 days' limit 200 for update skip locked);
-  -- Also a visit that was closed just now: the no is news.
-  select * into v from fitness.visits x where x.id = new.visit_id and me in (x.inviter_id, x.invitee_id);
+  -- Also a visit that was closed just now: the no is news. The lock is the one that the new row needs anyway.
+  select * into v from fitness.visits x where x.id = new.visit_id and me in (x.inviter_id, x.invitee_id) for key share;
   if not found then
     raise exception 'no_visit' using errcode = 'PT404';
   end if;
@@ -108,6 +106,9 @@ begin
   end if;
   new.friend_id := case when v.inviter_id = me then v.invitee_id else v.inviter_id end;
   new.kind := case when v.state = 'agreed' and v.started_at is not null then 'gym' else 'visit' end;
+  -- Last, as in 104: nothing is left to wait for while others wait for these rows.
+  delete from fitness.visit_pushes p
+   where p.id in (select o.id from fitness.visit_pushes o where o.created_at < now() - interval '2 days' limit 200 for update skip locked);
   return new;
 end;
 $$;

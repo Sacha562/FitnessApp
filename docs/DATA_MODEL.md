@@ -2129,15 +2129,15 @@ What the feature does and why is in [`TOGETHER.md`](TOGETHER.md) (D170-D174). Th
 2. **The server fills in what is not a person's own choice**: who, when, the code, the result, the state. Column grants keep the app from sending it (table T below).
 3. **A third account learns nothing.** It reads no row, and it gets the same refusal for a visit of other people as for an id that does not exist.
 
-Ids are UUIDv7 from the phone, except in 9.10.5. Sending the same id again does nothing (`0` rows), so a phone can repeat a request whose answer got lost.
+Ids are UUIDv7 from the phone, except in 9.10.5. Sending the same id again does nothing (`0` rows), also while the first request still runs, so a phone can repeat a request whose answer got lost.
 
 #### 9.10.1 Friends
 
 | Table | Columns the app sends | Columns the server sets | Rules |
 |-------|-----------------------|-------------------------|-------|
 | `friend_codes` | `name` | `user_id` (key), `code`, `created_at`, `expires_at` | One open code per person; a new one replaces it. Eight characters of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, each equally likely, 24 hours. |
-| `friend_code_uses` | `id`, `name`, `code` | `user_id`, `result`, `friend_id`, `created_at` | `result` is `friend`, `own` (the caller's own code, which stays open) or `wrong` (also for a used or expired code). The code is read in upper case without other characters and never stored. After ten wrong ones in an hour every further one is refused. |
-| `friends` | none; `delete` | `user_id`, `friend_id` (key), `name`, `created_at` | One row per side with the name the friend gave. Deleting one side deletes the other and every visit of the two. At most 50 friends. |
+| `friend_code_uses` | `id`, `name`, `code` | `user_id`, `result`, `friend_id`, `created_at` | `result` is `friend`, `own` (the caller's own code, which stays open) or `wrong` (also for a used or expired code). The code is read in upper case without other characters and leaves the row with the look-up. That comes after the insert, whose own answer always says `wrong`; the next request reads the result. Otherwise somebody who builds their own requests could let one fail whenever the code is wrong, and the try would not count. After ten wrong ones in an hour every further one is refused (`too_many_codes`). |
+| `friends` | none; `delete` | `user_id`, `friend_id` (key), `name`, `created_at` | One row per side with the name the friend gave. Deleting one side deletes the other and every visit of the two. Whoever has 50 friends can neither make a code nor enter one (`too_many_friends`). |
 
 `name` is 1 to 30 characters without line breaks or spaces at its ends. It is what the friend reads, and the only thing about a person that crosses over outside a visit. The app takes it from `profiles.display_name`, or asks for it and stores it there; a name is in no telemetry event.
 
@@ -2154,20 +2154,21 @@ The phone keeps a copy of its own `friends` rows in the local table `friend` (AN
 | `terms`, `asked_by`, `ask_open` | The number of the latest terms, who proposed them, and whether they still wait for an answer |
 | `agreed_terms` | The number of the terms both said yes to |
 | `day`, `starts_at`, `minutes` | The agreed terms, or the latest ones while nothing is agreed |
+| `last_start` | `starts_at`, or the start of a change that waits for an answer when that is later. How long the phones read a visit and the server keeps what it exchanged goes by this one, so that a visit that is being moved does not disappear with its old day |
 | `started_at` | When the first of the two started; from then on the plan does not change |
 | `closed_by` | Who closed it; null when nobody answered |
 
 | `kind` of the step | Sent with | What it does | Refused with |
 |---|---|---|---|
 | `invite` | `visit_id` (new), `friend_id`, `day`, `starts_at`, `minutes` | Makes the visit with terms 1 | `not_friends`, `visit_exists` (the two already have a visit that day), `outside_two_weeks`, `too_many_visits` (20 at a time) |
-| `propose` | `terms` = the latest + 1, `day`, `starts_at`, `minutes` | New terms. While the visit is open they replace the old ones; after an agreement the agreed ones stand. | `terms_changed` (the other was first), `visit_started`, `outside_two_weeks` |
-| `accept` | `terms` = the latest | The yes of the other person; the terms become the visit's own | `terms_changed`, `visit_started`, `visit_passed` (half an hour after the start time) |
+| `propose` | `terms` = the latest + 1, `day`, `starts_at`, `minutes` | New terms. While the visit is open they replace the old ones; after an agreement the agreed ones stand. | `terms_changed` (the other was first), `visit_started`, `visit_exists` (while nothing is agreed), `outside_two_weeks` |
+| `accept` | `terms` = the latest | The yes of the other person; the terms become the visit's own | `terms_changed`, `visit_started`, `visit_exists`, `visit_passed` (half an hour after the start time) |
 | `keep` | `terms` = the latest | After an agreement: the change is off, for the other person and for the one who asked | `terms_changed` |
 | `close` | | No, or cancel | |
 
-Every step on a visit that is over is refused with `visit_closed`, and one by somebody else with `no_visit`. A refusal is SQLSTATE `PT4xx`, which PostgREST sends as that HTTP status (404, 409, 422 or 429) with the word as its message. The phone then reads the visit again and shows what is true now.
+An invite that nobody answered until half an hour after its start is closed by the next invite, proposal or yes of the two, so that it does not keep its day. Every step on a visit that is over is refused with `visit_closed`, and one by somebody else with `no_visit`. A refusal is SQLSTATE `PT4xx`, which PostgREST sends as that HTTP status (404, 409, 422 or 429) with the word as its message. The phone then reads the visit again and shows what is true now.
 
-The phone keeps the account's visits in the local table `visit` (ANDROID 8.3), from two days before today on, so that an agreed visit and its plan are there without a connection. Each answer of the server replaces them, except for what only this phone knows: the user's own choices, which plan it checked and used, and what it wrote into the calendar. The friend's input (9.10.3) is never kept, only their wish, which the screens show.
+The phone keeps the account's visits in the local table `visit` (ANDROID 8.3) until two days after their `last_start`, so that an agreed visit and its plan are there without a connection. Each answer of the server replaces them, except for what only this phone knows: the user's own choices, which plan it checked and used, and what it wrote into the calendar. The friend's input (9.10.3) is never kept, only their wish, which the screens show.
 
 #### 9.10.3 The plan and the visit itself
 
@@ -2182,7 +2183,9 @@ The phone keeps the account's visits in the local table `visit` (ANDROID 8.3), f
 
 #### 9.10.4 How the app reads and when rows go
 
-The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, every ten seconds while the page of a visit is open, every minute while Today shows a visit of that day, when a push message comes (9.10.5), and every six hours along with the periodic sync. In the gym the live screen reads the friend's progress and the changes of that one visit every five seconds while it is on, and nothing when it is off. One request reads a visit with all that belongs to it. Skips that a phone tells together go in one insert, so that the other phone reads them together (`created_at` is the time of the request); swaps go one by one. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time. An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+The app reads its visits when it opens, after a session or a sync that changed something, when the friends page shows, every ten seconds while the page of a visit is open, every minute while Today shows a visit of that day, when a push message comes (9.10.5), and every six hours along with the periodic sync. In the gym the live screen reads the friend's progress and the changes of that one visit every five seconds while it is on, and nothing when it is off. One request reads a visit with all that belongs to it. Skips that a phone tells together go in one insert, so that the other phone reads them together (`created_at` is the time of the request); swaps go one by one. A phone sends its user's input only for terms that user asked for or said yes to (D171). There is no scheduled job. The next code, invite or other step of anybody deletes what is over (`fitness_private.sweep_together`): codes at their end, entered codes after a day, and inputs, progress and changes a day after the start time, or after that of a change that still waits (`last_start`). An expired code does not work even before that, and the inputs cannot be read any more by then, whether or not somebody has deleted them.
+
+**Requests at the same moment.** One step of the same two people runs at a time, and friendships begin and end one at a time in the whole app. What a request has to wait for, it waits for in one fixed order (it stands above the triggers in migration 104), and it deletes what is over only at its end. So two requests never wait for each other, and none fails because another one came at the same moment. A new trigger on these tables keeps that order; 19.11 has the test for it.
 
 #### 9.10.5 Push messages (migration 107, D173)
 
@@ -2716,7 +2719,7 @@ No automatic down migrations exist. Each file ends with a commented manual rollb
 | 101 | `fitness_101_weekplan_1_3_0_untrainable_event` (data; applied 2026-12-28, version 20261228160136 shared, 20261228160138 dedicated) | D167 | Registers `weekplan@1.3.0` and `today@1.7.0`, ENGINE_VERSION 1.42.0 (default params 1.0.10, constants_hash of both slices unchanged): a planned gym event that cannot be trained stays on its day without sets, with its reason. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash equal to `weekplan@1.2.0` and `today@1.6.0`, two module rows for engine 1.42.0); advisors. |
 | 102 | `fitness_102_week_plan_own_sessions` (data; applied 2026-12-28, version 20261228160156 shared, 20261228160158 dedicated) | D168 | Registers `weekplan@1.4.0` and `today@1.8.0`, ENGINE_VERSION 1.43.0 (default params 1.0.10, constants_hash of both slices unchanged): the week planner scores every plan on the readiness and sets of its own earlier sessions. No DDL, no params change, no user rows. | Checks inside the migration (constants_hash of both slices, two module rows for engine 1.43.0); advisors. |
 | 103 | `fitness_103_params_1_0_11_together_1_0_0` (data; pending) | D171, D172 | `algo_params` 1.0.11 = 1.0.10 with the 31 `together.*` keys (666 keys, hash `f879467e…06e1`; 1.0.10 superseded). Registers `together@1.0.0` and `weekplan@1.5.0` (the kind `visit`, 8.2 of ALGORITHMS_PLANNING; its constants_hash is unchanged), ENGINE_VERSION 1.44.0. No DDL. | Checks inside the migration (key count, no other key differs, hashes, one active version). Rollback: re-activate 1.0.10, delete 1.0.11, `together@1.0.0` and `weekplan@1.5.0`. |
-| 104 | `fitness_104_friends_and_visits` (schema; pending) | D170-D173 | The nine tables of 9.10 with their triggers, column grants and 20 policies; 11 functions in `fitness_private`, none callable. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `friends`, policy and function counts); 19.11. Rollback: drop the nine tables and the 11 functions. |
+| 104 | `fitness_104_friends_and_visits` (schema; pending) | D170-D173 | The nine tables of 9.10 with their triggers, column grants and 20 policies; 13 functions in `fitness_private`, none callable. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `friends`, policy and function counts); 19.11. Rollback: drop the nine tables and the 13 functions. |
 | 105 | `fitness_105_friend_events` (data; pending) | D170, D171, D174 | Registers the six `system` events `friend_added`, `friend_code_refused`, `friend_removed`, `visit_step`, `visit_planned` and `visit_change_answered` in `session_event_types` (9.8.1). No DDL. | Check inside the migration (the six rows with their payload keys). Rollback: `active = false` on the rows. |
 | 106 | `fitness_106_oap_v1_20_0` (data; applied 2026-12-30, version 20261230225323 shared, 20261230225321 dedicated) | D177 | Publishes `oap@1.20.0` as 6 jsonb operations on the 1.19.0 row (`prog.pallof` takes the last set of each side, its texts, P28's `ifDeclined`, the migration note from 1.19.0), asserting the base and new `server_checksum`. Needed on a project before a build that bundles 1.20.0 syncs to it. 103 to 105 are the pending migrations of D170-D174. No DDL, no engine or params change. | Assertions inside the migration; advisors. Manual rollback in the file header. |
 | 107 | `fitness_107_visit_pushes` (schema; pending) | D173 | The tables `push_registrations` and `visit_pushes` of 9.10.5 with their triggers, column grants and five policies; two functions in `fitness_private`, neither callable. Needs 104. Nothing existing changes. | Checks inside the migration (RLS on, nothing for `anon`, no table-wide write, delete only on `push_registrations`, policy and function counts); 19.11. Rollback: drop the two tables and the two functions. |
@@ -4101,7 +4104,7 @@ where n.nspname like 'fitness%'
        or not coalesce(p.proconfig @> array['search_path=""'], false));
 
 -- F2: security definer functions. Expected: fitness_private.is_allowed(), and of 9.10 together_caller(), sweep_together()
---     and the ten trigger functions tg_friend_*, tg_visit_* and tg_push_registration, which nobody may execute.
+--     and the twelve trigger functions tg_friend_*, tg_visit_* and tg_push_registration, which nobody may execute.
 select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname like 'fitness%' and p.prosecdef;
 
@@ -4678,22 +4681,29 @@ V-09 to V-20 were added with migration 017 (M1b, 2026-10-11). Their fixtures use
 
 | Ids | What |
 |-----|------|
-| TOG-01 to TOG-14 | Codes: made by the server, one use, 24 hours, the own code, ten wrong ones an hour (also twenty in one request), both names; nobody writes a result, a friend or a longer life |
-| TOG-20 to TOG-33 | Agreeing: every step of 9.10.2 and every refusal, invites that cross, a third account against every step |
+| TOG-01 to TOG-15 | Codes: made by the server, one use, 24 hours, the own code, ten wrong ones an hour (also twenty in one request), no result in the answer to the insert, both names, 50 friends; nobody writes a result, a friend or a longer life |
+| TOG-20 to TOG-35 | Agreeing: every step of 9.10.2 and every refusal, invites that cross, a third account against every step, terms that no visit could have, a step under the id of somebody else's |
 | TOG-40 to TOG-55 | Inputs and plans: who reads and writes, `rev`, the first phone wins, old inputs refused, sizes |
 | TOG-60 to TOG-65 | In the gym: the start fixes the plan and deletes the inputs, progress, changes and answers, both done |
-| TOG-70 to TOG-75 | No, too late, a day later, the end of a friendship, an account that goes |
+| TOG-70 to TOG-77 | No, too late, a day later, the end of a friendship, an account that goes, a change that waits longer than the agreed day, an invite nobody answered on a day that is needed |
 | TOG-80, TOG-81 | An anonymous session, a closed registration switch, `anon` |
 | TOG-90 to TOG-99 | Push messages (9.10.5): who reads and deletes a registration, one account per phone, five per person, 270 days; who may ask for a message, whom it goes to and of which kind, 60 a day; what the server's own key may do |
 
 Each read policy was opened to every account once, by hand, to see that a check fails (2026-12-30). For migration 107 a script
 broke 22 of its rules one at a time, and each time a check failed (2026-12-31).
 
+**Many at once** (`supabase/tests/run_together_stress.sh`): for twelve seconds four made-up friends do everything of 9.10 by chance
+over 20 connections, about 5,000 requests, with a little time added to every write so that they overlap. No request may end in
+anything but a yes or a refusal of 9.10, and afterwards there is no one-sided friendship, no visit of people who are not friends,
+and no entered code left in the table. It ends with `TOGETHER_STRESS_PASSED <requests>`. `run_sync_e2e.sh` runs it; run it alone,
+for a minute (`run_together_stress.sh 60`), after a change to a trigger of these tables. The first version of migration 104 failed
+it within seconds, with requests that waited for each other and visits that outlived the friendship (2026-12-31).
+
 ### 19.12 The Edge Function (`supabase/functions/visit-push/handler.test.ts`)
 
 `node --test supabase/functions/visit-push/handler.test.ts` (Node 22.18 or later) runs the function with a made-up Google and a
 made-up database: which phones get a message and what is in it, the signed request for Google's access token, each answer of
-Google, every refusal, and that neither a key nor an id reaches the log. `supabase/tests/run_sync_e2e.sh` (ANDROID 21.6) runs the
+Google, also one that breaks off, every refusal, and that neither a key nor an id reaches the log. `supabase/tests/run_sync_e2e.sh` (ANDROID 21.6) runs the
 same file with the address and keys of the local stack, which adds the case against the real database. Google itself is in no
 test.
 
@@ -4751,6 +4761,7 @@ supabase/
   review/queries/*.sql                             # reusable review queries with a :owner_id placeholder
   tests/fitness_db_tests.sql                       # 19.2-19.5 and 19.9 (forced rollback; the local runner sets fitness_tests.env = 'local')
   tests/fitness_together_tests.sql                 # 19.11 (local stack only)
+  tests/run_together_stress.sh                     # 19.11, many requests at once (local stack only)
   functions/visit-push/                            # the Edge Function of 9.10.5 and its tests (19.12)
   tests/privilege_checks.sql                       # 17.4 items T, S, F, P, I, V, X
   tests/probe.sh                                   # 17.5 P1-P3; reads SUPABASE_PUBLISHABLE_KEY from the environment

@@ -234,7 +234,7 @@ class VisitsRepository(
         const val SCREEN = "together.invite"
         const val GYM_SCREEN = "session.live"
 
-        /** How long a visit stays on the phone after its start time. */
+        /** How long a visit stays on the phone after its start time, or after that of a change that still waits. */
         const val KEEP_MS = 2 * 24 * 3_600_000L
         val PROPOSALS = setOf(StepKind.INVITE.code, StepKind.PROPOSE.code)
 

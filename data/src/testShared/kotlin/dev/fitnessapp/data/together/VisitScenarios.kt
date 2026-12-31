@@ -22,7 +22,7 @@ import io.kotest.matchers.shouldBe
  * the first two are friends.
  */
 class VisitScenarios(private val a: Person, private val b: Person, private val c: Person, private val now: () -> Long) {
-    class Person(val id: String, val visits: VisitsRepository)
+    class Person(val id: String, val visits: VisitsRepository, val remote: VisitsRemote)
 
     private suspend fun Person.see(id: String): LiveVisit = visits.refresh().single { it.visit.id == id }
 
@@ -170,6 +170,51 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
         b.take(StepKind.CLOSE, id)
     }
 
+    /** The agreed day is over while a change of it waits: the phones still get the visit, and a yes moves it. */
+    suspend fun aChangeThatOutlivesTheAgreedDay() {
+        val id = uuid()
+        val first = time(now(), 0).let { it.copy(startsMs = it.startsMs - 20 * MINUTE) }
+        // As a phone reads it that keeps nothing of what has started.
+        suspend fun Person.reads() = remote.visits(now()).any { it.id == id }
+        a.take(StepKind.INVITE, id, time = first, friend = b)
+        b.take(StepKind.ACCEPT, id, terms = 1)
+        b.reads() shouldBe false
+        val next = time(now(), 11)
+        a.take(StepKind.PROPOSE, id, terms = 2, time = next)
+        b.reads() shouldBe true
+        b.take(StepKind.KEEP, id, terms = 2)
+        b.reads() shouldBe false
+        a.take(StepKind.PROPOSE, id, terms = 3, time = next)
+        a.visits.sendInput(a.see(id), 3, input("LEGS"))
+        b.see(id).visit.friendWish shouldBe setOf("LEGS")
+        b.take(StepKind.ACCEPT, id, terms = 3).visit.time shouldBe next
+        a.reads() shouldBe true
+        a.take(StepKind.CLOSE, id)
+    }
+
+    /** Nobody answered an invite in time: another visit of the two can move to its day. */
+    suspend fun anUnansweredInviteMakesRoom() {
+        val late = time(now(), 0).let { it.copy(startsMs = it.startsMs - 45 * MINUTE) }
+        val soon = late.copy(startsMs = late.startsMs + 90 * MINUTE)
+        suspend fun missed(): String = uuid().also { a.take(StepKind.INVITE, it, time = late, friend = b).visit.state shouldBe VisitState.OPEN }
+        val open = uuid()
+        a.take(StepKind.INVITE, open, time = time(now(), 12), friend = b)
+        val one = missed()
+        b.take(StepKind.PROPOSE, open, terms = 2, time = soon).visit.time shouldBe soon
+        b.see(one).visit.state shouldBe VisitState.CLOSED
+        b.take(StepKind.CLOSE, open)
+
+        val id = agreed(13)
+        b.take(StepKind.PROPOSE, id, terms = 2, time = soon)
+        val two = missed()
+        a.take(StepKind.ACCEPT, id, terms = 2).visit.time shouldBe soon
+        a.see(two).visit.let {
+            it.state shouldBe VisitState.CLOSED
+            it.closedBy.shouldBeNull()
+        }
+        a.take(StepKind.CLOSE, id)
+    }
+
     suspend fun twoAtOnce() {
         val id = uuid()
         val asked = time(now(), 5)
@@ -293,6 +338,8 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
     private fun nobody(over: Boolean) = FriendNow(null, null, emptyList(), emptySet(), emptySet(), over)
 
     companion object {
+        private const val MINUTE = 60_000L
+
         fun input(vararg wish: String) = VisitInput(
             TogetherSide("1.0.10", mapOf("quads" to "improve"), mapOf("quads" to 6.0), setOf("leg_press_45"), 4.0, 5.0, 1.0, 60.0, wish = wish.toSortedSet()), setOf("cable_station"),
         )

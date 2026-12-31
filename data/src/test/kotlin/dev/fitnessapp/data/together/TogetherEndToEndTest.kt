@@ -18,6 +18,9 @@ import io.github.jan.supabase.auth.MemoryCodeVerifierCache
 import io.github.jan.supabase.auth.MemorySessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -28,7 +31,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -153,6 +159,20 @@ class TogetherEndToEndTest {
         a.friends.enter(uuid(), "Robin", code, CodeVia.TYPED).shouldBeInstanceOf<CodeResult.Added>().friend.friend_id shouldBe b.uid
     }
 
+    /** Such a request is rolled back, so it does not count as a try. It must not say either what the code would have done. */
+    @Test
+    fun `a request made to fail does not tell whether a code is good`() = blocking {
+        val (a, b) = phones("Robin", "Sanne")
+        val code = a.friends.code("Robin")
+        suspend fun answerTo(typed: String): String? = shouldThrow<PostgrestRestException> {
+            val row = mapOf("id" to uuid(), "name" to "Sanne", "code" to typed).mapValues { JsonPrimitive(it.value) }
+            b.client.from("friend_code_uses").insert(listOf(JsonObject(row))) { select(Columns.raw("result::int")) }
+        }.error
+        answerTo(code.code) shouldBe answerTo("22222222")
+        LocalSupabaseStack.sql("select count(*) from fitness.friend_code_uses where user_id = '${b.uid}';") shouldBe listOf("0")
+        a.friends.check(code, emptySet()) shouldBe ShownCode.Open
+    }
+
     @Test
     fun `an expired sign-in is renewed and nobody signed in is no request`() = blocking {
         val a = phones("Robin").single()
@@ -186,6 +206,8 @@ class TogetherEndToEndTest {
         s.anotherLengthIsConfirmed()
         s.aChangeAfterAgreeing()
         s.anInviteChangedBeforeItsAnswer()
+        s.aChangeThatOutlivesTheAgreedDay()
+        s.anUnansweredInviteMakesRoom()
         s.twoAtOnce()
         s.sentAgainAfterALostAnswer()
         s.aPlanFromSomethingOlderIsRefused()
@@ -238,6 +260,57 @@ class TogetherEndToEndTest {
         a.visits.all().shouldBeEmpty()
     }
 
+    // ------------------------------------------------------------------------------------------ requests that overlap
+
+    @Test
+    fun `a step sent again while the first try still runs counts once`() = blocking {
+        val (a, b) = friends()
+        val time = FakeVisitServer.time(System.currentTimeMillis(), 1)
+        val invite = VisitStep(uuid(), uuid(), StepKind.INVITE, time = time, friendId = b.uid)
+        val asks = "insert into fitness.visit_actions (id, visit_id, kind, friend_id, day, starts_at, minutes) " +
+            "values ('${invite.id}', '${invite.visitId}', 'invite', '${b.uid}', '${time.day}', '${Instant.ofEpochMilli(time.startsMs)}', ${time.minutes});"
+        during(a, asks) { a.visits.step(invite) }.single().visit.state shouldBe VisitState.OPEN
+        val yes = VisitStep(uuid(), invite.visitId, StepKind.ACCEPT, terms = 1)
+        during(b, "insert into fitness.visit_actions (id, visit_id, kind, terms) values ('${yes.id}', '${yes.visitId}', 'accept', 1);") { b.visits.step(yes) }
+            .single().visit.state shouldBe VisitState.AGREED
+        LocalSupabaseStack.sql("select count(*) from fitness.visit_actions where visit_id = '${invite.visitId}';") shouldBe listOf("2")
+    }
+
+    @Test
+    fun `an invite sent while the friend ends the friendship leaves no visit`() = blocking {
+        val (a, b) = friends()
+        val time = FakeVisitServer.time(System.currentTimeMillis(), 1)
+        val asks = "insert into fitness.visit_actions (id, visit_id, kind, friend_id, day, starts_at, minutes) " +
+            "values ('${uuid()}', '${uuid()}', 'invite', '${b.uid}', '${time.day}', '${Instant.ofEpochMilli(time.startsMs)}', 60);"
+        during(a, asks) { b.friends.remove(a.uid) }
+        a.friends.refresh().shouldBeEmpty()
+        a.visits.refresh().shouldBeEmpty()
+        b.visits.refresh().shouldBeEmpty()
+    }
+
+    @Test
+    fun `two people who remove each other at once both succeed`() = blocking {
+        val (a, b) = friends()
+        // Somebody holds one of the two rows, so that both removals are under way before either can finish.
+        during(null, "select 1 from fitness.friends where user_id = '${b.uid}' for update;") {
+            coroutineScope {
+                val first = async(Dispatchers.IO) { b.friends.remove(a.uid) }
+                delay(300)
+                a.friends.remove(b.uid)
+                first.await()
+            }
+        }
+        a.friends.refresh().shouldBeEmpty()
+        b.friends.refresh().shouldBeEmpty()
+    }
+
+    @Test
+    fun `two phones of one person that ask for a code at once both get one`() = blocking {
+        val a = phones("Robin").single()
+        val code = during(a, "insert into fitness.friend_codes (name) values ('Robin');") { a.remote.makeCode("Robin") }
+        a.remote.openCode() shouldBe code // the last one counts
+    }
+
     // ------------------------------------------------------------------------------------------ push messages
 
     /** What the Edge Function does with a call is tested with the function itself (DATA_MODEL 19.12); here it is not there. */
@@ -265,9 +338,20 @@ class TogetherEndToEndTest {
         b.friends.enter(uuid(), "Sanne", a.friends.code("Robin").code, CodeVia.TYPED).shouldBeInstanceOf<CodeResult.Added>()
     }
 
-    private suspend fun scenarios(): VisitScenarios = friends().map { VisitScenarios.Person(it.uid, it.visits) }.let { (a, b, c) -> VisitScenarios(a, b, c) { System.currentTimeMillis() } }
+    private suspend fun scenarios(): VisitScenarios = friends().map { VisitScenarios.Person(it.uid, it.visits, it.visitsRemote) }.let { (a, b, c) -> VisitScenarios(a, b, c) { System.currentTimeMillis() } }
 
     private fun uuid(): String = UUID.randomUUID().toString()
+
+    /** Runs [block] while [statement] of [who] (null: the database's owner) has been done and is not committed yet. */
+    private suspend fun <T> during(who: Phone?, statement: String, block: suspend () -> T): T = coroutineScope {
+        val sleep = "select pg_sleep(${2 + sleeps++ / 1000.0});"
+        val signedIn = who?.let { "select set_config('request.jwt.claims', '{\"sub\":\"${it.uid}\",\"role\":\"authenticated\"}', true); set local role authenticated;" }.orEmpty()
+        val open = async(Dispatchers.IO) { LocalSupabaseStack.sql("begin; $signedIn $statement $sleep commit;") }
+        while (LocalSupabaseStack.sql("select count(*) from pg_stat_activity where query = '$sleep' and state = 'active';") == listOf("0")) check(open.isActive) { open.await() }
+        block().also { open.await() }
+    }
+
+    private var sleeps = 1
 
     /** Runs both at the same moment, each on its own connection. */
     private suspend fun <T> atOnce(first: suspend () -> T, second: suspend () -> T): List<T> =
@@ -295,7 +379,8 @@ class TogetherEndToEndTest {
         private val scheduler = SyncScheduler({ error("no sync in this test") }, SyncConfig(), enabled = false)
         val remote = PostgrestFriendsRemote { client }
         val friends = FriendsRepository(db, remote, telemetry, ctx, scheduler)
-        val visits = VisitsRepository(db, PostgrestVisitsRemote { client }, telemetry, ctx, scheduler)
+        val visitsRemote = PostgrestVisitsRemote { client }
+        val visits = VisitsRepository(db, visitsRemote, telemetry, ctx, scheduler)
         val push = SupabasePushRemote { client }
 
         suspend fun signIn() {

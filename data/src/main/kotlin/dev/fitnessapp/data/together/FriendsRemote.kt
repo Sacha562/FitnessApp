@@ -74,9 +74,9 @@ class PostgrestFriendsRemote(client: () -> SupabaseClient) : FriendsRemote {
 
     override suspend fun useCode(id: String, name: String, code: String): CodeUseRow = calls.call {
         val row = JsonObject(mapOf("id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "code" to JsonPrimitive(code)))
-        // No row comes back when the server has this id already: the answer got lost the first time.
-        from("friend_code_uses").insert(listOf(row)) { select(USE) }.decodeList<CodeUseRow>().firstOrNull()
-            ?: from("friend_code_uses").select(USE) { filter { eq("id", id) } }.decodeSingle()
+        // The server never tells the result with the insert, only afterwards. An id it has already, it leaves as it is.
+        from("friend_code_uses").insert(listOf(row))
+        from("friend_code_uses").select(USE) { filter { eq("id", id) } }.decodeSingle()
     }
 
     private companion object {

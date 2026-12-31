@@ -15,6 +15,8 @@ class FakeVisitServer(private val now: () -> Long) {
     private data class Input(var rev: Int, var data: JsonObject)
 
     private class V(val id: String, val inviter: String, val invitee: String, var time: VisitTime) {
+        /** Until when the two talk about it: its start, or the later one of a change that waits. */
+        var lastStart = time.startsMs
         var state = "open"
         var terms = 1
         var askedBy = inviter
@@ -69,16 +71,18 @@ class FakeVisitServer(private val now: () -> Long) {
 
     @Synchronized
     private fun step(user: String, s: VisitStep) {
+        if (s.friendId != null && user to s.friendId !in friends) refuse("not_friends")
+        val pair = s.friendId?.let { setOf(user, it) } ?: visit(s.visitId, user).pair()
         if (user to s.id in steps) return
         s.time?.let { if (it.startsMs < now() - HOUR || it.startsMs > now() + 15 * 24 * HOUR) refuse("outside_two_weeks") }
+        // An invite that nobody answered in time makes room for another visit of the two on its day.
+        if (s.kind in listOf(StepKind.INVITE, StepKind.PROPOSE, StepKind.ACCEPT)) {
+            visits.values.filter { it.id != s.visitId && it.pair() == pair && it.state == "open" && it.time.startsMs < now() - HOUR / 2 }.forEach { it.state = "closed"; it.askOpen = false }
+        }
         when (s.kind) {
             StepKind.INVITE -> {
-                val friend = s.friendId!!
-                if (user to friend !in friends) refuse("not_friends")
-                val between = visits.values.filter { it.pair() == setOf(user, friend) }
-                between.filter { it.state == "open" && it.time.startsMs < now() - HOUR / 2 }.forEach { it.state = "closed"; it.askOpen = false }
-                if (between.any { it.state in LIVE && it.time.day == s.time!!.day }) refuse("visit_exists")
-                visits[s.visitId] = V(s.visitId, user, friend, s.time!!)
+                if (visits.values.any { it.pair() == pair && it.state in LIVE && it.time.day == s.time!!.day }) refuse("visit_exists")
+                visits[s.visitId] = V(s.visitId, user, s.friendId!!, s.time!!)
             }
             else -> {
                 val v = visit(s.visitId, user)
@@ -93,6 +97,7 @@ class FakeVisitServer(private val now: () -> Long) {
                         v.askOpen = true
                         v.asked[v.terms] = s.time!!
                         if (v.state == "open") v.time = s.time!!
+                        v.lastStart = maxOf(v.time.startsMs, s.time!!.startsMs)
                         v.inputs.keys.removeAll { it.first != v.terms && it.first != v.agreed }
                     }
                     StepKind.ACCEPT -> {
@@ -104,11 +109,13 @@ class FakeVisitServer(private val now: () -> Long) {
                         v.agreed = v.terms
                         v.askOpen = false
                         v.time = t
+                        v.lastStart = t.startsMs
                         v.inputs.keys.removeAll { it.first != v.terms }
                     }
                     StepKind.KEEP -> {
                         if (v.state != "agreed" || !v.askOpen || s.terms != v.terms) refuse("terms_changed")
                         v.askOpen = false
+                        v.lastStart = v.time.startsMs
                         v.inputs.keys.removeAll { it.first != v.agreed }
                     }
                     else -> {
@@ -127,7 +134,7 @@ class FakeVisitServer(private val now: () -> Long) {
 
     @Synchronized
     private fun input(user: String, visitId: String, terms: Int, data: JsonObject): Int {
-        val v = visits[visitId]?.takeIf { it.isOf(user) && it.state in LIVE && it.startedAt == null && it.time.startsMs > now() - 24 * HOUR && terms in listOf(it.terms, it.agreed) } ?: refuse("visit_fixed")
+        val v = visits[visitId]?.takeIf { it.isOf(user) && it.state in LIVE && it.startedAt == null && it.lastStart > now() - 24 * HOUR && terms in listOf(it.terms, it.agreed) } ?: refuse("visit_fixed")
         val old = v.inputs[terms to user]
         when {
             old == null -> v.inputs[terms to user] = Input(1, data)
@@ -158,6 +165,7 @@ class FakeVisitServer(private val now: () -> Long) {
         if (v.startedAt == null) {
             v.startedAt = now()
             v.askOpen = false
+            v.lastStart = v.time.startsMs
             v.inputs.clear()
         }
         if (p.state == GymState.DONE && v.progress.values.any { it.user_id != user && it.state == GymState.DONE.code }) {
@@ -189,11 +197,11 @@ class FakeVisitServer(private val now: () -> Long) {
         visits[visitId]?.takeIf { it.isOf(user) }?.let { v -> GymRow(v.state, v.progress.values.toList(), v.changes.values.toList()) }
 
     @Synchronized
-    private fun read(user: String, sinceMs: Long): List<VisitRow> = visits.values.filter { it.isOf(user) && it.time.startsMs > sinceMs }.map { v ->
+    private fun read(user: String, sinceMs: Long): List<VisitRow> = visits.values.filter { it.isOf(user) && it.lastStart > sinceMs }.map { v ->
         VisitRow(
             v.id, v.inviter, v.invitee, v.state, v.terms, v.askedBy, v.askOpen, v.agreed, v.time.day, v.time.startsMs, v.time.minutes, v.startedAt, v.closedBy,
             v.actions.asReversed().toList(), // the server gives them in no order
-            if (v.time.startsMs > now() - 24 * HOUR) v.inputs.map { (k, i) -> VisitInputRow(k.first, k.second, i.rev, i.data) } else emptyList(), listOfNotNull(v.plan),
+            if (v.lastStart > now() - 24 * HOUR) v.inputs.map { (k, i) -> VisitInputRow(k.first, k.second, i.rev, i.data) } else emptyList(), listOfNotNull(v.plan),
         )
     }
 

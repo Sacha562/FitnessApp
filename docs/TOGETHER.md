@@ -29,7 +29,7 @@ and says who it was.
 - A code works once and expires after 24 hours. Making a new one ends the old one. The characters leave out look-alikes
   (0 and O, 1, I and L).
 - Nobody can be looked up by name or email, and a wrong code gives the same answer whether it never existed or has expired.
-- After ten wrong codes in an hour the server refuses more for an hour.
+- After ten wrong codes in an hour the server refuses more for an hour. You can have up to 50 friends.
 - The first time, the app asks for the name your friend will see, because an account does not need a name today.
 - Removing a friend ends the friendship on both sides and cancels the visits of the two, which also leave your calendar. Sessions
   you already did stay in your history. In your friend's calendar a coming visit becomes a session of their own.
@@ -247,7 +247,7 @@ The columns, steps and refusals are in `DATA_MODEL.md` 9.10.
 | `friends` | Who your friends are and the name they gave | You (each side has its own row) | Until removed |
 | `visits` | The two people, the agreed day, time and length, and the state | Both | Until the friendship or an account ends |
 | `visit_actions` | Every step: invite, other proposal, yes, no | Both | With the visit |
-| `visit_inputs` | What section 8.2 lists, per person | Both phones, never shown | Deleted when one of you starts, unreadable a day after the start time |
+| `visit_inputs` | What section 8.2 lists, per person | Both phones, never shown | Deleted when one of you starts, unreadable a day after the start time (or that of a change that still waits) |
 | `visit_plans` | The plan and its version | Both | With the visit |
 | `visit_progress` | Exercise, set and state per person | Both | Deleted when both are done, or by the next step of anybody a day later |
 | `visit_changes` | Swaps and skips, and the answer | Both | Same |
@@ -255,8 +255,10 @@ The columns, steps and refusals are in `DATA_MODEL.md` 9.10.
 | `visit_pushes` | That the other person was to be told about a visit, and when | The one who asked | Two days |
 
 Everything a person does is one insert, and a trigger in `fitness_private` applies it or refuses it. Entering a code is an
-insert into `friend_code_uses`: the trigger checks the code, writes the result in the same row and makes the friendship. That
-keeps the rule that nothing in the exposed schemas can be called as a function, and it counts wrong codes.
+insert into `friend_code_uses`: a trigger looks the code up, makes the friendship and writes the result in that row, and the app
+reads it afterwards. That keeps the rule that nothing in the exposed schemas can be called as a function, and it counts wrong
+codes. Somebody who builds their own requests can make one fail, and then it does not count, but such a request does not say
+either whether its code was good.
 
 These tables are not part of the outbox sync. An invite only makes sense with a connection, and the rows belong to two
 people, while the sync is built on rows of one person. The phone keeps a copy of agreed visits and their plan in Room, so

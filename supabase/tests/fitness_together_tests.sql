@@ -22,7 +22,7 @@ begin
     'sub', (select id from t_ids where k = p_who), 'role', 'authenticated', 'is_anonymous', p_anonymous)::text, true);
   set local role authenticated;
   begin
-    if p_sql ~* '^\s*select' then
+    if p_sql ~* '^\s*(select|with)' then
       execute p_sql into r;
     else
       execute p_sql;
@@ -71,6 +71,20 @@ create function pg_temp.visit(p_key text) returns text language sql as $$
   select concat_ws(' ', state, terms, (select k from t_ids where id = asked_by), ask_open::text, coalesce(agreed_terms::text, '-'), minutes,
                    case when started_at is null then '-' else 'started' end, coalesce((select k from t_ids where id = closed_by), '-'))
     from fitness.visits where id = pg_temp.id(p_key);
+$$;
+-- Its start and the last one the two talk about, in days from now.
+create function pg_temp.starts(p_key text) returns text language sql as $$
+  select round(extract(epoch from starts_at - now()) / 86400) || ' ' || round(extract(epoch from last_start - now()) / 86400)
+    from fitness.visits where id = pg_temp.id(p_key);
+$$;
+-- Moves the start of a visit, and of the terms it stands for, to p_in from now, as if that time had passed.
+create function pg_temp.shift(p_key text, p_in interval) returns void language sql as $$
+  update fitness.visits set starts_at = now() + p_in, day = ((now() + p_in) at time zone 'UTC')::date,
+         last_start = case when last_start = starts_at then now() + p_in else last_start end
+   where id = pg_temp.id(p_key);
+  update fitness.visit_actions a set starts_at = now() + p_in, day = ((now() + p_in) at time zone 'UTC')::date
+    from fitness.visits v
+   where v.id = pg_temp.id(p_key) and a.visit_id = v.id and a.kind in ('invite', 'propose') and a.terms = coalesce(v.agreed_terms, v.terms);
 $$;
 create function pg_temp.input(p_who text, p_visit text, p_terms int, p_data text) returns text language sql as $$
   select pg_temp.act(p_who, format(
@@ -161,6 +175,15 @@ begin
     'insert into fitness.friend_code_uses (id, name, result, friend_id) values (%L, ''B'', ''friend'', %L)', gen_random_uuid(), pg_temp.id('a'))), '42501%');
   perform pg_temp.expect('TOG-07 nobody writes a friend', pg_temp.act('b', format(
     'insert into fitness.friends (user_id, friend_id, name) values (%L, %L, ''A'')', pg_temp.id('b'), pg_temp.id('a'))), '42501%');
+  perform pg_temp.expect('TOG-07 the insert does not tell what the code is good for', pg_temp.act('c', format(
+    'with x as (insert into fitness.friend_code_uses (id, name, code) values (%L, ''Cas'', %L) returning result, friend_id) select result || coalesce(friend_id::text, '''') from x',
+    pg_temp.id('u0'), v_code)), 'wrong');
+  perform pg_temp.expect('TOG-07 the next request does', pg_temp.result('c', 'u0'), 'friend');
+  perform pg_temp.expect('TOG-07 and the code is gone from it', (select count(*) from fitness.friend_code_uses where code is not null)::text, '0');
+  perform pg_temp.act('c', 'delete from fitness.friends where true');
+  delete from fitness.friend_code_uses where user_id = pg_temp.id('c');
+  perform pg_temp.act('a', $q$insert into fitness.friend_codes (name) values ('Anna')$q$);
+  v_code := pg_temp.act('a', 'select code from fitness.friend_codes');
   perform pg_temp.expect('TOG-08 lower case, a space and a dash', pg_temp.code_use('b', 'u3', lower(left(v_code, 4)) || ' -' || right(v_code, 4), 'Bram')
     || pg_temp.result('b', 'u3'), '1 rowsfriend');
   perform pg_temp.expect('TOG-08 a sees the name b gave', pg_temp.act('a', 'select string_agg(name, '','') from fitness.friends'), 'Bram');
@@ -198,6 +221,16 @@ begin
   perform pg_temp.act('a', $q$insert into fitness.friend_codes (name) values ('Anna')$q$);
   perform pg_temp.expect('TOG-14 entries go after a day', (select count(*) from fitness.friend_code_uses where user_id <> pg_temp.id('a'))::text, '0');
 
+  -- Fifty friends are the limit, for making a code and for entering one.
+  v_code := pg_temp.act('a', 'select code from fitness.friend_codes');
+  insert into auth.users (id, aud, role, email) select gen_random_uuid(), 'authenticated', 'authenticated', 'friend' || n || '@fixture.invalid' from generate_series(1, 50) n;
+  insert into fitness.friends (user_id, friend_id, name) select pg_temp.id('c'), u.id, 'Friend' from auth.users u where u.email like 'friend%@fixture.invalid';
+  perform pg_temp.expect('TOG-15 no code with fifty friends', pg_temp.act('c', $q$insert into fitness.friend_codes (name) values ('Cas')$q$), 'PT409 too_many_friends');
+  perform pg_temp.expect('TOG-15 and none entered, good or not', pg_temp.code_use('c', 'f1', v_code, 'Cas') || pg_temp.code_use('c', 'f2', 'AAAAAAAA', 'Cas'),
+    'PT409 too_many_friendsPT409 too_many_friends');
+  delete from auth.users where email like 'friend%@fixture.invalid';
+  perform pg_temp.expect('TOG-15 accounts that go take the friendship along', pg_temp.act('c', 'select count(*) from fitness.friends'), '0');
+
   -- ---- Agreeing ---------------------------------------------------------------------------------
   perform pg_temp.expect('TOG-20 a asks b', pg_temp.step('a', 'v1', 'invite', null, interval '2 days', 75, 'b'), '1 rows');
   perform pg_temp.expect('TOG-20 the visit', pg_temp.visit('v1'), 'open 1 a true - 75 - -');
@@ -232,11 +265,21 @@ begin
   perform pg_temp.expect('TOG-30 agreed', pg_temp.visit('v1'), 'agreed 2 b false 2 60 - -');
   perform pg_temp.expect('TOG-31 a wants a change', pg_temp.step('a', 'v1', 'propose', 3, interval '3 days', 90), '1 rows');
   perform pg_temp.expect('TOG-31 the agreed terms stand', pg_temp.visit('v1'), 'agreed 3 a true 2 60 - -');
+  perform pg_temp.expect('TOG-31 the last start is that of the change', pg_temp.starts('v1'), '2 3');
   perform pg_temp.expect('TOG-32 b keeps them', pg_temp.step('b', 'v1', 'keep', 3), '1 rows');
   perform pg_temp.expect('TOG-32 nothing is open', pg_temp.visit('v1'), 'agreed 3 a false 2 60 - -');
+  perform pg_temp.expect('TOG-32 and nobody talks about the change', pg_temp.starts('v1'), '2 2');
   perform pg_temp.expect('TOG-32 a late yes', pg_temp.step('b', 'v1', 'accept', 3), 'PT409 terms_changed');
   perform pg_temp.expect('TOG-33 again, and yes', pg_temp.step('a', 'v1', 'propose', 4, interval '3 days', 90) || pg_temp.step('b', 'v1', 'accept', 4), '1 rows1 rows');
-  perform pg_temp.expect('TOG-33 moved', pg_temp.visit('v1'), 'agreed 4 a false 4 90 - -');
+  perform pg_temp.expect('TOG-33 moved', pg_temp.visit('v1') || ' ' || pg_temp.starts('v1'), 'agreed 4 a false 4 90 - - 3 3');
+  perform pg_temp.expect('TOG-34 a change of five minutes', pg_temp.step('a', 'v1', 'propose', 5, interval '3 days', 5), '23514%');
+  perform pg_temp.expect('TOG-34 or on a day that is not its own', pg_temp.act('a', format(
+    'insert into fitness.visit_actions (id, visit_id, kind, terms, day, starts_at, minutes) values (%L, %L, ''propose'', 5, current_date + 9, now() + interval ''3 days'', 60)',
+    gen_random_uuid(), pg_temp.id('v1'))), '23514%');
+  perform pg_temp.expect('TOG-35 a step under the id of the other''s step', pg_temp.act('b', format(
+    'insert into fitness.visit_actions (id, visit_id, kind) select id, visit_id, ''close'' from fitness.visit_actions where user_id = %L and terms = 4 on conflict do nothing',
+    pg_temp.id('a'))), '42501 not allowed');
+  perform pg_temp.expect('TOG-35 does not count', pg_temp.visit('v1'), 'agreed 4 a false 4 90 - -');
 
   -- ---- What the plan is made from ---------------------------------------------------------------
   perform pg_temp.expect('TOG-40 a sends', pg_temp.input('a', 'v1', 4, '{"v":1,"n":1}'), '1 rows');
@@ -310,18 +353,53 @@ begin
   perform pg_temp.expect('TOG-70 nothing of b is left', (select count(*) from fitness.visit_inputs)::text, '0');
   perform pg_temp.expect('TOG-70 b cannot ask on', pg_temp.step('b', 'v2', 'propose', 2, interval '3 days', 45), 'PT409 visit_closed');
   perform pg_temp.expect('TOG-71 but can ask anew', pg_temp.step('b', 'v3', 'invite', null, interval '3 days', 45, 'a'), '1 rows');
-  update fitness.visits set starts_at = now() - interval '31 minutes', day = (now() at time zone 'UTC')::date where id = pg_temp.id('v3');
-  update fitness.visit_actions set starts_at = now() - interval '31 minutes' where visit_id = pg_temp.id('v3');
+  perform pg_temp.shift('v3', interval '-31 minutes');
   perform pg_temp.expect('TOG-72 half an hour late', pg_temp.step('a', 'v3', 'accept', 1), 'PT409 visit_passed');
   perform pg_temp.expect('TOG-72 room for a new one', pg_temp.step('a', 'v4', 'invite', null, interval '1 minute', 45, 'b') || pg_temp.visit('v3'), '1 rowsclosed 1 b false - 45 - -');
 
   -- ---- What is over cannot be read, and goes ----------------------------------------------------
   perform pg_temp.expect('TOG-73 agreed', pg_temp.step('b', 'v4', 'accept', 1) || pg_temp.input('a', 'v4', 1, '{"v":1}'), '1 rows1 rows');
-  update fitness.visits set starts_at = now() - interval '25 hours', day = ((now() - interval '25 hours') at time zone 'UTC')::date where id = pg_temp.id('v4');
+  perform pg_temp.shift('v4', interval '-25 hours');
   perform pg_temp.expect('TOG-73 not readable', pg_temp.act('b', 'select count(*) from fitness.visit_inputs') || pg_temp.act('a', 'select count(*) from fitness.visit_inputs'), '00');
   perform pg_temp.expect('TOG-73 not followed', pg_temp.progress('a', 'v4', 'set'), 'PT409 visit_closed');
   perform pg_temp.expect('TOG-73 the next step', pg_temp.step('a', 'v5', 'invite', null, interval '1 day', 45, 'b'), '1 rows');
   perform pg_temp.expect('TOG-73 deletes it', (select count(*) from fitness.visit_inputs)::text, '0');
+
+  -- ---- A change that waits longer than the agreed day --------------------------------------------
+  perform pg_temp.expect('TOG-76 agreed, and a change', pg_temp.step('a', 'v8', 'invite', null, interval '5 days', 45, 'b') || pg_temp.step('b', 'v8', 'accept', 1)
+    || pg_temp.input('b', 'v8', 1, '{"v":1}') || pg_temp.step('a', 'v8', 'propose', 2, interval '6 days', 60) || pg_temp.input('a', 'v8', 2, '{"v":1}'), repeat('1 rows', 5));
+  perform pg_temp.shift('v8', interval '-3 days');
+  perform pg_temp.expect('TOG-76 the agreed day is over', pg_temp.starts('v8'), '-3 6');
+  perform pg_temp.expect('TOG-76 the app still reads the visit', pg_temp.act('b', format(
+    'select count(*) from fitness.visits where id = %L and last_start > now() - interval ''2 days''', pg_temp.id('v8'))), '1');
+  perform pg_temp.expect('TOG-76 a step of anybody leaves its inputs', pg_temp.step('b', 'v9', 'invite', null, interval '7 days', 45, 'a')
+    || pg_temp.act('b', format('select count(*) from fitness.visit_inputs where visit_id = %L', pg_temp.id('v8'))), '1 rows2');
+  perform pg_temp.expect('TOG-76 which can still change', pg_temp.input('a', 'v8', 2, '{"v":2}'), '1 rows');
+  perform pg_temp.expect('TOG-76 nobody can train then', pg_temp.progress('b', 'v8', 'set'), 'PT409 visit_closed');
+  perform pg_temp.expect('TOG-76 no to the change ends it', pg_temp.step('b', 'v8', 'keep', 2) || pg_temp.starts('v8')
+    || pg_temp.act('a', format('select count(*) from fitness.visit_inputs where visit_id = %L', pg_temp.id('v8'))), '1 rows-3 -30');
+  perform pg_temp.expect('TOG-76 another one, and yes', pg_temp.step('a', 'v8', 'propose', 3, interval '6 days', 60) || pg_temp.step('b', 'v8', 'accept', 3)
+    || pg_temp.visit('v8') || ' ' || pg_temp.starts('v8'), '1 rows1 rowsagreed 3 a false 3 60 - - 6 6');
+
+  -- ---- An invite nobody answered makes room for a visit that moves to its day ---------------------
+  perform pg_temp.expect('TOG-77 a visit and an invite', pg_temp.step('a', 'v10', 'invite', null, interval '8 days', 45, 'b')
+    || pg_temp.step('a', 'v11', 'invite', null, interval '9 days', 45, 'b'), '1 rows1 rows');
+  perform pg_temp.expect('TOG-77 that day is taken', pg_temp.step('b', 'v10', 'propose', 2, interval '9 days', 45), 'PT409 visit_exists');
+  -- The same day, and the invite's time is over.
+  update fitness.visits set starts_at = now() - interval '31 minutes', last_start = now() - interval '31 minutes', day = (now() at time zone 'UTC')::date where id = pg_temp.id('v11');
+  perform pg_temp.expect('TOG-77 now it is free for a change', pg_temp.act('b', format(
+    'insert into fitness.visit_actions (id, visit_id, kind, terms, day, starts_at, minutes) values (%L, %L, ''propose'', 2, (now() at time zone ''UTC'')::date, now() + interval ''10 minutes'', 45)',
+    gen_random_uuid(), pg_temp.id('v10'))) || pg_temp.visit('v11'), '1 rowsclosed 1 a false - 45 - -');
+  perform pg_temp.expect('TOG-77 agreed for the day after', pg_temp.step('b', 'v10', 'propose', 3, interval '8 days', 45) || pg_temp.step('a', 'v10', 'accept', 3), '1 rows1 rows');
+  perform pg_temp.expect('TOG-77 with a change to today, and an invite for today', pg_temp.act('b', format(
+    'insert into fitness.visit_actions (id, visit_id, kind, terms, day, starts_at, minutes) values (%L, %L, ''propose'', 4, (now() at time zone ''UTC'')::date, now() + interval ''10 minutes'', 45)',
+    gen_random_uuid(), pg_temp.id('v10'))) || pg_temp.act('b', format(
+    'insert into fitness.visit_actions (id, visit_id, kind, friend_id, day, starts_at, minutes) values (%L, %L, ''invite'', %L, (now() at time zone ''UTC'')::date, now() + interval ''5 minutes'', 45)',
+    gen_random_uuid(), pg_temp.id('v12'), pg_temp.id('a'))), '1 rows1 rows');
+  perform pg_temp.expect('TOG-77 the yes comes too soon', pg_temp.step('a', 'v10', 'accept', 4), 'PT409 visit_exists');
+  update fitness.visits set starts_at = now() - interval '31 minutes', last_start = now() - interval '31 minutes' where id = pg_temp.id('v12');
+  perform pg_temp.expect('TOG-77 free for a yes', pg_temp.step('a', 'v10', 'accept', 4) || pg_temp.visit('v12'), '1 rowsclosed 1 b false - 45 - -');
+  perform pg_temp.expect('TOG-77 over', pg_temp.step('a', 'v10', 'close', null) || pg_temp.step('a', 'v9', 'close', null) || pg_temp.step('a', 'v8', 'close', null), repeat('1 rows', 3));
 
   -- ---- The phones of a person (migration 107) ---------------------------------------------------
   perform pg_temp.expect('TOG-90 a phone of a', pg_temp.phone('a', 'phone-of-anna-0001'), '1 rows');

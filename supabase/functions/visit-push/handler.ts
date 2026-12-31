@@ -32,6 +32,13 @@ interface Account {
 
 type Kind = 'visit' | 'gym'
 
+/** What came back from a request, read to its end. */
+interface Answer {
+  status: number
+  ok: boolean
+  text: string
+}
+
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
 
@@ -62,23 +69,23 @@ export function visitPush(settings: Settings): (request: Request) => Promise<Res
     }
 
     const accepted = await database('POST', 'visit_pushes?select=friend_id,kind', caller, { visit_id: visit })
-    if (!accepted) return refusal(502, 'unavailable')
     // The database's own answer: 401, or the word of the rule that refused.
-    if (!accepted.ok) return new Response(await accepted.text(), { status: accepted.status, headers: JSON_TYPE })
-    const { friend_id, kind } = (await accepted.json()) as { friend_id: string; kind: Kind }
+    if (accepted && !accepted.ok) return new Response(accepted.text, { status: accepted.status, headers: JSON_TYPE })
+    const news = json<{ friend_id: string; kind: Kind }>(accepted)
+    if (!news) return refusal(502, 'unavailable')
 
-    const found = await database('GET', `push_registrations?select=installation_id&user_id=eq.${friend_id}`, null)
-    if (!found?.ok) {
+    const found = await database('GET', `push_registrations?select=installation_id&user_id=eq.${news.friend_id}`, null)
+    const phones = json<{ installation_id: string }[]>(found)
+    if (!phones) {
       log(`visit-push: registrations not read, ${found?.status ?? 'no answer'}`)
       return refusal(502, 'unavailable')
     }
-    const phones = ((await found.json()) as { installation_id: string }[]).map((row) => row.installation_id)
-    await Promise.all(phones.map((phone) => tell(account, phone, kind, visit)))
+    await Promise.all(phones.map((phone) => tell(account, phone.installation_id, news.kind, visit)))
     return new Response(null, { status: 202 })
   }
 
   /** One request to the project's own API: with the caller's sign-in, or (null) with the server's key. */
-  async function database(method: string, path: string, caller: string | null, body?: object): Promise<Response | undefined> {
+  async function database(method: string, path: string, caller: string | null, body?: object): Promise<Answer | undefined> {
     const headers: Record<string, string> = {
       ...JSON_TYPE,
       apikey: caller ? settings.publishableKey : settings.secretKey,
@@ -116,7 +123,7 @@ export function visitPush(settings: Settings): (request: Request) => Promise<Res
       })
       if (answer?.ok) return
       if (answer?.status === 401 && !again) continue // the token was withdrawn before its time
-      const code = answer ? errorCode(await answer.text()) : 'no answer'
+      const code = answer ? errorCode(answer.text) : 'no answer'
       if (code === 'UNREGISTERED') {
         await database('DELETE', `push_registrations?installation_id=eq.${encodeURIComponent(phone)}`, null)
       } else {
@@ -142,7 +149,7 @@ export function visitPush(settings: Settings): (request: Request) => Promise<Res
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
     })
-    const got = answer?.ok ? ((await answer.json()) as { access_token: string; expires_in: number }) : undefined
+    const got = json<{ access_token?: string; expires_in: number }>(answer)
     if (!got?.access_token) {
       log(`visit-push: no access token from Google, ${answer?.status ?? 'no answer'}`)
       return undefined
@@ -151,10 +158,11 @@ export function visitPush(settings: Settings): (request: Request) => Promise<Res
     return got.access_token
   }
 
-  /** A request that gives up after a while; undefined without an answer. */
-  async function attempt(url: string, init: RequestInit): Promise<Response | undefined> {
+  /** A request that gives up after a while; undefined without an answer, also when it breaks off half-way. */
+  async function attempt(url: string, init: RequestInit): Promise<Answer | undefined> {
     try {
-      return await send(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+      const answer = await send(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+      return { status: answer.status, ok: answer.ok, text: await answer.text() }
     } catch {
       return undefined
     }
@@ -165,6 +173,15 @@ const JSON_TYPE = { 'Content-Type': 'application/json' }
 
 function refusal(status: number, message: string): Response {
   return new Response(JSON.stringify({ message }), { status, headers: JSON_TYPE })
+}
+
+/** What a good answer holds; undefined for every other one. */
+function json<T>(answer: Answer | undefined): T | undefined {
+  try {
+    return answer?.ok ? (JSON.parse(answer.text) as T) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 async function visitIn(request: Request): Promise<string | undefined> {

@@ -73,7 +73,7 @@ class VisitsRepositoryTest {
         b = TestPhone(B)
         c = TestPhone(C)
         server.befriend(A, B)
-        fun person(p: TestPhone) = VisitScenarios.Person(p.id, p.visits)
+        fun person(p: TestPhone) = VisitScenarios.Person(p.id, p.visits, p.remote)
         scenarios = VisitScenarios(person(a), person(b), person(c)) { now }
     }
 
@@ -87,6 +87,8 @@ class VisitsRepositoryTest {
     @Test fun `another length is confirmed with one tap`(): Unit = runBlocking { scenarios.anotherLengthIsConfirmed() }
     @Test fun `after agreeing the terms stand until the other says yes to new ones`(): Unit = runBlocking { scenarios.aChangeAfterAgreeing() }
     @Test fun `an invite changed before its answer is still an invite`(): Unit = runBlocking { scenarios.anInviteChangedBeforeItsAnswer() }
+    @Test fun `a change that waits longer than the agreed day keeps the visit`(): Unit = runBlocking { scenarios.aChangeThatOutlivesTheAgreedDay() }
+    @Test fun `an invite nobody answered makes room for another visit`(): Unit = runBlocking { scenarios.anUnansweredInviteMakesRoom() }
     @Test fun `two people who act at the same moment`(): Unit = runBlocking { scenarios.twoAtOnce() }
     @Test fun `a step sent again after a lost answer counts once`(): Unit = runBlocking { scenarios.sentAgainAfterALostAnswer() }
     @Test fun `a plan made from something older is refused`(): Unit = runBlocking { scenarios.aPlanFromSomethingOlderIsRefused() }

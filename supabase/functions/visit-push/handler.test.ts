@@ -70,6 +70,8 @@ function world(options: {
   google?: ReturnType<typeof google>
   settings?: Partial<Settings>
   down?: RegExp
+  /** The answers of these addresses start well and break off. */
+  cut?: RegExp
 } = {}) {
   const requests: Sent[] = []
   const lines: string[] = []
@@ -87,6 +89,7 @@ function world(options: {
       const sent: Sent = { url, method: init.method!, headers: init.headers as Record<string, string>, body: init.body as string | undefined }
       requests.push(sent)
       if (options.down?.test(url)) throw new TypeError('fetch failed')
+      if (options.cut?.test(url)) return new Response(new ReadableStream({ pull: (rest) => rest.error(new TypeError('terminated')) }), { status: 200 })
       const fromGoogle = g.answer(sent)
       if (fromGoogle) return fromGoogle
       if (url === 'https://project.example/rest/v1/visit_pushes?select=friend_id,kind') {
@@ -268,6 +271,16 @@ describe('what Google answers', () => {
     assert.equal((await w.call()).status, 202)
     assert.deepEqual(w.lines, ['visit-push: no access token from Google, no answer'])
   })
+
+  test('an answer that breaks off is as good as none', async () => {
+    const w = world({ cut: /oauth2/ })
+    assert.equal((await w.call()).status, 202)
+    assert.deepEqual(w.lines, ['visit-push: no access token from Google, no answer'])
+    const halfway = world({ cut: /messages:send/ })
+    assert.equal((await halfway.call()).status, 202)
+    assert.deepEqual(halfway.phones(), [PHONE])
+    assert.deepEqual(halfway.lines, ['visit-push: message not sent,  no answer'])
+  })
 })
 
 describe('a call that is refused', () => {
@@ -312,6 +325,18 @@ describe('a call that is refused', () => {
     const halfway = world({ down: /push_registrations/ })
     assert.equal((await halfway.call()).status, 502)
     assert.deepEqual(halfway.lines, ['visit-push: registrations not read, no answer'])
+  })
+
+  test('when an answer of the database breaks off or says something else', async () => {
+    for (const cut of [/visit_pushes/, /push_registrations/]) {
+      const w = world({ cut })
+      const answer = await w.call()
+      assert.equal(answer.status, 502)
+      assert.deepEqual(await answer.json(), { message: 'unavailable' })
+      assert.equal(w.google.messages.length, 0)
+    }
+    const page = world({ refusal: new Response('<html>', { status: 200 }) })
+    assert.equal((await page.call()).status, 502)
   })
 
   test('a key that cannot be used stays out of the log', async () => {

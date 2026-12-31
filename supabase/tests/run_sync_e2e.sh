@@ -2,7 +2,8 @@
 # Runs the phone's sync code against the local Supabase Docker stack (ANDROID.md 21.6): starts and resets the stack
 # (run_local.sh), prepares it for the test (supabase/tests/local/sync_e2e_setup.sql) and runs SyncEndToEndTest and
 # TogetherEndToEndTest (friends and visits, D170-D173) with the stack's own publishable key. Before them come the tests of the
-# Edge Function visit-push (supabase/functions/visit-push/handler.test.ts) with the stack's keys and a made-up Google.
+# Edge Function visit-push (supabase/functions/visit-push/handler.test.ts) with the stack's keys and a made-up Google, and many
+# overlapping requests on the database itself (run_together_stress.sh).
 # Synthetic data only; no live project is contacted. Needs Docker, the Supabase CLI and Node 22.18 or later.
 # Ends with SYNC_E2E_PASSED <n> when every case ran and passed, otherwise with SYNC_E2E_FAILED and a non-zero exit.
 # The stack keeps running afterwards, open for registration until the next run_local.sh; stop it with `supabase stop`
@@ -38,6 +39,8 @@ bash supabase/tests/run_local.sh --reset-only || fail "The local stack did not s
 wait "$COMPILE" || fail "The code does not compile."
 
 docker exec -i "$DB" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < supabase/tests/local/sync_e2e_setup.sql
+bash supabase/tests/run_together_stress.sh &   # needs no API, so it runs while that comes up
+STRESS=$!
 STATUS="$(cd .localstack && supabase status -o env 2>/dev/null | tr -d '\r')"
 stack_key() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" <<< "$STATUS"; }
 KEY="$(stack_key PUBLISHABLE_KEY)"
@@ -58,6 +61,7 @@ PUSH="$(VISIT_PUSH_URL="$API" VISIT_PUSH_KEY="$KEY" VISIT_PUSH_SECRET="$(stack_k
   node --test --test-reporter=tap supabase/functions/visit-push/handler.test.ts)" || { echo "$PUSH"; fail "visit-push failed."; }
 push_count() { sed -n "s/^# $1 \([0-9]*\)$/\1/p" <<< "$PUSH"; }
 [ "$(push_count skipped)" = 0 ] || fail "visit-push: cases were skipped."
+wait "$STRESS" || fail "Overlapping requests failed."
 
 FILTER=()
 for t in "${TESTS[@]}"; do rm -f "$RESULTS/TEST-$t.xml"; FILTER+=(--tests "$t"); done

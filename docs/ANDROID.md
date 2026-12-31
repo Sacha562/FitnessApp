@@ -1046,7 +1046,7 @@ this section applies.
 | `exercise_fts` | FTS4 over `name_en`, `name_nl`, `aliases` | Catalog search (D12: English and Dutch names). |
 | `device` | `id = 1`, `device_id TEXT`, `created_at_ms`, `last_client_updated_at_ms` | Random UUIDv4 created at first launch; LWW tie-break (C23). `last_client_updated_at_ms` makes `client_updated_at` strictly increasing on this device (`max(now, last + 1)`). |
 | `friend` | `friend_id PK`, `name`, `since_ms` (Room v14, D170) | The friends of the account with the name they gave, as the server last sent them (DATA_MODEL 9.10.1). Shown at once and without a connection; every answer of the server replaces the whole list. Not in the export, because these are names of other people. |
-| `visit` | `visit_id PK`, `friend_id`, `starts_ms`, `doc` (Room v14, D171) | The account's visits with friends from two days ago on: the terms, the joint plan, and what only this phone keeps, which are the user's wish and challenge choice per day, the plan version it checked and uses, and what it last wrote into the calendar (DATA_MODEL 9.10.2). Not in the export. |
+| `visit` | `visit_id PK`, `friend_id`, `starts_ms`, `doc` (Room v14, D171) | The account's visits with friends until two days after their last start: the terms, the joint plan, and what only this phone keeps, which are the user's wish and challenge choice per day, the plan version it checked and uses, and what it last wrote into the calendar (DATA_MODEL 9.10.2). Not in the export. |
 | `crash_log` | `id`, `at_ms`, `exception_class`, `stack_sha256`, `top_frame`, `app_version` | Local crash record; summarised into a `session_events` row (`app_crash`, with `at_ms` as `crashed_at` and `app_version` as `crash_app_version`, 7.10) on next start. |
 
 No separate local tables are needed for the active-session pin (the pin is stored on the
@@ -2756,9 +2756,10 @@ runs the same `SyncEngine` with the real `PostgrestSyncRemote`, the app's own Su
 (`SupabaseFactory`) and a file-backed Room database against the local stack `fitnessapp_test`
 (`supabase/tests/local/`), so Postgres, the triggers and PostgREST give the answers. One command starts and resets
 the stack with the repository's migrations, prepares it and runs the test (about two minutes; Docker Desktop must be
-running, and Node 22.18 or later installed). Two more run with it: `TogetherEndToEndTest`, the requests about friends, visits and
-push messages (9.10) by accounts that are signed in at the same time, and the tests of the Edge Function `visit-push`, with the
-real database and a made-up Google. From Git Bash:
+running, and Node 22.18 or later installed). Three more run with it: `TogetherEndToEndTest`, the requests about friends, visits
+and push messages (9.10) by accounts that are signed in at the same time; the tests of the Edge Function `visit-push`, with the
+real database and a made-up Google; and thousands of overlapping requests about friends and visits on the database itself
+(`run_together_stress.sh`, DATA_MODEL 19.11). From Git Bash:
 
 ```bash
 supabase/tests/run_sync_e2e.sh
@@ -2783,8 +2784,8 @@ with it.
 | Edited row with a dead letter | The edit uploads once and clears the dead letter. |
 | Refused rows | A check violation (`23514`, HTTP 400) and a trigger's `P0002` (HTTP 500) hold back only their own rows, in the push and in the daily retry. |
 | Set limits | A set whose typed and measured values are far out of range is stored at the limits of `ServerLimits` (D165) and the server accepts it. |
-| Friends (`TogetherEndToEndTest`) | A code makes two people friends once, under the names they gave; the same code from two phones at once gives one friend, and two people who enter each other's code at once both succeed; an attempt that is sent again gives the first result; ten wrong codes an hour is the limit, also for sixteen at once; a third account sees nothing; an expired sign-in is renewed. |
-| Visits (`TogetherEndToEndTest`) | An invite, its answers and changes, the exchange of what a plan needs, the plan itself and the exchange in the gym give both phones the same visit; two plans or two invites sent at the same moment leave one; a step without a connection can be sent again. |
+| Friends (`TogetherEndToEndTest`) | A code makes two people friends once, under the names they gave; the same code from two phones at once gives one friend, and two people who enter each other's code at once both succeed; an attempt that is sent again gives the first result; ten wrong codes an hour is the limit, also for sixteen at once; a request that is made to fail gives the same error for a good code as for a wrong one; two phones of one person that ask for a code at once both get one; two people who remove each other at once both succeed; a third account sees nothing; an expired sign-in is renewed. |
+| Visits (`TogetherEndToEndTest`) | An invite, its answers and changes, the exchange of what a plan needs, the plan itself and the exchange in the gym give both phones the same visit; two plans or two invites sent at the same moment leave one; a step without a connection can be sent again, also while the first try still runs; an invite sent while the friend ends the friendship leaves no visit. |
 | Push messages (`TogetherEndToEndTest` and `handler.test.ts`) | A phone belongs to the account that signed in on it last and is taken back only by that account; the function tells the friend's phones and nobody else's, and passes the database's refusals on. |
 | Same row twice in one request | `21000` (HTTP 500) is a permanent row error (9.5), not an unreachable server. |
 | Lost connection | With PostgREST paused, before the run or in the middle of it, the run ends as a retry and loses nothing; the next run uploads the rest. |
