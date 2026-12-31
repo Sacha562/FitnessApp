@@ -1,8 +1,8 @@
 # Train together: design
 
-Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and built in the steps of section 10, not released
-yet. It has been tested between two accounts on a local server, not yet between two phones, and no push message has gone
-through Google yet. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
+Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and built in the steps of section 10. Released on
+2026-12-31, tested between two accounts on a local server. Not tried yet: two real phones, and a push message that goes
+through Google. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
 rules move to the document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file
 keeps the overview and the reasons.
 
@@ -327,14 +327,15 @@ Each step ends with something that works and is tested on its own.
    command in `:sim`, and a timing on a phone. Done when the results of 4.5 hold and a plan is ready within two seconds on
    the older of the two phones. **Built on 2026-12-30, not yet timed on a phone.**
 2. **Server.** One migration with the tables of 8.1, and tests that a third account can read, change or guess nothing.
-   **Built and tested on a local server on 2026-12-30 (migrations 103 and 104), not yet on the two real projects.**
+   **Built and tested on a local server on 2026-12-30, on the two real projects since 2026-12-31 (migrations 103, 104, 105 and
+   107).**
 3. **Friends.** Friends page, code, QR code, names. Done when two phones become friends on the real server. **Built on
    2026-12-30 and tested between accounts on the local server, not yet between two phones (the scanner only works on a real
    one).**
 4. **Visits.** Invite, answer, wishes, the joint plan on Today and in Plan, calendar and week planner. From here you can
    train together; news arrives when the app opens. **Built on 2026-12-30 and 31, and tested between two accounts on the local
    server, not yet between two phones.**
-5. **Push.** The Edge Function and Firebase (7.3). **Built on 2026-12-31. The function is tested against the local server and the
-   app with a stand-in for Google; no message has gone through Google yet.**
+5. **Push.** The Edge Function and Firebase (7.3). **Built on 2026-12-31 and deployed that day. The function is tested against
+   the local server and the app with a stand-in for Google; no message has gone through Google yet.**
 6. **In the gym.** Progress, swaps and skips. **Built on 2026-12-31, before the push messages, and tested between two accounts
    on the local server, not yet between two phones.**

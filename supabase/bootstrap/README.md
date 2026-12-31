@@ -24,18 +24,19 @@ the shared project (DATA_MODEL 13.1).
 
 Rehearse first on the local Docker stack: `supabase/tests/run_local.sh --fresh` replays exactly the list of section 2
 on an empty local database (no fixture users, no tests), prints the files it applied and the output of `verify.sql`,
-and writes the schema signature to `.localstack/fresh_signature.txt`. It must finish with `FRESH_REPLAY_APPLIED 112
+and writes the schema signature to `.localstack/fresh_signature.txt`. It must finish with `FRESH_REPLAY_APPLIED 125
 files` and the values of section 5 (with `registration open` false, because the rehearsal does not run the post-steps).
 Afterwards `supabase/tests/run_local.sh` (without an option) runs the SQL test suite on the same list plus the local
 fixture users and must print `FITNESS_DB_TESTS_PASSED 95 (local)`.
 
 ## 2. Migrations to apply, in this order
 
-Apply the 112 files below one by one with the MCP `apply_migration`, in exactly this order, and stop at the first error.
+Apply the 125 files below one by one with the MCP `apply_migration`, in exactly this order, and stop at the first error.
 The `name` of each call is the file name without its version prefix and without `.sql` (for example
 `fitness_001_schemas_and_roles`, `fitness_045_leg_press_plates_reference`, `fitness_093_open_registration`); the new
 project assigns its own versions. The order is the order in which the shared project received the migrations (the
-version prefix of each file is the shared project's version), minus the files of section 3; the three files under
+version prefix of each file is the shared project's version, from place 113 on that of one of the two projects; DATA_MODEL
+13.2 has both), minus the files of section 3; the three files under
 `supabase/bootstrap/` take the place of the original they replace. Every file was applied in one MCP call on the shared
 project, so each fits one call here too. Files 7 to 12 build the params set in a `draft` row that file 12 activates,
 and files 35 to 39 and 41 to 46 stage the OAP definition text that the last part of each group checks and publishes:
@@ -156,6 +157,19 @@ those groups must run complete and in order. Migration 093 was applied to the sh
 | 110 | `supabase/migrations/20261209190459_fitness_092_params_1_0_10_autoreg_1_5_0.sql` | `fitness_092_params_1_0_10_autoreg_1_5_0` |
 | 111 | `supabase/migrations/20261216170407_fitness_093_open_registration.sql` | `fitness_093_open_registration` |
 | 112 | `supabase/migrations/20261216172342_fitness_094_autoreg_1_6_0_stop_floor_next_load.sql` | `fitness_094_autoreg_1_6_0_stop_floor_next_load` |
+| 113 | `supabase/migrations/20261216175639_fitness_095_oap_v1_18_0_top_hold_machine.sql` | `fitness_095_oap_v1_18_0_top_hold_machine` |
+| 114 | `supabase/migrations/20261222112300_fitness_096_catalog_1_0_10_stiff_leg_deadlift.sql` | `fitness_096_catalog_1_0_10_stiff_leg_deadlift` |
+| 115 | `supabase/migrations/20261228115147_fitness_097_today_1_6_0_passed_challenge_session.sql` | `fitness_097_today_1_6_0_passed_challenge_session` |
+| 116 | `supabase/migrations/20261228115844_fitness_098_oap_v1_19_0.sql` | `fitness_098_oap_v1_19_0` |
+| 117 | `supabase/migrations/20261228120956_fitness_099_rest_before_s_limit.sql` | `fitness_099_rest_before_s_limit` |
+| 118 | `supabase/migrations/20261228132151_fitness_100_allocator_1_2_0_own_mix.sql` | `fitness_100_allocator_1_2_0_own_mix` |
+| 119 | `supabase/migrations/20261228160136_fitness_101_weekplan_1_3_0_untrainable_event.sql` | `fitness_101_weekplan_1_3_0_untrainable_event` |
+| 120 | `supabase/migrations/20261228160156_fitness_102_week_plan_own_sessions.sql` | `fitness_102_week_plan_own_sessions` |
+| 121 | `supabase/migrations/20261230225321_fitness_106_oap_v1_20_0.sql` | `fitness_106_oap_v1_20_0` |
+| 122 | `supabase/migrations/20261231193155_fitness_103_params_1_0_11_together_1_0_0.sql` | `fitness_103_params_1_0_11_together_1_0_0` |
+| 123 | `supabase/migrations/20261231193539_fitness_104_friends_and_visits.sql` | `fitness_104_friends_and_visits` |
+| 124 | `supabase/migrations/20261231193604_fitness_105_friend_events.sql` | `fitness_105_friend_events` |
+| 125 | `supabase/migrations/20261231193656_fitness_107_visit_pushes.sql` | `fitness_107_visit_pushes` |
 
 ### How the bootstrap of 2026-12-16 was applied
 
@@ -174,8 +188,8 @@ editor route again must follow them:
 Afterwards the schema signature (`schema_signature.sql`) and a content fingerprint of every global row matched the
 shared project exactly, apart from timestamps. Because the dashboard route does not write
 `supabase_migrations.schema_migrations`, `list_migrations` on the new project starts with the first migration applied
-through the MCP; the authoritative registry of applied migrations stays DATA_MODEL 13.2. Migrations 093 (place 111) and 094 (place 112, D157) were
-applied through the MCP, to both projects.
+through the MCP; the authoritative registry of applied migrations stays DATA_MODEL 13.2. Migration 093
+(place 111) and every later one were applied through the MCP, to both projects.
 
 ## 3. Migrations that the new project skips, and why
 
@@ -281,29 +295,30 @@ to exist, and both apply cleanly in the rehearsal.
      Done on 2026-12-31.
    - **The function (Claude).** After migration 107, `deploy_edge_function` with the name `visit-push`, the files
      `index.ts` (entry point) and `handler.ts` of `supabase/functions/visit-push`, and `verify_jwt` on; then the checks of
-     DATA_MODEL 17.10. A later change of the function goes the same way.
+     DATA_MODEL 17.10. A later change of the function goes the same way. Deployed on 2026-12-31; the message between two
+     phones (check 3) is still to be tried.
 
 ## 5. Verify
 
 Run `supabase/bootstrap/verify.sql` through `execute_sql` on the new project. It reads only catalog tables, the global
 reference rows and the switch, and returns one row per check. After the post-steps of section 4 every row must equal
-the value below; the rehearsal on the local stack and the shared project (counts and catalog rows, 2026-12-16) gave the
-same values, except where the table says otherwise.
+the value below; the local replay and the shared project gave the same values on 2026-12-31, after 107, except where the
+table says otherwise.
 
 | Check | Expected |
 |-------|----------|
 | rows fitness.muscle_groups / muscle_regions / equipment_types / reason_codes | 19 / 35 / 40 / 18 |
 | rows fitness.metric_defs / body_regions / symptom_codes | 16 / 15 / 9 |
-| rows fitness.session_event_types | 170 (the shared project has 166 until 093 is applied there) |
-| rows fitness.algo_params / algorithm_versions / catalog_releases | 11 / 99 / 9 (98 before 094) |
-| rows fitness.exercises (global) / exercise_stimulus (global) / exercise_transfer_ratios | 162 / 546 / 34 |
-| rows fitness.challenge_definitions (global), published oap versions | 19, 19 |
-| active algo_params version, latest catalog release | 1.0.10, 1.0.8 |
-| tables in fitness, fitness_private | 39 (38 on the shared project until 093: `fitness_private.registration` is new) |
-| views in fitness_review, functions in fitness_private, rls policies | 26, 8, 77 |
-| fitness tables without rls, with an anon privilege, with an authenticated DELETE or TRUNCATE | 0, 0, 0 |
+| rows fitness.session_event_types | 176 |
+| rows fitness.algo_params / algorithm_versions / catalog_releases | 12 / 110 / 11 |
+| rows fitness.exercises (global) / exercise_stimulus (global) / exercise_transfer_ratios | 164 / 557 / 36 |
+| rows fitness.challenge_definitions (global), published oap versions | 22, 22 |
+| active algo_params version, latest catalog release | 1.0.11, 1.0.10 |
+| tables in fitness, fitness_private | 50 |
+| views in fitness_review, functions in fitness_private, rls policies | 26, 23, 102 |
+| fitness tables without rls, with an anon privilege, with an authenticated DELETE or TRUNCATE | 0, 0, 2 (`friends` and `push_registrations`, D170 and D173) |
 | fitness_private tables visible to authenticated, functions executable by PUBLIC or anon, anon USAGE on a fitness schema, fitness triggers on auth.users | 0, 0, 0, 0 |
-| is_allowed() md5 | `d93b8c133a370acb7af396e9b48fbd66` (the 093 body; the shared project shows `c4e20ad896120a4e946f6834939dcf2e`, the 002 body, until 093 is applied there) |
+| is_allowed() md5 | `d93b8c133a370acb7af396e9b48fbd66` (the 093 body) |
 | is_allowed() security definer, search_path; acl | `true, search_path=""`; `{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}` |
 | registration rows, registration open | 1, `true` (after step 4.1; `false` before it and on the shared project) |
 | allowlisted accounts | 0 right after the migrations; 1 or 2 after step 4.5 |
@@ -318,7 +333,8 @@ one md5 per schema, table (columns, constraints, indexes, policies, triggers, gr
 On 2026-12-16 the local fresh replay and the shared project differed in exactly two rows, both from 093:
 `fitness_private.is_allowed()` (new body) and `fitness_private.registration` (new table). Once 093 is applied to the
 shared project the two signatures must be identical; on 2026-12-16, after 093 on both projects, they were (76 rows,
-the same hash). Any other differing row names the object to inspect.
+the same hash), and on 2026-12-31, after 107 on both, they were again and equal to the local replay (102 rows). Any other
+differing row names the object to inspect.
 
 Finally, the end-to-end check with the app: a build with the new URL, key and `signup.enabled=true` creates an account,
 passes the access probe (ANDROID 10.4: one row of `muscle_groups`), upserts its profile and syncs.
