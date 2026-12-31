@@ -167,7 +167,9 @@ class VisitsRepository(
                 r.agreed_terms != null -> time
                 else -> terms(r.terms - 1)
             },
-            startedMs = r.started_at, closedBy = r.closed_by?.let(::who), friendWish = theirs?.read()?.side?.wish.orEmpty(), plan = plan,
+            startedMs = r.started_at, closedBy = r.closed_by?.let(::who),
+            last = r.visit_actions.maxWithOrNull(ORDER)?.let { a -> StepKind.entries.firstOrNull { it.code == a.kind }?.let { LastStep(a.id, it, who(a.user_id)) } },
+            friendWish = theirs?.read()?.side?.wish.orEmpty(), plan = plan,
             needsUpdate = (theirs != null && theirs.read() == null) || (plan != null && plan.read() == null),
             // After a new install the user's wish comes back with what their other install sent.
             own = own ?: OwnPart(wish = (inputs.mine(r.terms) ?: inputs.mine(r.agreed_terms))?.read()?.side?.wish.orEmpty()),
@@ -212,6 +214,9 @@ class VisitsRepository(
         /** How long a visit stays on the phone after its start time. */
         const val KEEP_MS = 2 * 24 * 3_600_000L
         val PROPOSALS = setOf(StepKind.INVITE.code, StepKind.PROPOSE.code)
+
+        /** The order in which the server took the steps of a visit: nothing follows a close, and an answer follows the terms it is about. */
+        val ORDER = compareBy<VisitActionRow>({ it.kind == StepKind.CLOSE.code }, { it.terms }, { it.kind !in PROPOSALS })
         val STATES = mapOf("open" to VisitState.OPEN, "agreed" to VisitState.AGREED, "closed" to VisitState.CLOSED, "done" to VisitState.DONE)
     }
 }

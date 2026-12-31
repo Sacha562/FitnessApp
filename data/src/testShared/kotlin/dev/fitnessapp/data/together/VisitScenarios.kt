@@ -31,6 +31,8 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
 
     private suspend fun refused(block: suspend () -> Unit): String = (shouldThrow<TogetherException> { block() }.failure as TogetherFailure.Refused).code
 
+    private infix fun Visit.lastStepWas(step: Pair<StepKind, Who>) = last!!.let { it.kind to it.by } shouldBe step
+
     private suspend fun agreed(days: Int, minutes: Int = 75): String = uuid().also { id ->
         a.take(StepKind.INVITE, id, time = time(now(), days, minutes), friend = b)
         b.take(StepKind.ACCEPT, id, terms = 1)
@@ -47,6 +49,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it.askedBy shouldBe Who.ME
             it.friendId shouldBe b.id
             it.own.wish shouldBe setOf("LEGS")
+            it lastStepWas (StepKind.INVITE to Who.ME)
         }
         a.visits.sendInput(a.see(id), 1, input("LEGS"))
         b.see(id).visit.let {
@@ -55,6 +58,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it.friendWish shouldBe setOf("LEGS")
             it.before.shouldBeNull()
             it.answerable(now()) shouldBe true
+            it lastStepWas (StepKind.INVITE to Who.FRIEND)
         }
         c.visits.refresh().shouldBeEmpty()
 
@@ -62,12 +66,14 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
         live.visit.state shouldBe VisitState.AGREED
         live.visit.agreedTerms shouldBe 1
         live.visit.asked.shouldBeNull()
+        live.visit lastStepWas (StepKind.ACCEPT to Who.ME)
         live = b.visits.sendInput(live, 1, input("PULL", "CORE"))
         live.inputs.mine(1)!!.rev shouldBe 1
         val made = b.visits.sendPlan(live.visit, 1, live.inputs.theirs(1)!!.rev, live.inputs.mine(1)!!.rev, PLAN)
         made.current.shouldNotBeNull().madeHere shouldBe true
 
         val seen = a.see(id).visit
+        seen lastStepWas (StepKind.ACCEPT to Who.FRIEND)
         seen.friendWish shouldBe setOf("PULL", "CORE")
         seen.current.shouldNotBeNull().let {
             it.version shouldBe 1
@@ -88,6 +94,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it.askedBy shouldBe Who.FRIEND
             it.asked!!.minutes shouldBe 60
             it.before shouldBe asked
+            it lastStepWas (StepKind.PROPOSE to Who.FRIEND)
         }
         // The one who asked cannot answer, and an answer to the first terms comes too late.
         refused { b.take(StepKind.ACCEPT, id, terms = 2) } shouldBe "terms_changed"
@@ -118,6 +125,11 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
         a.take(StepKind.KEEP, id, terms = 2).visit.let {
             it.asked.shouldBeNull()
             it.time shouldBe first
+            it lastStepWas (StepKind.KEEP to Who.ME)
+        }
+        b.see(id).visit.let {
+            it lastStepWas (StepKind.KEEP to Who.FRIEND)
+            it.askedBy shouldBe Who.ME // so it was a no, and not a proposal taken back
         }
         b.take(StepKind.PROPOSE, id, terms = 3, time = next)
         a.take(StepKind.ACCEPT, id, terms = 3).visit.let {
@@ -131,6 +143,7 @@ class VisitScenarios(private val a: Person, private val b: Person, private val c
             it.state shouldBe VisitState.CLOSED
             it.closedBy shouldBe Who.FRIEND
             it.agreedTerms shouldBe 3
+            it lastStepWas (StepKind.CLOSE to Who.FRIEND)
         }
         refused { a.take(StepKind.PROPOSE, id, terms = 4, time = next) } shouldBe "visit_closed"
     }

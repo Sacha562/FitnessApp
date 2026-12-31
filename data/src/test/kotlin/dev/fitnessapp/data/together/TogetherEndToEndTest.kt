@@ -237,6 +237,26 @@ class TogetherEndToEndTest {
         a.visits.all().shouldBeEmpty()
     }
 
+    // ------------------------------------------------------------------------------------------ push messages
+
+    /** What the Edge Function does with a call is tested with the function itself; here it is not there (17.8). */
+    @Test
+    fun `a phone registers for the account that signed in last`() = blocking {
+        val (a, b) = phones("Robin", "Sanne")
+        fun owners(id: String) = LocalSupabaseStack.sql("select user_id from fitness.push_registrations where installation_id = '$id';")
+        val id = "phone-" + uuid()
+        repeat(2) { a.push.register(id) }
+        owners(id) shouldBe listOf(a.uid)
+        b.push.register(id)
+        owners(id) shouldBe listOf(b.uid)
+        a.push.unregister(id) // it is not theirs any more
+        owners(id) shouldBe listOf(b.uid)
+        b.push.unregister(id)
+        owners(id).shouldBeEmpty()
+        shouldThrow<TogetherException> { a.push.register("no phone") }.failure shouldBe TogetherFailure.Other("23514")
+        shouldThrow<TogetherException> { a.push.tell(uuid()) }.failure.shouldBeInstanceOf<TogetherFailure.Other>()
+    }
+
     // ------------------------------------------------------------------------------------------ phones
 
     /** Two people who are friends, and a third who is not. */
@@ -276,6 +296,7 @@ class TogetherEndToEndTest {
         val remote = PostgrestFriendsRemote { client }
         val friends = FriendsRepository(db, remote, telemetry, ctx, scheduler)
         val visits = VisitsRepository(db, PostgrestVisitsRemote { client }, telemetry, ctx, scheduler)
+        val push = SupabasePushRemote { client }
 
         suspend fun signIn() {
             LocalSupabaseStack.createUser(uid, "$uid@fixture.invalid", password)

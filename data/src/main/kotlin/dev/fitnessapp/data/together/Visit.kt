@@ -37,6 +37,10 @@ enum class VisitState {
 @Serializable
 enum class Who { @SerialName("me") ME, @SerialName("friend") FRIEND }
 
+/** The step after which a visit stands as it does. */
+@Serializable
+data class LastStep(val id: String, val kind: StepKind, val by: Who)
+
 /** The latest joint plan, for the terms it was made for and from which version of each person's input. */
 @Serializable
 data class JointPlan(val version: Int, val terms: Int, val inviterRev: Int, val inviteeRev: Int, val madeHere: Boolean, val plan: JsonObject) {
@@ -102,6 +106,9 @@ data class OwnPart(
 
     /** The friend has been told that the user is done. */
     val doneSent: Boolean = false,
+
+    /** The friend's step that the user knows of, from a notification or because they looked at the visit after it (D173). */
+    val told: String? = null,
 )
 
 /**
@@ -132,6 +139,7 @@ data class Visit(
     val before: VisitTime? = null,
     val startedMs: Long? = null,
     val closedBy: Who? = null,
+    val last: LastStep? = null,
     val friendWish: Set<String> = emptySet(),
     val plan: JointPlan? = null,
 

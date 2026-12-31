@@ -6,6 +6,7 @@ import dev.fitnessapp.data.db.EpochMsIso
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -32,9 +33,11 @@ data class VisitRow(
     val visit_plans: List<VisitPlanRow> = emptyList(),
 )
 
-/** A step of either person that asked for a day, time and length. */
+/** A step of either person. The ones that ask for a day, time and length carry them. */
 @Serializable
 data class VisitActionRow(
+    val id: String,
+    val user_id: String,
     val kind: String,
     val terms: Int? = null,
     val day: String? = null,
@@ -79,7 +82,14 @@ data class ChangeRow(
 data class GymRow(val state: String, val visit_progress: List<ProgressRow> = emptyList(), val visit_changes: List<ChangeRow> = emptyList())
 
 /** The steps by which two people agree (DATA_MODEL 9.10.2). */
-enum class StepKind(val code: String) { INVITE("invite"), PROPOSE("propose"), ACCEPT("accept"), KEEP("keep"), CLOSE("close") }
+@Serializable
+enum class StepKind(val code: String) {
+    @SerialName("invite") INVITE("invite"),
+    @SerialName("propose") PROPOSE("propose"),
+    @SerialName("accept") ACCEPT("accept"),
+    @SerialName("keep") KEEP("keep"),
+    @SerialName("close") CLOSE("close"),
+}
 
 /**
  * One step of this user. [terms] is the number it is about: for `propose` the latest + 1, for `accept` and `keep` the
@@ -190,7 +200,7 @@ class PostgrestVisitsRemote(client: () -> SupabaseClient) : VisitsRemote {
     private companion object {
         val VISIT = Columns.raw(
             "id,inviter_id,invitee_id,state,terms,asked_by,ask_open,agreed_terms,day,starts_at,minutes,started_at,closed_by," +
-                "visit_actions(kind,terms,day,starts_at,minutes),visit_inputs(terms,user_id,rev,data)," +
+                "visit_actions(id,user_id,kind,terms,day,starts_at,minutes),visit_inputs(terms,user_id,rev,data)," +
                 "visit_plans(version,user_id,terms,inviter_rev,invitee_rev,plan)",
         )
         val GYM = Columns.raw("state,visit_progress(user_id,state,exercise,set_no,set_count,updated_at),visit_changes(id,user_id,kind,from_exercise,to_exercise,answer,created_at)")

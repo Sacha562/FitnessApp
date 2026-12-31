@@ -22,6 +22,7 @@ class FakeVisitServer(private val now: () -> Long) {
         var startedAt: Long? = null
         var closedBy: String? = null
         val asked = sortedMapOf(1 to time)
+        val actions = mutableListOf<VisitActionRow>()
         val inputs = mutableMapOf<Pair<Int, String>, Input>()
         var plan: VisitPlanRow? = null
         val progress = sortedMapOf<String, ProgressRow>()
@@ -119,6 +120,8 @@ class FakeVisitServer(private val now: () -> Long) {
             }
         }
         steps += user to s.id
+        val terms = if (s.kind == StepKind.INVITE) 1 else s.terms.takeIf { s.kind != StepKind.CLOSE }
+        visits.getValue(s.visitId).actions += VisitActionRow(s.id, user, s.kind.code, terms, s.time?.day, s.time?.startsMs, s.time?.minutes)
     }
 
     @Synchronized
@@ -188,7 +191,7 @@ class FakeVisitServer(private val now: () -> Long) {
     private fun read(user: String, sinceMs: Long): List<VisitRow> = visits.values.filter { it.isOf(user) && it.time.startsMs > sinceMs }.map { v ->
         VisitRow(
             v.id, v.inviter, v.invitee, v.state, v.terms, v.askedBy, v.askOpen, v.agreed, v.time.day, v.time.startsMs, v.time.minutes, v.startedAt, v.closedBy,
-            v.asked.map { (no, t) -> VisitActionRow(if (no == 1) "invite" else "propose", no, t.day, t.startsMs, t.minutes) },
+            v.actions.asReversed().toList(), // the server gives them in no order
             if (v.time.startsMs > now() - 24 * HOUR) v.inputs.map { (k, i) -> VisitInputRow(k.first, k.second, i.rev, i.data) } else emptyList(), listOfNotNull(v.plan),
         )
     }
