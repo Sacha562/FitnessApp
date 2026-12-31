@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.os.Looper
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import dev.fitnessapp.app.notify.Channels
@@ -13,6 +14,7 @@ import dev.fitnessapp.app.together.OwnNow
 import dev.fitnessapp.app.together.TogetherPhone
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
 import dev.fitnessapp.app.together.VisitStart
+import dev.fitnessapp.app.ui.AppViewModel
 import dev.fitnessapp.app.ui.live.ExerciseItem
 import dev.fitnessapp.data.together.ChangeKind
 import dev.fitnessapp.data.together.FakeVisitServer
@@ -214,6 +216,21 @@ class PushTest {
         pushes.hangs = true
         withTimeout(2 * c.platformConfig.togetherSignOutWaitMs) { push.leave() }
         c.settings.pushPhone.shouldBeNull()
+    }
+
+    @Test
+    fun `signing out takes the phone back`(): Unit = runBlocking {
+        c.profiles.completeOnboarding()
+        c.account.remember(c.account.userId()!!, null, c.serverUrl)
+        push.settle()
+        pushes.phones shouldBe listOf("phone-1")
+        AppViewModel(c).signOut()
+        until("the phone is taken back") {
+            shadowOf(Looper.getMainLooper()).idle()
+            google.calls.last() == "unregister"
+        }
+        pushes.phones.shouldBeEmpty()
+        c.account.signedOut() shouldBe true
     }
 
     @Test

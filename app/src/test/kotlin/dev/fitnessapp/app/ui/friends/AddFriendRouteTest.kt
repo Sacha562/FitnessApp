@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -121,7 +122,13 @@ class AddFriendRouteTest {
     }
 
     private fun awaitText(text: String) = await("\"$text\"") { shows(text) }
-    private fun press(text: String) = compose.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+
+    private fun press(text: String) {
+        val button = hasText(text) and hasClickAction() and isEnabled()
+        await(button.description) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(button).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun type(code: String) = code.forEach { press(it.toString()) }
     private fun boxes(spoken: String) = await(spoken) { compose.onAllNodesWithContentDescription(spoken).fetchSemanticsNodes().isNotEmpty() }
     private fun events(): List<String> = runBlocking { c.db.events().ofTypes(listOf("friend_added", "friend_code_refused")) }.map { it.event_type + it.payload }

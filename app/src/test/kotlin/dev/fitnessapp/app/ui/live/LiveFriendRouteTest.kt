@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -81,7 +82,7 @@ class LiveFriendRouteTest {
     }
 
     private fun press(text: String) {
-        val what: SemanticsMatcher = hasText(text) and hasClickAction()
+        val what: SemanticsMatcher = hasText(text) and hasClickAction() and isEnabled()
         await(text) { compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
         // Buttons that come up by themselves ignore the first half second.
         phone.now += 1_000

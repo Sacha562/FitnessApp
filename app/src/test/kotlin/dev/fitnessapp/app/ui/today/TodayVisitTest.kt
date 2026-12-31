@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -81,9 +82,10 @@ class TodayVisitTest {
     }
 
     private fun press(what: SemanticsMatcher) {
-        await(what.description) { compose.onAllNodes(what and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        val button = what and hasClickAction() and isEnabled()
+        await(button.description) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
         // The last one is the one of a dialog on top.
-        val nodes = compose.onAllNodes(what and hasClickAction())
+        val nodes = compose.onAllNodes(button)
         nodes[nodes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick)
     }
 
@@ -220,7 +222,7 @@ class TodayVisitTest {
         visit(tims).own.session shouldBe session
         visit(id).own.session shouldBe null
         await("You train with Sanne today at 10:15.")
-        shows("You train with Tim today") shouldBe false
+        await("the line of the visit that has begun to go") { !shows("You train with Tim today") }
     }
 
     @Test

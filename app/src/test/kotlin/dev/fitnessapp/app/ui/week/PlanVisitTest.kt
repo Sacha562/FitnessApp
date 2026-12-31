@@ -11,6 +11,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -53,20 +54,25 @@ class PlanVisitTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    /** Lets the main thread go on while it waits, so that what the screen started there gets done. */
     private fun await(what: String, condition: () -> Boolean = { shows(what) }) = try {
-        compose.waitUntil(20_000) { condition() }
+        compose.waitUntil(20_000) {
+            compose.waitForIdle()
+            condition()
+        }
     } catch (e: Throwable) {
         throw AssertionError("waited for $what; on screen:\n" + compose.onAllNodes(isRoot()).printToString(maxDepth = 40), e)
     }
 
     private fun press(what: SemanticsMatcher) {
-        await(what.description) { compose.onAllNodes(what and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(what and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        val button = what and hasClickAction() and isEnabled()
+        await(button.description) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(button).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun <T> beside(block: suspend () -> T): T {
         val work = CoroutineScope(Dispatchers.Default).async { block() }
-        compose.waitUntil(20_000) { work.isCompleted }
+        await("the work beside the screen") { work.isCompleted }
         return runBlocking { work.await() }
     }
 

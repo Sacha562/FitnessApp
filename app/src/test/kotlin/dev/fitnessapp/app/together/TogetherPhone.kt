@@ -100,6 +100,12 @@ class TogetherPhone : ExternalResource() {
         AppClock.nowMs = appClock
     }
 
+    /** The user takes the calendar away. On a real phone that ends the app; here it goes on, so it has to look once more to know. */
+    suspend fun noCalendar() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        c.calendar.refresh("test")
+    }
+
     fun ms(local: String): Long = LocalDateTime.parse(local).atZone(PlanningFacts.ZONE).toInstant().toEpochMilli()
 
     fun instant(local: String): Instant = Instant.ofEpochMilli(ms(local))

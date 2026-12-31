@@ -125,7 +125,7 @@ object ChallengeConstraints {
             windows = contract.protectedWindows.filter { it.mode == "hard" && !at.isBefore(it.from) && at.isBefore(it.to) }
                 .map { WindowHit(it.id, it.groups, it.regions, it.sessionTags, it.scope == "all_gym") },
             // Its own slot's, not the week plan's: that has the slot on another day when the user trains it earlier or later, and
-            // without a calendar event it drops the slot once its suggested time has come.
+            // without a calendar event it no longer has a slot whose suggested time is near (`challenge.plan.lead_min`).
             addOnSlot = slot?.let { ContractBuilder.addOnSlot(f.def, it) },
             slot = slot,
             windowSpecs = f.def.doc.integration.protectedWindows.associateBy { it.id },

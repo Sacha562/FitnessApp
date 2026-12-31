@@ -12,6 +12,7 @@ import dev.fitnessapp.app.planning.TrainingWindows
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
 import dev.fitnessapp.data.challenge.FoldedEnrollment
 import dev.fitnessapp.data.together.DayChoice
+import dev.fitnessapp.data.together.Visit
 import dev.fitnessapp.data.together.VisitTime
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
@@ -35,7 +36,7 @@ sealed interface DayBlock {
 data class VisitDay(
     val date: LocalDate,
     val block: DayBlock? = null,
-    /** The challenge session of that day that is still to do; null when there is none. */
+    /** The challenge session of that day that is still to do, also when it is in that visit already; null when there is none. */
     val enrollmentId: String? = null,
     val slot: String? = null,
     /** When the user's own gym visit of that day starts, by the calendar or the challenge's plan. */
@@ -77,6 +78,7 @@ object VisitDays {
 
     private suspend fun days(c: AppContainer, visitId: String?, dates: List<LocalDate>, challenge: Boolean = true): List<VisitDay> {
         val view = VisitView(visitId.orEmpty())
+        val visit = if (challenge && visitId != null) c.visits.all().firstOrNull { it.id == visitId } else null
         val taken = c.calendar.visits(view).associateBy { it.date(ZONE) }
         val gym = c.calendar.anchors(view).filter { it.kind == AnchorKind.PLANNED_GYM || it.kind == AnchorKind.CHALLENGE_SESSION }.associateBy { it.localDate }
         val usual = TrainingWindows.effective(c.profiles.get()?.availability)
@@ -87,17 +89,34 @@ object VisitDays {
             val placed = plan?.sessions?.firstOrNull { it.date == d && it.source != "done" }
             val rest = plan?.blockedDays?.any { it.date == d && it.scope == "all_gym" } == true
             val session = placed?.takeIf { it.slot != test }
+            val block = when {
+                placed != null && placed.slot == test -> DayBlock.Test
+                rest -> DayBlock.RestBeforeTest
+                else -> taken[d]?.let { DayBlock.Taken(it.friend) }
+            }
+            // The planner suggests nothing that has to begin within the hour. What was agreed is still there then.
+            val agreed = if (placed == null && block == null) visit?.let { agreed(c, it, d) } else null
             VisitDay(
-                date = d,
-                block = when {
-                    placed != null && placed.slot == test -> DayBlock.Test
-                    rest -> DayBlock.RestBeforeTest
-                    else -> taken[d]?.let { DayBlock.Taken(it.friend) }
-                },
-                enrollmentId = session?.let { f?.enrollment?.id }, slot = session?.slot,
+                date = d, block = block,
+                enrollmentId = if (session != null) f?.enrollment?.id else agreed?.enrollmentId, slot = if (session != null) session.slot else agreed?.slot,
                 gymAt = gym[d]?.startLocal ?: session?.let { Week.localTime(it.interval.start, ZONE) }, usual = usual[TrainingWindows.DAYS[d.dayOfWeek.value - 1]]?.first,
             )
         }
+    }
+
+    /** What the user chose about the challenge session of [date] in [visit], while that session can still be done there; null without one. */
+    private suspend fun agreed(c: AppContainer, visit: Visit, date: LocalDate): DayChoice? {
+        val choice = visit.choice(date)?.takeIf { it.slot != null } ?: return null
+        val time = listOfNotNull(visit.asked, visit.time).firstOrNull { it.date(ZONE) == date } ?: return null
+        return choice.takeIf { still(c, visit.id, time, it) }
+    }
+
+    /** Whether the challenge session of [choice] can still be done in the visit at [time]. */
+    private suspend fun still(c: AppContainer, visitId: String, time: VisitTime, choice: DayChoice): Boolean {
+        val date = time.date(ZONE)
+        val stays = VisitView(visitId, PlannedVisit(visitId, "", time.start, time.minutes, choice.enrollmentId, choice.slot))
+        return enrollment(c)?.enrollment?.id == choice.enrollmentId &&
+            plan(c, offset(c, date), stays)?.second?.sessions?.any { it.slot == choice.slot && it.date == date && it.source != "done" } == true
     }
 
     /** Where the challenge session [slot] goes when another session takes its place in the visit at [time]; null: it is left out that week. */
@@ -123,16 +142,12 @@ object VisitDays {
         val date = time.date(ZONE)
         if (kept == null) return one(c, visitId, date).choice()
         if (kept.other) return kept
-        val slot = kept.slot
-        if (slot == null) {
+        if (kept.slot == null) {
             val event = c.calendar.snapshot.value.otherEvents.firstOrNull { it.kind == AnchorKind.CHALLENGE_SESSION && it.localDate == date && it.slot != null }
             val day = if (event == null) null else one(c, visitId, date)
             return day?.takeIf { it.slot != null }?.choice() ?: kept
         }
-        val stays = VisitView(visitId, PlannedVisit(visitId, "", time.start, time.minutes, kept.enrollmentId, slot))
-        val still = enrollment(c)?.enrollment?.id == kept.enrollmentId &&
-            plan(c, offset(c, date), stays)?.second?.sessions?.any { it.slot == slot && it.date == date && it.source != "done" } == true
-        return if (still) kept else one(c, visitId, date).choice()
+        return if (still(c, visitId, time, kept)) kept else one(c, visitId, date).choice()
     }
 
     /** Weeks between today's and [date]'s. */

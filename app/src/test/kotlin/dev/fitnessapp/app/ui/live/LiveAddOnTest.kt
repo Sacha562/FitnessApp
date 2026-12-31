@@ -1,12 +1,10 @@
 package dev.fitnessapp.app.ui.live
 
-import android.Manifest
 import android.app.Application
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.printToString
-import androidx.test.core.app.ApplicationProvider
 import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.together.TogetherPhone
@@ -21,7 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 
@@ -50,11 +47,12 @@ class LiveAddOnTest {
 
     /**
      * Session C of Wednesday 2 December, started at [hour]:30 for 100 minutes, whose own exercises took an hour. Returns the add-on
-     * as it was planned at the start, before the screen opens. The week suggests C at 19:45, and with a [calendar] writes it there.
+     * as it was planned at the start, before the screen opens. The week suggests C at 19:45 and with a [calendar] writes it there;
+     * without one it no longer has C an hour before that.
      */
     private fun afterTheBlock(visit: Boolean, hour: Int = 18, calendar: Boolean = true): SessionBlockEntity {
-        if (!calendar) shadowOf(ApplicationProvider.getApplicationContext<Application>()).denyPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         runBlocking {
+            if (!calendar) phone.noCalendar()
             c.enrollInOap()
             c.calendar.refresh("test")
             val choice = VisitDays.one(c, null, LocalDate.parse("2026-12-02")).choice()
@@ -78,14 +76,13 @@ class LiveAddOnTest {
     }
 
     @Test
-    fun `without a calendar event a session keeps its add-on after the time the week suggests`() {
-        // Begun before that time and still going on after it.
+    fun `without a calendar event the add-on is built again too, though the week no longer has the session`() {
         val before = afterTheBlock(visit = false, calendar = false)
         await("the new add-on") { addOn().recommendation_id != before.recommendation_id }
     }
 
     @Test
-    fun `without a calendar event a session begun after that time has an add-on too`() {
+    fun `without a calendar event a session that the week no longer has when it begins has an add-on too`() {
         val before = afterTheBlock(visit = false, hour = 20, calendar = false)
         await("the new add-on") { addOn().recommendation_id != before.recommendation_id }
     }

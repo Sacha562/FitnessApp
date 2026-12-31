@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -25,11 +26,13 @@ import dev.fitnessapp.app.breakChallenge
 import dev.fitnessapp.app.enrollInOap
 import dev.fitnessapp.app.together.TogetherPhone
 import dev.fitnessapp.app.together.TogetherPhone.Companion.SANNE
+import dev.fitnessapp.app.together.VisitDays
 import dev.fitnessapp.app.together.isAt
 import dev.fitnessapp.app.ui.friends.FriendAccess
 import dev.fitnessapp.app.ui.theme.Fit
 import dev.fitnessapp.app.ui.theme.FitnessTheme
 import dev.fitnessapp.data.together.FakeVisitServer
+import dev.fitnessapp.data.together.OwnPart
 import dev.fitnessapp.data.together.StepKind
 import dev.fitnessapp.data.together.VisitRow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -74,18 +77,23 @@ class VisitRouteTest {
 
     private fun word(name: String, value: String) = hasContentDescription("$name: $value", substring = true)
 
+    /** Lets the main thread go on while it waits, so that what the screen started there gets done. */
     private fun await(what: String, condition: () -> Boolean = { shows(what) }) = try {
-        compose.waitUntil(20_000) { condition() }
+        compose.waitUntil(20_000) {
+            compose.waitForIdle()
+            condition()
+        }
     } catch (e: Throwable) {
         throw AssertionError("waited for $what; on screen:\n" + compose.onAllNodes(isRoot()).printToString(maxDepth = 40), e)
     }
 
     private fun await(what: SemanticsMatcher) = await(what.description) { compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
 
-    /** Through the click action, not a touch; the last one is the one of a dialog on top. */
+    /** Through the click action, not a touch, once the button can be used; the last one is the one of a dialog on top. */
     private fun press(what: SemanticsMatcher) {
-        await(what and hasClickAction())
-        val nodes = compose.onAllNodes(what and hasClickAction())
+        val button = what and hasClickAction() and isEnabled()
+        await(button)
+        val nodes = compose.onAllNodes(button)
         nodes[nodes.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick)
     }
 
@@ -94,7 +102,7 @@ class VisitRouteTest {
     /** Work beside the screen: the page may need the main thread to finish what this waits for. */
     private fun <T> beside(block: suspend () -> T): T {
         val work = CoroutineScope(Dispatchers.Default).async { block() }
-        compose.waitUntil(20_000) { work.isCompleted }
+        await("the work beside the screen") { work.isCompleted }
         return runBlocking { work.await() }
     }
 
@@ -163,6 +171,29 @@ class VisitRouteTest {
         press("Yes, train together")
         await("Agreed")
         beside { phone.visit(id) }.own.days.getValue("2026-12-02").let { (it.slot to it.other) shouldBe ("C" to true) }
+    }
+
+    @Test
+    fun `a later start on the evening itself leaves the challenge session in the visit`() {
+        // No calendar event tells that session C is today, and this late the planner does not suggest it for today any more.
+        val id = runBlocking {
+            phone.noCalendar()
+            c.enrollInOap()
+            val choice = VisitDays.one(c, null, LocalDate.parse("2026-12-02")).choice()
+            phone.agreed(phone.time("2026-12-02T19:30", minutes = 90), OwnPart(days = mapOf("2026-12-02" to choice))).also {
+                phone.now = phone.ms("2026-12-02T19:35")
+                phone.friend(StepKind.PROPOSE, it, terms = 2, time = phone.time("2026-12-02T20:00", minutes = 90))
+            }
+        }
+        open(id)
+        await("Sanne suggests another time")
+        await(word("Challenge session", "stays"))
+        press("20:00 is fine")
+        await("Agreed")
+        beside { phone.visit(id) }.let { v ->
+            v.time shouldBe phone.time("2026-12-02T20:00", minutes = 90)
+            v.own.days.getValue("2026-12-02").let { (it.slot to it.other) shouldBe ("C" to false) }
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
@@ -43,9 +44,11 @@ class AppRootTest {
     private val session = hasContentDescription("Minimise") and hasClickAction()
     private val visit = hasText("Train together")
 
+    private lateinit var running: String
+
     @Before
     fun setUp(): Unit = runBlocking {
-        c.sessionRepository.startBuilt(c.params, listOf(BuiltItem(c.catalog.bySlug("leg_press_45")!!, 3)), listOf("legs"), 60, "default")
+        running = c.sessionRepository.startBuilt(c.params, listOf(BuiltItem(c.catalog.bySlug("leg_press_45")!!, 3)), listOf("legs"), 60, "default").first
     }
 
     private fun isShown(what: SemanticsMatcher) = compose.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
@@ -63,8 +66,9 @@ class AppRootTest {
     }
 
     private fun press(what: SemanticsMatcher) {
-        await(what)
-        compose.onNode(what).performSemanticsAction(SemanticsActions.OnClick)
+        val button = what and isEnabled()
+        await(button)
+        compose.onNode(button).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun open() = compose.setContent {
@@ -95,6 +99,17 @@ class AppRootTest {
         isShown(session) shouldBe false
         press(back)
         await(session)
+    }
+
+    @Test
+    fun `an invite starts from the choices of today`() {
+        runBlocking { c.sessionRepository.abandon(running) }
+        open()
+        press(hasText("Change") and hasClickAction())
+        press(hasText("With a friend") and hasClickAction())
+        await(visit)
+        // The phone of this test has no account.
+        await(hasText("Friends need an account", substring = true))
     }
 
     @Test

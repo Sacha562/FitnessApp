@@ -6264,7 +6264,8 @@ they need one (28.2). One page carries a visit from the invite until it is over;
   week has no other day for it, "Session A is left out this week." Its bold word switches between staying and another
   session. The line below says what that means: "It stays as it is, and Sanne trains along with it." or "You do another
   session with Sanne." The visit cannot be shorter than a session that stays: shorter lengths are grey, "Session C takes 80
-  min.", and the length in the sentence grows to the first one that fits.
+  min.", and the length in the sentence grows to the first one that fits. A session that was agreed as part of the visit is
+  still there when the visit changes, also when it is too late that day for the app to suggest it by itself.
 * On a day with a gym session of the user's own: "It takes the place of your own session on Thursday."
 * When the challenge cannot be read, the page works without it and says so: "Your challenge could not be read, so its sessions
   and test day are not counted here."
