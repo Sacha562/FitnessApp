@@ -1,8 +1,8 @@
 # Train together: design
 
 Status: decided on 2026-12-30 (D170-D174 in [`DECISIONS.md`](DECISIONS.md)) and built in the steps of section 10. Released on
-2026-12-31, tested between two accounts on a local server. Not tried yet: two real phones, and a push message that goes
-through Google. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
+2026-12-31 (app 0.0.321), tested between two accounts on a local server. Not tried yet: two real phones, and a push message
+that goes through Google. The screens were chosen from three drafts and are in `UX.md` section 28. When a part is built, its exact
 rules move to the document that owns them (`ALGORITHMS_PLANNING.md`, `DATA_MODEL.md`, `UX.md`, `ANDROID.md`), and this file
 keeps the overview and the reasons.
 
