@@ -4692,12 +4692,13 @@ V-09 to V-20 were added with migration 017 (M1b, 2026-10-11). Their fixtures use
 Each read policy was opened to every account once, by hand, to see that a check fails (2026-12-30). For migration 107 a script
 broke 22 of its rules one at a time, and each time a check failed (2026-12-31).
 
-**Many at once** (`supabase/tests/run_together_stress.sh`): for twelve seconds four made-up friends do everything of 9.10 by chance
-over 20 connections, about 5,000 requests, with a little time added to every write so that they overlap. No request may end in
-anything but a yes or a refusal of 9.10, and afterwards there is no one-sided friendship, no visit of people who are not friends,
-and no entered code left in the table. It ends with `TOGETHER_STRESS_PASSED <requests>`. `run_sync_e2e.sh` runs it; run it alone,
-for a minute (`run_together_stress.sh 60`), after a change to a trigger of these tables. The first version of migration 104 failed
-it within seconds, with requests that waited for each other and visits that outlived the friendship (2026-12-31).
+**Many at once** (`supabase/tests/run_together_stress.sh`): four made-up friends do everything of 9.10 by chance over 20
+connections, 5,000 requests in about fifteen seconds, with a little time added to every write so that they overlap. No request may
+end in anything but a yes or a refusal of 9.10, and each kind has to work at least once. Afterwards there is no one-sided
+friendship, no visit of people who are not friends, and no entered code left in the table. It ends with
+`TOGETHER_STRESS_PASSED <requests>`. `run_sync_e2e.sh` runs it; run it alone, and longer (`run_together_stress.sh 1000`), after a
+change to a trigger of these tables. The first version of migration 104 failed it within seconds, with requests that waited for
+each other and visits that outlived the friendship (2026-12-31).
 
 ### 19.12 The Edge Function (`supabase/functions/visit-push/handler.test.ts`)
 

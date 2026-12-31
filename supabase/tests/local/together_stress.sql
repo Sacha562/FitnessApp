@@ -52,6 +52,7 @@ declare
   other  uuid := (select id from stress.people where n <> p_n order by random() limit 1);
   ahead  timestamptz := now() + interval '2 hours' + floor(random() * 6) * interval '1 day';
   v      fitness.visits%rowtype;
+  fit    fitness.visits%rowtype;
   act    text;
   q      text;
   at     text;
@@ -67,6 +68,17 @@ begin
   if act = 'time' then
     perform stress.time_passes(me, v);
     return;
+  end if;
+  -- Few visits are ready for these two. By chance alone a whole run could go by without one that works.
+  if act in ('keep', 'plan') then
+    select x.* into fit from fitness.visits x
+     where me in (x.inviter_id, x.invitee_id) and x.state = 'agreed' and x.started_at is null
+       and case act when 'keep' then x.ask_open
+             else 2 = (select count(*) from fitness.visit_inputs i where i.visit_id = x.id and i.terms = x.agreed_terms) end
+     order by random() limit 1;
+    if found then
+      v := fit;
+    end if;
   end if;
   q := case act
     when 'code' then 'insert into fitness.friend_codes (name) values (''Friend'')'

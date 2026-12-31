@@ -3,7 +3,7 @@
 # each other, and what is left must fit together. It needs a running stack with the migrations (run_local.sh). Run it after
 # every change to a trigger of these tables; run_sync_e2e.sh runs it too. Synthetic accounts only, gone afterwards.
 # Ends with TOGETHER_STRESS_PASSED <requests>, otherwise with an error and a non-zero exit.
-# Usage: supabase/tests/run_together_stress.sh [seconds, 12 unless given]
+# Usage: supabase/tests/run_together_stress.sh [requests per connection, 250 unless given]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DB=supabase_db_fitnessapp_test
@@ -13,7 +13,7 @@ docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$DB" "${SQL[@]}" -
 
 # Two that wait for each other are found after 0.1 s instead of 1 s. That takes the stack's administrator.
 docker exec -i -e PGOPTIONS="-c deadlock_timeout=100ms" "$DB" pgbench -n -U supabase_admin -d postgres \
-  -c 20 -j 4 -T "${1:-12}" -f - > /dev/null <<'SQL'
+  -c 20 -j 4 -t "${1:-250}" -f - > /dev/null <<'SQL'
 \set person random(1, 4)
 \set chance random(1, 100)
 select stress.act(:person, :chance);
