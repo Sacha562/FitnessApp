@@ -62,6 +62,9 @@ object ChallengeConstraints {
     ) {
         /** The session tags no general work of the day may carry: the gap day's and the safety state's ([forbiddenSessionTags]). */
         val forbiddenSessionTags: List<String> get() = forbiddenSessionTags(contract, gapTags)
+
+        /** The groups that direct work of the day leaves alone: the challenge's own, those of a hard window, and those its add-on may not train. */
+        val keptGroups: Set<String> get() = (contract.ownsMuscles + windows.filter { !it.allGym }.flatMap { it.groups } + addOnSlot?.forbidGroups.orEmpty()).toSet()
     }
 
     /**

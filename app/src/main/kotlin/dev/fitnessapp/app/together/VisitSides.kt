@@ -2,6 +2,7 @@ package dev.fitnessapp.app.together
 
 import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
+import dev.fitnessapp.algo.pipeline.JointRules
 import dev.fitnessapp.algo.pipeline.SideInput
 import dev.fitnessapp.algo.pipeline.TogetherSides
 import dev.fitnessapp.algo.planning.allocator.SessionType
@@ -13,6 +14,8 @@ import dev.fitnessapp.app.planning.PlanningFacts
 import dev.fitnessapp.app.planning.SessionBuild
 import dev.fitnessapp.app.planning.WeekPlans
 import dev.fitnessapp.app.ui.challenges.ChallengeWeek
+import dev.fitnessapp.app.ui.live.ChallengeConstraints
+import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -44,9 +47,7 @@ object VisitSides {
             SideInput(
                 // Which stations are busy at this hour is left out: the plan of two people weighs where they are together instead.
                 requests = SessionType.entries.associateWith { SessionBuild.request(facts, it, visit.minutes.toDouble()).copy(busyStations = emptySet()) },
-                known = c.catalog.doc.exercises.map { it.slug }.toSet(),
-                done = c.db.setLogs().observeUsageSince("").first().mapNotNull { c.catalog.byId(it.exercise_id)?.slug }.toSet(),
-                wish = wish, planned = item?.type?.let { SessionType.of(it).families.toSet() }.orEmpty(),
+                known = known(c), done = done(c), wish = wish, planned = item?.type?.let { SessionType.of(it).families.toSet() }.orEmpty(),
                 block = session?.let { TogetherSides.block(it, c.catalogModel, params) }.orEmpty(),
                 addOns = if (after == null) emptyMap() else SessionBuild.ADD_ON_TYPES.mapNotNull { t ->
                     SessionBuild.addOnRequest(c, facts, t, after.toDouble())?.let { t to it.copy(busyStations = emptySet()) }
@@ -56,6 +57,19 @@ object VisitSides {
         )
         VisitInput(side, if (host) c.selection.stations() else null)
     }
+
+    /**
+     * What the user may do for the sake of a friend in [session], which began with [day] as its word of the challenge: what a
+     * plan made at that moment could use, so the sets since then do not count against a muscle.
+     */
+    suspend fun rules(c: AppContainer, session: WorkoutSessionEntity, day: ChallengeConstraints.Day?): JointRules {
+        val at = session.started_at?.let(Instant::ofEpochMilli) ?: c.clock.now()
+        return JointRules(known(c), done(c), PlanningFacts.readiness(c, at), day?.keptGroups.orEmpty(), c.catalogModel, c.params.fork())
+    }
+
+    private fun known(c: AppContainer): Set<String> = c.catalog.doc.exercises.map { it.slug }.toSet()
+
+    private suspend fun done(c: AppContainer): Set<String> = c.db.setLogs().observeUsageSince("").first().mapNotNull { c.catalog.byId(it.exercise_id)?.slug }.toSet()
 
     /**
      * Why the user's own half of a joint plan has none of [parts], as an engine reason code per part, for the parts whose muscles

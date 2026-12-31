@@ -1,8 +1,6 @@
 package dev.fitnessapp.app.planning
 
 import dev.fitnessapp.algo.EngineVersion
-import dev.fitnessapp.algo.accounting.readiness.Dose
-import dev.fitnessapp.algo.accounting.readiness.Readiness
 import dev.fitnessapp.algo.common.Groups
 import dev.fitnessapp.algo.core.clock.Week
 import dev.fitnessapp.algo.core.params.ParamView
@@ -110,8 +108,7 @@ object SessionBuild {
         val zone = PlanningFacts.ZONE
         val date = Week.localDate(at, zone)
         val week = WeekVolume.compute(c, at, view)
-        val doses = PlanningFacts.credited(c, at).filter { !it.set.ts.isAfter(at) }.map { Dose.of(it.credit, it.set.ts) }
-        val readiness = Readiness.evaluate(doses, at, null, null, c.params.fork()).r
+        val readiness = PlanningFacts.readiness(c, at)
         val prefs = c.selection.prefs(date)
         val day = ChallengeConstraints.day(c, at, date, slot, view = view)
         val goals = week.targets.groups

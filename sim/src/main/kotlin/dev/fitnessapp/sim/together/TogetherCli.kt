@@ -31,6 +31,8 @@ import dev.fitnessapp.algo.selection.elig.EligContext
 import dev.fitnessapp.algo.selection.pref.Pref
 import dev.fitnessapp.algo.selection.pref.PrefRow
 import dev.fitnessapp.algo.selection.pref.PrefTier
+import dev.fitnessapp.algo.selection.time.TimeItem
+import dev.fitnessapp.algo.selection.time.TimeModel
 import dev.fitnessapp.algo.selection.time.WarmupKind
 import dev.fitnessapp.algo.targets.GroupGoal
 import dev.fitnessapp.algo.targets.Targets
@@ -188,10 +190,16 @@ object TogetherCli {
         }
     }
 
-    /** The logged challenge session as the block that stays, at its real times. */
+    /**
+     * The logged challenge session as the block that stays, at its real times. The history does not say how long a set took:
+     * TIME-1 does, at the few reps of such a session, and the sets are spread evenly over their item.
+     */
     private fun fixed(v: Visit, params: ParamView): List<BlockItem> = v.items.mapIndexed { i, x ->
         val next = v.items.getOrNull(i + 1)?.from ?: (x.to + 1)
-        BlockItem("i$i", x.slug, null, x.sets, Grid.s(maxOf(30.0, (next - x.from) * 60.0)), warmup = x.sets == 0)
+        val seconds = Grid.s(maxOf(30.0, (next - x.from) * 60.0))
+        val work = TimeModel.work(TimeItem(x.slug, x.sets, 0.0, 0.0, reps = 5.0, unilateralPair = x.sided).let { if (x.dur == null) it else it.copy(reps = null, holdS = x.dur) }, params)
+        val rest = (seconds - params.double("time.transition_s") - x.sets * work) / maxOf(1, x.sets - 1)
+        BlockItem("i$i", x.slug, null, x.sets, seconds, Grid.s(work), Grid.s(maxOf(0.0, rest)), warmup = x.sets == 0)
     }
 
     private fun person(p: JsonObject, history: List<Visit>, at: Instant, budget: Double, catalog: Catalog, params: ParamView, stations: Set<String>): SideInput {

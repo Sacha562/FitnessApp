@@ -99,7 +99,8 @@ asked for something, the app first tries sessions that train nothing else.
 - It never uses an exercise one of you set to "never", and never picks a disliked exercise as the shared one.
 - It never trains a muscle directly that is still recovering, for either of you.
 - It never trains a muscle group that one of you skips, except together with a group that person does train (D99).
-- It never gives someone a pull-up, dip or other exercise with the full bodyweight unless that person has logged it before.
+- It never gives someone a pull-up, a dip, a hang from the bar or another exercise with the full bodyweight unless that person
+  has logged it before.
 - It leaves out exercises that load a joint with reported pain, and everything the pain protocol or a challenge forbids.
 - It avoids a plan that gives one of you less than half of what your own best session would give.
 
@@ -108,6 +109,10 @@ asked for something, the app first tries sessions that train nothing else.
 Two people on one station take turns. A round takes both sets plus two change-overs, or one person's set and rest when that
 is longer. A change-over is short on a pin or cable station and longer when plates have to change. Dumbbells and benches
 are used side by side, so they cost no extra time. The whole plan fits the agreed length for both.
+
+Beside a challenge session that stays, the turns are worked out set by set, because its rests are its own. In a long rest the
+friend fits in two sets. When two sets are in each other's way, the one who loses less time waits. That can be the person whose
+challenge it is: their rest then lasts until the friend's set is done, and the plan counts it.
 
 ### 4.5 Results
 
@@ -121,11 +126,11 @@ same: 90 % of the time the same exercise, and 63 % and 69 % of the value.
 | Visit | Same exercise | Same equipment | Near | Value, first user | Value, second user |
 |---|---|---|---|---|---|
 | 1 | 90 % | 0 % | 10 % | 88 % | 53 % |
-| 2 | 87 % | 13 % | 0 % | 69 % | 74 % |
+| 2 | 80 % | 13 % | 7 % | 69 % | 83 % |
 | 3 | 94 % | 0 % | 6 % | 81 % | 69 % |
 | 4 | 85 % (really: 56 %) | 15 % (really: 26 %) | 0 % | 58 % | 90 % |
 | 5 | 87 % | 13 % | 0 % | 70 % | 79 % |
-| Average | 89 % | 8 % | 3 % | 73 % | 73 % |
+| Average | 87 % | 8 % | 5 % | 73 % | 75 % |
 
 Visit 4 is the only one that was not on a challenge day, so only there a comparison with reality makes sense.
 
@@ -133,17 +138,18 @@ Visit 4 is the only one that was not on a challenge day, so only there a compari
 
 | Visit | Same exercise | Same equipment | Near | Apart | Really same or same equipment | Value, second user |
 |---|---|---|---|---|---|---|
-| 1 | 47 % | 34 % | 16 % | 3 % | 11 % | 61 % |
-| 2 | 15 % | 9 % | 35 % | 40 % | 9 % | 100 % |
-| 3 | 10 % | 12 % | 35 % | 43 % | 9 % | 92 % |
-| 5 | 12 % | 7 % | 37 % | 44 % | 17 % | 92 % |
-| Average | 21 % | 16 % | 31 % | 32 % | 12 % | 86 % |
+| 1 | 50 % | 28 % | 4 % | 19 % | 11 % | 76 % |
+| 2 | 15 % | 16 % | 28 % | 42 % | 9 % | 100 % |
+| 3 | 12 % | 11 % | 33 % | 44 % | 9 % | 89 % |
+| 5 | 12 % | 7 % | 38 % | 43 % | 17 % | 93 % |
+| Average | 22 % | 16 % | 26 % | 37 % | 12 % | 90 % |
 
-In visits that last longer than the challenge session, the add-on is shared as well: with 15 or 30 minutes more, a third of
-all time is the same exercise.
+The challenge session lasted 0 to 1.4 minutes longer in these plans than it had, because the second user was on the same
+station. In visits that last longer than the challenge session, the add-on is shared as well: with 15 or 30 minutes more, a
+third of all time is the same exercise.
 
 **With a wish.** When only one of the two asks for legs, push or pull, that part gets on average half to two thirds of their
-time outside core (36 to 81 % in single visits), and the other keeps on average 56 to 86 % of their value. When both ask for
+time outside core (36 to 81 % in single visits), and the other keeps on average 56 to 82 % of their value. When both ask for
 the same part, they train only that and core.
 
 **How strict "together first" is** is one number, and it can be changed later without new code:
@@ -152,17 +158,18 @@ the same part, they train only that and core.
 |---|---|---|
 | 1 | 76 % | 83 % |
 | 2 | 86 % | 75 % |
-| 3 (chosen) | 89 % | 73 % |
+| 3 (chosen) | 87 % | 74 % |
 
 **What these results do not show.** They are from one pair of people and five visits, and the settings were chosen on the same
 visits. The areas of the gym are assumed (section 9). Two challenge sessions at once were only tried with made-up people. A
-plan takes 0.1 to 0.8 seconds on the development PC and has not been timed on a phone.
+plan takes 0.1 to 1.2 seconds on the development PC and has not been timed on a phone.
 
 ## 5. A challenge session on that day
 
-The challenge session stays exactly as it is, and the friend's exercises are laid along it. The app looks at each moment for
-what suits the friend there: the same exercise, else one on the same equipment, else one nearby. The friend may wait up to
-four minutes when that means sharing a station. The add-on after the challenge session is planned for both of you.
+The challenge session keeps its exercises, sets, order and rest times, and the friend's exercises are laid along it. Only
+where the two take turns on one station, a rest can last a little longer (4.4). The app looks at each moment for what suits
+the friend there: the same exercise, else one on the same equipment, else one nearby. The friend may wait up to four minutes
+when that means sharing a station. The add-on after the challenge session is planned for both of you.
 
 The person whose challenge it is can switch to "Another session". The page says how much of the time you would do together
 with the other choice, and what happens to the challenge session: it moves to another day this week when the challenge's rules
@@ -267,11 +274,14 @@ the gym works without a connection.
 ### 8.2 What the phones exchange
 
 For one visit each phone sends what the plan needs: the goal per muscle group (improve, maintain or skip) and how much each
-still needs per kind of session, the list of exercises that are possible that day with a number for how well each suits, how
-long that person rests and takes to change over, the wish, the kinds of work the day rules out, and the challenge session with
-its exercises, sets and times when there is one. Each phone applies its own user's rules first. An exercise that is missing
-from the list for pain, for "never", for recovery or because it is too heavy is simply not there, without a reason. Weights,
-records, bodyweight and the history itself are not in it.
+still needs per kind of session, the list of exercises that are possible that day with a number for how well each suits and
+which of them are regular ones now, how long that person rests and takes to change over, the wish, the parts their week plan
+has that day, the kinds of work the day rules out, and the challenge session with its exercises, sets and times when there is
+one: how long each exercise, one set of it and the rest after a set take.
+
+Each phone applies its own user's rules first. An exercise that is missing from the list for pain, for "never", for recovery
+or because it is too heavy is simply not there, without a reason. Weights, reps, records, bodyweight and the history itself
+are not in it. The length of a set does tell somebody who knows the app's rule for times about how many reps it has.
 
 The app never shows any of this. Someone who takes their own phone apart could read it for the time it exists. That is the
 price of making the plan on the phones instead of on a server, and it is why the data is deleted as soon as one of you starts.
@@ -304,7 +314,8 @@ These follow from the answers but were not asked. Each can be changed.
 | Areas of the gym | Free weights with Smith machine and benches; cables, pulldown, row and pull-up bars; leg machines; upper-body machines | Assumed for a Basic-Fit, and roughly right for yours (asked on 2026-12-30). It only decides what counts as near. |
 | Lower limit per person | Half the value of the own best session | Without it, some plans with a higher `W` gave one person almost nothing. |
 | Which gym counts | The inviter's equipment list | You train in one gym, and two lists would only remove exercises. |
-| Bodyweight exercises | Only when logged before | The app cannot make them lighter, and it does not know whether a new person can do them. |
+| Exercises with the full bodyweight | Only when logged before | The app cannot make them lighter, and it does not know whether a new person can do them. |
+| Who waits on a shared station | The one who loses less time, also when that is the person with the challenge session | A friend who always waited would lose exercises to save seconds of rest. In the replayed visits it cost the challenge session at most 1.4 minutes. |
 | Session type | The same for both, unless that leaves one without a session | It gives the most shared exercises. |
 | Names | Asked when the first friend is added | An account has no name by default. |
 

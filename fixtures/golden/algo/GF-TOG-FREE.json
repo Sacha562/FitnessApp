@@ -44,27 +44,27 @@
                 "adjustable_bench",
                 "assisted_pullup_machine",
                 "back_extension",
-                "barbell",
+                "back_extension_machine",
                 "cable_station",
                 "calf_machine",
                 "calf_machine_standing",
                 "chest_press_machine",
                 "chest_supported_row",
-                "dip_belt",
                 "dip_machine",
                 "dip_station",
-                "dumbbells",
                 "fixed_neutral_handle",
                 "hack_squat",
                 "hip_abduction",
                 "hip_adduction",
                 "hip_thrust_machine",
+                "landmine",
                 "lat_pulldown",
                 "lateral_raise_machine",
                 "leg_curl_lying",
                 "leg_curl_seated",
                 "leg_extension",
                 "leg_press",
+                "leg_press_seated",
                 "pec_deck",
                 "preacher_curl_machine",
                 "pullup_bar",
@@ -155,7 +155,6 @@
                     "plank",
                     "rdl_barbell",
                     "reverse_pec_deck",
-                    "scap_pull_bar",
                     "seated_cable_row_neutral",
                     "seated_leg_curl",
                     "standing_calf_raise_machine",
@@ -381,7 +380,6 @@
                     "plank",
                     "rdl_barbell",
                     "reverse_pec_deck",
-                    "scap_pull_bar",
                     "seated_cable_row_neutral",
                     "seated_leg_curl",
                     "standing_calf_raise_machine",
@@ -2758,137 +2756,137 @@
         "outputs": {
             "plan": {
                 "v": 1,
-                "score": 5.1954,
-                "minutes": 59.4,
+                "score": 5.1012,
+                "minutes": 59.2,
                 "seconds": {
-                    "same": 2786,
+                    "same": 2772,
                     "station": 0,
                     "near": 0,
                     "apart": 0
                 },
                 "a": {
-                    "type": "PULL+LEGS",
-                    "label": "Legs + upper back",
-                    "value": 0.7023,
+                    "type": "FULL",
+                    "label": "Legs + push + upper back",
+                    "value": 0.5646,
                     "left_out": [],
                     "steps": [
                         {
-                            "slug": "barbell_row_pronated",
+                            "slug": "seated_cable_row_neutral",
                             "sets": 2,
                             "start_s": 778,
-                            "end_s": 1213,
+                            "end_s": 1116,
                             "closeness": "same",
                             "with": 0
                         },
                         {
-                            "slug": "seated_cable_row_neutral",
+                            "slug": "rdl_barbell",
                             "sets": 2,
-                            "start_s": 1213,
-                            "end_s": 1551,
+                            "start_s": 1116,
+                            "end_s": 1611,
                             "closeness": "same",
                             "with": 1
                         },
                         {
-                            "slug": "bulgarian_split_squat_db",
+                            "slug": "bench_press_barbell",
                             "sets": 2,
-                            "start_s": 1551,
-                            "end_s": 2054,
+                            "start_s": 1611,
+                            "end_s": 2076,
                             "closeness": "same",
                             "with": 2
                         },
                         {
-                            "slug": "seated_leg_curl",
-                            "sets": 3,
-                            "start_s": 2054,
-                            "end_s": 2482,
+                            "slug": "hip_abduction_machine",
+                            "sets": 2,
+                            "start_s": 2076,
+                            "end_s": 2379,
                             "closeness": "same",
                             "with": 3
                         },
                         {
-                            "slug": "hip_abduction_machine",
+                            "slug": "standing_calf_raise_machine",
                             "sets": 2,
-                            "start_s": 2482,
-                            "end_s": 2785,
+                            "start_s": 2379,
+                            "end_s": 2682,
                             "closeness": "same",
                             "with": 4
                         },
                         {
-                            "slug": "leg_press_calf_raise",
+                            "slug": "cable_lateral_raise",
                             "sets": 2,
-                            "start_s": 2785,
-                            "end_s": 3115,
+                            "start_s": 2682,
+                            "end_s": 3131,
                             "closeness": "same",
                             "with": 5
                         },
                         {
                             "slug": "pallof_press",
                             "sets": 2,
-                            "start_s": 3115,
-                            "end_s": 3564,
+                            "start_s": 3131,
+                            "end_s": 3550,
                             "closeness": "same",
                             "with": 6
                         }
                     ]
                 },
                 "b": {
-                    "type": "PULL+LEGS",
-                    "label": "Legs + upper back",
-                    "value": 0.6617,
+                    "type": "FULL",
+                    "label": "Legs + push + upper back",
+                    "value": 0.7698,
                     "left_out": [],
                     "steps": [
                         {
-                            "slug": "barbell_row_pronated",
+                            "slug": "seated_cable_row_neutral",
                             "sets": 2,
                             "start_s": 778,
-                            "end_s": 1213,
+                            "end_s": 1116,
                             "closeness": "same",
                             "with": 0
                         },
                         {
-                            "slug": "seated_cable_row_neutral",
+                            "slug": "rdl_barbell",
                             "sets": 2,
-                            "start_s": 1213,
-                            "end_s": 1551,
+                            "start_s": 1116,
+                            "end_s": 1611,
                             "closeness": "same",
                             "with": 1
                         },
                         {
-                            "slug": "bulgarian_split_squat_db",
+                            "slug": "bench_press_barbell",
                             "sets": 2,
-                            "start_s": 1551,
-                            "end_s": 2054,
+                            "start_s": 1611,
+                            "end_s": 2076,
                             "closeness": "same",
                             "with": 2
                         },
                         {
-                            "slug": "seated_leg_curl",
-                            "sets": 3,
-                            "start_s": 2054,
-                            "end_s": 2482,
+                            "slug": "hip_abduction_machine",
+                            "sets": 2,
+                            "start_s": 2076,
+                            "end_s": 2379,
                             "closeness": "same",
                             "with": 3
                         },
                         {
-                            "slug": "hip_abduction_machine",
+                            "slug": "standing_calf_raise_machine",
                             "sets": 2,
-                            "start_s": 2482,
-                            "end_s": 2785,
+                            "start_s": 2379,
+                            "end_s": 2682,
                             "closeness": "same",
                             "with": 4
                         },
                         {
-                            "slug": "leg_press_calf_raise",
+                            "slug": "cable_lateral_raise",
                             "sets": 2,
-                            "start_s": 2785,
-                            "end_s": 3115,
+                            "start_s": 2682,
+                            "end_s": 3131,
                             "closeness": "same",
                             "with": 5
                         },
                         {
                             "slug": "pallof_press",
                             "sets": 2,
-                            "start_s": 3115,
-                            "end_s": 3564,
+                            "start_s": 3131,
+                            "end_s": 3550,
                             "closeness": "same",
                             "with": 6
                         }
@@ -2896,6 +2894,6 @@
                 }
             }
         },
-        "outputs_jcs_sha256": "7f7eadccd847c36d9e1ad1d81da46d85fafe0a493371ce5d50e26bb3aafd15e1"
+        "outputs_jcs_sha256": "afc052f33ae33c2c1cad596e5e0bf03f1aa4fa439e963352c620089bc8c69778"
     }
 }

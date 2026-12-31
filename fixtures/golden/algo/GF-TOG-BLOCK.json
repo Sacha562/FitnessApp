@@ -44,27 +44,27 @@
                 "adjustable_bench",
                 "assisted_pullup_machine",
                 "back_extension",
-                "barbell",
+                "back_extension_machine",
                 "cable_station",
                 "calf_machine",
                 "calf_machine_standing",
                 "chest_press_machine",
                 "chest_supported_row",
-                "dip_belt",
                 "dip_machine",
                 "dip_station",
-                "dumbbells",
                 "fixed_neutral_handle",
                 "hack_squat",
                 "hip_abduction",
                 "hip_adduction",
                 "hip_thrust_machine",
+                "landmine",
                 "lat_pulldown",
                 "lateral_raise_machine",
                 "leg_curl_lying",
                 "leg_curl_seated",
                 "leg_extension",
                 "leg_press",
+                "leg_press_seated",
                 "pec_deck",
                 "preacher_curl_machine",
                 "pullup_bar",
@@ -188,25 +188,33 @@
                         "slug": "scap_pull_bar",
                         "sets": 1,
                         "seconds": 480,
+                        "work_s": 410,
+                        "rest_s": 0,
                         "warmup": true
                     },
                     {
                         "key": "heavy",
                         "slug": "chinup_weighted",
                         "sets": 4,
-                        "seconds": 900
+                        "seconds": 900,
+                        "work_s": 30,
+                        "rest_s": 210
                     },
                     {
                         "key": "own",
                         "name": "Holds on the small bar",
                         "sets": 3,
-                        "seconds": 420
+                        "seconds": 420,
+                        "work_s": 40,
+                        "rest_s": 120
                     },
                     {
                         "key": "cable",
                         "slug": "face_pull_cable",
                         "sets": 3,
-                        "seconds": 480
+                        "seconds": 480,
+                        "work_s": 45,
+                        "rest_s": 120
                     }
                 ],
                 "add_ons": {
@@ -386,7 +394,6 @@
                     "plank",
                     "rdl_barbell",
                     "reverse_pec_deck",
-                    "scap_pull_bar",
                     "seated_cable_row_neutral",
                     "seated_leg_curl",
                     "standing_calf_raise_machine",
@@ -2763,18 +2770,18 @@
         "outputs": {
             "plan": {
                 "v": 1,
-                "score": 1.8865,
-                "minutes": 73.8,
+                "score": 1.8756,
+                "minutes": 72.9,
                 "seconds": {
-                    "same": 839,
-                    "station": 690,
+                    "same": 1394,
+                    "station": 0,
                     "near": 450,
                     "apart": 525
                 },
                 "a": {
-                    "add_on": "PUSH+LEGS",
-                    "label": "Legs + push",
-                    "value": 0.0753,
+                    "add_on": "PUSH",
+                    "label": "Push",
+                    "value": 0.1157,
                     "left_out": [],
                     "steps": [
                         {
@@ -2814,27 +2821,27 @@
                             "with": 2
                         },
                         {
-                            "slug": "bulgarian_split_squat_db",
+                            "slug": "bench_press_barbell",
                             "sets": 2,
-                            "start_s": 2550,
-                            "end_s": 3150,
-                            "closeness": "station",
+                            "start_s": 2623,
+                            "end_s": 3088,
+                            "closeness": "same",
                             "with": 4
                         },
                         {
                             "slug": "cable_lateral_raise",
                             "sets": 2,
-                            "start_s": 3150,
-                            "end_s": 3599,
+                            "start_s": 3088,
+                            "end_s": 3537,
                             "closeness": "same",
                             "with": 5
                         }
                     ]
                 },
                 "b": {
-                    "type": "UPPER",
+                    "type": "PULL",
                     "label": "Push + pull",
-                    "value": 0.8947,
+                    "value": 0.7346,
                     "left_out": [],
                     "steps": [
                         {
@@ -2857,52 +2864,51 @@
                             "slug": "face_pull_cable",
                             "sets": 3,
                             "start_s": 1800,
-                            "end_s": 2190,
+                            "end_s": 2323,
                             "closeness": "same",
                             "with": 3
                         },
                         {
-                            "slug": "overhead_cable_triceps_ext",
+                            "slug": "hanging_knee_raise",
                             "sets": 3,
-                            "start_s": 2190,
-                            "end_s": 2550,
-                            "closeness": "station",
-                            "with": 3
+                            "start_s": 2323,
+                            "end_s": 2623,
+                            "closeness": "apart"
                         },
                         {
-                            "slug": "db_shoulder_press",
-                            "sets": 3,
-                            "start_s": 2550,
-                            "end_s": 3150,
-                            "closeness": "station",
+                            "slug": "bench_press_barbell",
+                            "sets": 2,
+                            "start_s": 2623,
+                            "end_s": 3088,
+                            "closeness": "same",
                             "with": 4
                         },
                         {
                             "slug": "cable_lateral_raise",
                             "sets": 2,
-                            "start_s": 3150,
-                            "end_s": 3599,
+                            "start_s": 3088,
+                            "end_s": 3537,
                             "closeness": "same",
                             "with": 5
                         },
                         {
                             "slug": "lat_pulldown_neutral",
                             "sets": 3,
-                            "start_s": 3599,
-                            "end_s": 4044,
+                            "start_s": 3537,
+                            "end_s": 3982,
                             "closeness": "apart"
                         },
                         {
-                            "slug": "pec_deck",
+                            "slug": "incline_db_curl",
                             "sets": 3,
-                            "start_s": 4044,
-                            "end_s": 4429,
+                            "start_s": 3982,
+                            "end_s": 4372,
                             "closeness": "apart"
                         }
                     ]
                 }
             }
         },
-        "outputs_jcs_sha256": "e43398c00a679d2008130070d4c284db90468e3f0b97e95ad9eb321c84e9377d"
+        "outputs_jcs_sha256": "93b0500cd69fc1a34ff6199b1c33e30e142fdd1bed896e36ac83ebfe023ef5f9"
     }
 }

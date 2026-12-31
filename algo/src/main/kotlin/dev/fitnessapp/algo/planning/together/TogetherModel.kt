@@ -23,10 +23,14 @@ enum class Closeness(val code: String) {
 }
 
 /**
- * One item of a challenge session that stays as it is: the exercise, sets and time are its owner's, and the plan never
- * changes them. [slug] is null for an exercise outside the catalog, which then has a [name].
+ * One item of a challenge session that stays as it is: the exercise and the sets are its owner's, and the plan never
+ * changes them. [seconds] is the whole item at the owner's pace, [workS] one set of it and [restS] the rest after a set,
+ * which say when the station is free for the other person (27.5). [slug] is null for an exercise outside the catalog,
+ * which then has a [name].
  */
-data class BlockItem(val key: String, val slug: String?, val name: String?, val sets: Int, val seconds: Double, val warmup: Boolean = false)
+data class BlockItem(
+    val key: String, val slug: String?, val name: String?, val sets: Int, val seconds: Double, val workS: Double, val restS: Double, val warmup: Boolean = false,
+)
 
 /**
  * What a person still needs in one session type, or in an add-on of that type: SEL-1's [target] (FS per group), the

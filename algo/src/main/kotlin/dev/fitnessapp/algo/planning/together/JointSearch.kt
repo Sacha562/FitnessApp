@@ -90,13 +90,16 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
     /** Whether the two need one piece of equipment at the same time and so take turns (27.3). */
     private fun turns(x: Trait, y: Trait): Boolean = if (x.index == y.index) x.shared else x.single and y.single != 0L
 
+    /** The seconds of one change-over between two people who take turns (27.3). */
+    private fun swap(x: Trait, y: Trait): Double = (if (x.plates || y.plates) k.swapPlatesS else k.swapPinS) + (if (x.index != y.index) k.swapSetupS else 0.0)
+
     /**
      * Seconds of a slot both spend on [x] and [y] (27.3). Taking turns, a round is the longer of both sets with two
      * change-overs and of one person's set and rest; the sets one of them has left at the end follow at their own pace.
      */
     private fun slotSeconds(a: Person, x: Option, sa: Int, b: Person, y: Option, sb: Int, chained: Boolean): Double {
         if (!turns(x.t, y.t)) return maxOf(a.seconds(x, sa, chained), b.seconds(y, sb, chained))
-        val swap = (if (x.t.plates || y.t.plates) k.swapPlatesS else k.swapPinS) + (if (x.t.index != y.t.index) k.swapSetupS else 0.0)
+        val swap = swap(x.t, y.t)
         val both = x.workS + swap + y.workS
         val round = maxOf(both + swap, x.workS + x.restS, y.workS + y.restS)
         val extra = when {
@@ -321,6 +324,9 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
 
     private fun chained(prev: Trait?, x: Trait): Boolean = prev != null && prev.stations and x.stations != 0L
 
+    /** The exercise whose station is still set up after [steps]; none after a challenge item, which a warm-up follows. */
+    private fun last(steps: List<Step>): Trait? = steps.lastOrNull()?.takeIf { it.o != null }?.t
+
     /** The slots in the order that costs both the least: exact over all orders, ties to the order they were found in. */
     private fun order(slots: List<Slot>, prevA: Trait?, prevB: Trait?): List<Slot> {
         val n = slots.size
@@ -357,22 +363,46 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
 
     // ---- Lanes ----
 
-    /** One step of a person's timeline: an exercise of the search ([o]) or an item of the challenge block ([item]). */
-    private class Step(val o: Option?, val item: BlockItem?, val t: Trait?, val sets: Int, val start: Double, val end: Double) {
+    /**
+     * One step of a person's timeline: an exercise of the search ([o]) or an item of the challenge block ([item]). [begins]
+     * is when each set begins, known where taking turns moved them.
+     */
+    private class Step(
+        val o: Option?, val item: BlockItem?, val t: Trait?, val sets: Int, val start: Double, val end: Double, private val begins: DoubleArray? = null,
+    ) {
         val warmup: Boolean get() = item?.warmup == true
+        val workS: Double get() = o?.workS ?: item!!.workS
+
+        /** When each set begins, at the pace of a person who takes [changeS] to get to the next exercise. */
+        fun begins(changeS: Double): DoubleArray = begins ?: run {
+            val pace = workS + (o?.restS ?: item!!.restS)
+            DoubleArray(sets) { end - changeS - workS - (sets - 1 - it) * pace }
+        }
+
+        /** This step when it all moves by [s] seconds, or only the sets from number [from] on. */
+        fun later(s: Double, from: Int?, changeS: Double): Step =
+            if (from == null) Step(o, item, t, sets, start + s, end + s, begins?.let { b -> DoubleArray(sets) { b[it] + s } })
+            else begins(changeS).let { b -> Step(o, item, t, sets, start, end + s, DoubleArray(sets) { if (it < from) b[it] else b[it] + s }) }
     }
 
-    /** The slots as two timelines from [startA] and [startB]: a shared station starts together, the rest runs side by side. */
-    private fun lay(slots: List<Slot>, a: Person, b: Person, startA: Double, startB: Double, prevA: Trait?, prevB: Trait?): Pair<List<Step>, List<Step>> {
+    /** When somebody who is done at [from] can begin [x]: after what the [other] still does on a station it needs. */
+    private fun free(from: Double, x: Trait, other: List<Step>): Double =
+        other.filter { it.end > from && !it.warmup && it.t != null && turns(it.t, x) }.maxOfOrNull { it.end } ?: from
+
+    /**
+     * The slots as two timelines from [startA] and [startB], after what both did before: a shared station starts together, the
+     * rest runs side by side.
+     */
+    private fun lay(
+        slots: List<Slot>, a: Person, b: Person, startA: Double, startB: Double, beforeA: List<Step> = emptyList(), beforeB: List<Step> = emptyList(),
+    ): Pair<List<Step>, List<Step>> {
         var ca = startA
         var cb = startB
-        var ea = prevA
-        var eb = prevB
-        val la = ArrayList<Step>()
-        val lb = ArrayList<Step>()
+        val la = beforeA.toMutableList()
+        val lb = beforeB.toMutableList()
         for (s in slots) {
-            val cha = chained(ea, s.a.t)
-            val chb = chained(eb, s.b.t)
+            val cha = chained(last(la), s.a.t)
+            val chb = chained(last(lb), s.b.t)
             if (s.closeness == Closeness.SAME || s.closeness == Closeness.STATION) {
                 val at = maxOf(ca, cb)
                 val end = at + slotSeconds(a, s.a, s.sa, b, s.b, s.sb, cha && chb)
@@ -381,30 +411,74 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
                 ca = end
                 cb = end
             } else {
-                la += Step(s.a, null, s.a.t, s.sa, ca, ca + a.seconds(s.a, s.sa, cha))
-                lb += Step(s.b, null, s.b.t, s.sb, cb, cb + b.seconds(s.b, s.sb, chb))
+                val fa = free(ca, s.a.t, lb)
+                val fb = free(cb, s.b.t, la)
+                la += Step(s.a, null, s.a.t, s.sa, fa, fa + a.seconds(s.a, s.sa, cha))
+                lb += Step(s.b, null, s.b.t, s.sb, fb, fb + b.seconds(s.b, s.sb, chb))
                 ca = la.last().end
                 cb = lb.last().end
             }
-            ea = s.a.t
-            eb = s.b.t
         }
-        return la to lb
+        return la.drop(beforeA.size) to lb.drop(beforeB.size)
     }
 
     // ---- One follows the other's timeline (27.5) ----
 
-    private class Along(val lay: List<Step>, val picks: Picks, val clock: Double, val close: Double, val pen: Double, val value: Double) {
+    /** The timeline somebody is laid along: its [steps], what its owner takes to get to the next one ([changeS]), and when it has to be over ([stop]). */
+    private class Fixed(val steps: List<Step>, val changeS: Double, val stop: Double)
+
+    /** A session laid along the other's timeline: [lay], and that timeline with the time that taking turns added to it ([host]). */
+    private class Along(val lay: List<Step>, val host: List<Step>, val picks: Picks, val clock: Double, val close: Double, val pen: Double, val value: Double) {
         val score: Double get() = value + close - pen
     }
 
+    /** An exercise laid beside the other's timeline: its [step], that timeline with [late] seconds of waiting in it ([host]), and the closeness of those ([extra]). */
+    private class Turn(val step: Step, val host: List<Step>, val late: Double, val extra: Double)
+
     /**
-     * Sessions of [p] laid along the other's fixed timeline [host], from [start] until [endS]: a search over the clock
-     * that keeps the best plans per minute. [p] may wait up to `together.max_wait_s` to start together with an item of
-     * [host] on the same station. With [spread] the best plan of every number of exercises is kept too, for a session that
-     * goes on after [host]. Best first; the first may be the plan without any exercise.
+     * [s] sets of [o] for [p] from [from] on, while the other goes on with [fixed] (27.5). A set begins when [p] has rested and
+     * the station is free: after the set of the other that is going on, and a change-over. When it would then run into the
+     * other's next set, the one who loses less time waits: [p] for that set, or the other, and all they do after that moves.
      */
-    private fun along(host: List<Step>, p: Person, base: Picks, prev: Trait?, start: Double, endS: Double, spanS: Double, spread: Boolean = false): List<Along> {
+    private fun turn(fixed: Fixed, steps: List<Step>, p: Person, o: Option, s: Int, from: Double, chained: Boolean): Turn {
+        var host = steps
+        var late = 0.0
+        var extra = 0.0
+        val begins = DoubleArray(s)
+        var at = from + (if (chained) k.chainS else o.t.e.setupS.toDouble())
+        for (n in 0 until s) {
+            if (n > 0) at += o.workS + o.restS
+            search@ for (i in host.indices) {
+                val h = host[i]
+                if (h.end <= at || h.warmup || h.t == null || !turns(h.t, o.t)) continue
+                val swap = swap(h.t, o.t)
+                for ((j, set) in h.begins(fixed.changeS).withIndex()) {
+                    val free = set + h.workS + swap
+                    if (at >= free - Det.TIE_EPS) continue
+                    val wait = at + o.workS + swap - set
+                    if (wait <= Det.TIE_EPS) break@search
+                    if (at < set - Det.TIE_EPS && wait < free - at - Det.TIE_EPS) {
+                        host = host.mapIndexed { x, step -> if (x < i) step else step.later(wait, if (x == i) j else null, fixed.changeS) }
+                        late += wait
+                        extra += rate(h, o) * wait
+                        break@search
+                    }
+                    at = free
+                }
+            }
+            begins[n] = at
+        }
+        return Turn(Step(o, null, o.t, s, from, Grid.s(at + o.workS + p.transitionS), begins), host, late, extra)
+    }
+
+    /**
+     * Sessions of [p] laid along the other's timeline [fixed], from [start] until [endS]: a search over the clock
+     * that keeps the best plans per minute. [p] may wait up to `together.max_wait_s` to start together with an item of
+     * the other on the same station. With [spread] the best plan of every number of exercises is kept too, for a session
+     * that goes on after [fixed]. Best first; the first may be the plan without any exercise.
+     */
+    private fun along(fixed: Fixed, p: Person, base: Picks, prev: Trait?, start: Double, endS: Double, spanS: Double, spread: Boolean = false): List<Along> {
+        val host = fixed.steps
         val singles = singles(p, base)
         val top = singles.firstOrNull()?.gain ?: 0.0
         val cands = LinkedHashMap<Int, Option>()
@@ -420,8 +494,10 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
             singles.filter { it.gain > 0.0 && it.gain > k.stationGain * top && t.closeness(it.o.t) == Closeness.STATION }.take(k.alongStationK).forEach { cands[it.o.t.index] = it.o }
             singles.firstOrNull { it.o.t.index == t.index && !it.o.unlocked }?.let { cands[it.o.t.index] = it.o }
         }
+        // Beside an exercise that needs none of the other's stations, everybody keeps their own pace.
+        val meets = cands.values.map { o -> host.any { h -> !h.warmup && h.t != null && turns(h.t, o.t) } }
         val buckets = TreeMap<Int, MutableList<Along>>()
-        buckets[bucket(start)] = arrayListOf(Along(emptyList(), base, start, 0.0, 0.0, p.value(base)))
+        buckets[bucket(start)] = arrayListOf(Along(emptyList(), host, base, start, 0.0, 0.0, p.value(base)))
         val done = ArrayList<Along>()
         val order = compareByDescending<Along> { it.score }.thenBy { it.picks.key() }.thenBy { it.clock }
         while (buckets.isNotEmpty()) {
@@ -436,22 +512,25 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
                 val sets = cands.values.map { if (fits(st.picks, it.t)) p.sets(it, soFar) else 0 }
                 cands.values.forEachIndexed { i, o ->
                     if (sets[i] < 1) return@forEachIndexed
-                    val from = starts(host, st.clock, o)
+                    val from = starts(st.host, st.clock, o)
+                    val chained = chained(st.lay.lastOrNull()?.t ?: prev, o.t)
                     var pen = 0.0
                     for (j in base.n until st.picks.n) pen += before(st.picks.o[j]!!, o)
                     // One set more than the need asks for is worth trying when it means more time together.
                     for (s in sets[i]..sets[i] + 1) {
                         if (s > sets[i] && !p.allows(o, s, soFar)) continue
-                        val seconds = p.seconds(o, s, chained(st.lay.lastOrNull()?.t ?: prev, o.t))
+                        val seconds = p.seconds(o, s, chained)
                         if (from[0] + seconds > endS + 1e-6) continue
                         val picks = st.picks.plus(o, s, p.seconds(o, s, false))
                         val value = p.value(picks)
                         for (f in from) {
-                            val to = f + seconds
-                            if (to > endS + 1e-6) continue
+                            val x = if (meets[i]) turn(fixed, st.host, p, o, s, f, chained) else Turn(Step(o, null, o.t, s, f, f + seconds), st.host, 0.0, 0.0)
+                            val to = x.step.end
+                            if (to > endS + 1e-6 || x.late > 0.0 && x.host.last().end > fixed.stop + 1e-6) continue
+                            // While the other waits the two are together, but that is no reason to make them wait.
                             buckets.getOrPut(maxOf(bucket(to), at + 1)) { ArrayList() } += Along(
-                                st.lay + Step(o, null, o.t, s, f, to), picks, to, st.close + beside(host, o, f, to, spanS),
-                                st.pen + pen + k.wIdle * (f - st.clock) / spanS, value,
+                                st.lay + x.step, x.host, picks, to, st.close + (beside(x.host, o, f, to) - x.extra) / spanS,
+                                st.pen + pen + k.wIdle * (f - st.clock + x.late) / spanS, value,
                             )
                         }
                     }
@@ -474,17 +553,21 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
         return out
     }
 
-    /** The closeness [o] earns beside [host] between [from] and [to]. */
-    private fun beside(host: List<Step>, o: Option, from: Double, to: Double, spanS: Double): Double {
+    /** The closeness that a visit full of [o] beside [h] would earn. An exercise one of the two dislikes counts as its station only. */
+    private fun rate(h: Step, o: Option): Double {
+        var c = h.t!!.closeness(o.t)
+        if (c == Closeness.SAME && (o.unlocked || h.o?.unlocked == true)) c = Closeness.STATION
+        val like = if (c == Closeness.SAME) Det.sqrt(o.facts.m * (h.o?.facts?.m ?: 1.0)) else 1.0
+        return k.w * k.closeness[c.ordinal] * like
+    }
+
+    /** The closeness [o] earns beside [host] between [from] and [to], times the length of the visit. */
+    private fun beside(host: List<Step>, o: Option, from: Double, to: Double): Double {
         var sum = 0.0
         for (h in host) {
-            val t = h.t ?: continue
+            if (h.t == null || h.warmup) continue
             val over = minOf(to, h.end) - maxOf(from, h.start)
-            if (h.warmup || over <= 0.0) continue
-            var c = t.closeness(o.t)
-            if (c == Closeness.SAME && o.unlocked) c = Closeness.STATION
-            val like = if (c == Closeness.SAME) Det.sqrt(o.facts.m * (h.o?.facts?.m ?: 1.0)) else 1.0
-            sum += k.w * k.closeness[c.ordinal] * like * over / spanS
+            if (over > 0.0) sum += rate(h, o) * over
         }
         return sum
     }
@@ -515,10 +598,10 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
                 val pb = person(b, b.needs.getValue(tb), limit)
                 val st = fill(pa, pb, Picks(k.maxEx), Picks(k.maxEx), limit, limit, a.own, b.own)
                 if (st.slots.isEmpty()) continue
-                val laid = lay(order(st.slots, null, null), pa, pb, warmS, warmS, null, null)
+                val laid = lay(order(st.slots, null, null), pa, pb, warmS, warmS)
                 val e = extend(Open(pa, st.a, laid.first, st.va, a.own, warmS, endS), Open(pb, st.b, laid.second, st.vb, b.own, warmS, endS), limit)
-                val score = e.va + e.vb + st.close + e.close - short(e.va, a.own) - short(e.vb, b.own) + parts(a, e.a) + parts(b, e.b)
-                if (best == null || score > best!!.score + Det.TIE_EPS) best = Draft(Lane(a, ta, null, e.a, e.va), Lane(b, tb, null, e.b, e.vb), score)
+                val score = e.a.value + e.b.value + st.close + e.close - short(e.a.value, a.own) - short(e.b.value, b.own) + parts(a, e.a.steps) + parts(b, e.b.steps)
+                if (best == null || score > best!!.score + Det.TIE_EPS) best = Draft(Lane(a, ta, null, e.a.steps, e.a.value), Lane(b, tb, null, e.b.steps, e.b.value), score)
             }
         }
         val asked = listOf(a, b).map { it.wish - "CORE" }
@@ -534,28 +617,25 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
     /** A person's plan so far, from [start] where a person without any step begins until [end] at the latest. */
     private class Open(val p: Person, val picks: Picks, val steps: List<Step>, val value: Double, val own: Double, val start: Double, val end: Double) {
         val clock: Double get() = maxOf(start, steps.lastOrNull()?.end ?: start)
+        val fixed: Fixed get() = Fixed(steps, p.transitionS, maxOf(end, clock))
+        fun with(steps: List<Step>, value: Double = this.value): Open = Open(p, picks, steps, value, own, start, end)
     }
 
-    /** Both timelines after [extend], their values and the closeness minus waiting that it added. */
-    private class Extended(val a: List<Step>, val b: List<Step>, val va: Double, val vb: Double, val close: Double)
+    /** Both after [extend], and the closeness minus waiting that it added. */
+    private class Extended(val a: Open, val b: Open, val close: Double)
 
     /** Whoever still has time after the shared part goes on beside the other (27.4), first the one whose timeline ends first. */
     private fun extend(a: Open, b: Open, spanS: Double): Extended {
-        class Tail(val steps: List<Step>, val value: Double, val close: Double)
-        fun tail(host: List<Step>, x: Open): Tail {
-            if (x.end - x.clock < k.minTailS) return Tail(x.steps, x.value, 0.0)
-            val best = along(host, x.p, x.picks, x.steps.lastOrNull()?.t, x.clock, x.end, spanS).maxWithOrNull(compareBy { it.score - short(it.value, x.own) })!!
-            return Tail(x.steps + best.lay, best.value, best.close - best.pen)
+        /** [x] goes on beside [y]. */
+        fun tail(x: Open, y: Open): Extended {
+            if (x.end - x.clock < k.minTailS) return Extended(x, y, 0.0)
+            val best = along(y.fixed, x.p, x.picks, last(x.steps), x.clock, x.end, spanS).maxWithOrNull(compareBy { it.score - short(it.value, x.own) })!!
+            return Extended(x.with(x.steps + best.lay, best.value), y.with(best.host), best.close - best.pen)
         }
-        return if (a.clock <= b.clock) {
-            val x = tail(b.steps, a)
-            val y = tail(x.steps, b)
-            Extended(x.steps, y.steps, x.value, y.value, x.close + y.close)
-        } else {
-            val y = tail(a.steps, b)
-            val x = tail(y.steps, a)
-            Extended(x.steps, y.steps, x.value, y.value, x.close + y.close)
-        }
+        if (a.clock > b.clock) return extend(b, a, spanS).let { Extended(it.b, it.a, it.close) }
+        val first = tail(a, b)
+        val second = tail(first.b, first.a)
+        return Extended(second.b, second.a, first.close + second.close)
     }
 
     /**
@@ -571,9 +651,8 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
         val guest = if (hostIsA) b else a
         val block = if (hostIsA) ta else tb
         val guestBlock = if (hostIsA) tb else ta
-        val hostEnd = block.last().end
-        val hostStart = hostEnd + warmAddOnS
         val endS = budgetMin * 60.0
+        val fixed = Fixed(block, host.transitionS, maxOf(endS, block.last().end))
         val spanS = maxOf(1.0, endS - warmS)
         val guestFree = guestBlock.isEmpty()
         val guestStart = if (guestFree) warmS else guestBlock.last().end + warmAddOnS
@@ -582,21 +661,21 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
 
         class Lead(val type: SessionType, val p: Person, val along: Along)
         val leads = ArrayList<Lead>()
-        fun worth(l: Along) = l.score - short(l.value, own)
+        fun worth(l: Along) = l.score - short(l.value, own) + parts(guest, l.lay)
         for ((t, need) in guestNeeds.toSortedMap()) {
             val p = person(guest, need, endS - guestStart)
-            val all = along(block, p, Picks(k.maxEx), null, guestStart, addOnEnd(guestBlock, need, endS), spanS, spread = host.addOns.isNotEmpty())
+            val all = along(fixed, p, Picks(k.maxEx), null, guestStart, addOnEnd(guestBlock, need, endS), spanS, spread = host.addOns.isNotEmpty())
             leads += Lead(t, p, all.maxWithOrNull(compareBy { worth(it) })!!)
             // Plans that finish an exercise about when the block ends can go on together with the add-on: the best one with
             // room for one more exercise, for two more, and so on.
-            val near = all.filter { it.clock >= hostEnd - k.maxWaitS && it.clock <= hostStart + k.maxWaitS }
+            val near = all.filter { it.clock >= it.host.last().end - k.maxWaitS && it.clock <= it.host.last().end + warmAddOnS + k.maxWaitS }
             (1..k.leads).mapNotNull { room -> near.firstOrNull { it.picks.n <= k.maxEx - room } }.distinct().forEach { leads += Lead(t, p, it) }
         }
         if (guestFree && leads.all { it.along.lay.isEmpty() }) return null
 
         var best: Draft? = null
         fun offer(lead: Lead?, addOn: SessionType?, hostSteps: List<Step>, hostValue: Double, guestSteps: List<Step>, guestValue: Double, score: Double) {
-            val h = Lane(host, null, addOn.takeIf { hostSteps.isNotEmpty() }, block + hostSteps, hostValue)
+            val h = Lane(host, null, addOn.takeIf { hostSteps.isNotEmpty() }, (lead?.along?.host ?: block) + hostSteps, hostValue)
             val g = Lane(guest, lead?.type.takeIf { guestFree }, lead?.type.takeIf { !guestFree && guestSteps.isNotEmpty() }, guestBlock + guestSteps, guestValue)
             val total = score - short(guestValue, own) + parts(guest, guestSteps) + (if (hostSteps.isEmpty()) 0.0 else parts(host, hostSteps))
             if (best == null || total > best!!.score + Det.TIE_EPS) best = if (hostIsA) Draft(h, g, total) else Draft(g, h, total)
@@ -608,31 +687,35 @@ internal class JointSearch(stationKeys: Set<String>, private val catalog: Catalo
         // The add-on is searched beside the guest's most promising types only; each search is a small one.
         val types = leads.sortedByDescending { worth(it.along) }.map { it.type }.distinct().take(k.leads)
         for ((t, need) in host.addOns.toSortedMap()) {
-            val hostStop = addOnEnd(block, need, endS)
-            if (hostStop - hostStart < k.minTailS) continue
-            val h = person(host, need, hostStop - hostStart)
+            /** From when until when the add-on can last after the block as [steps] have it. */
+            fun room(steps: List<Step>): Pair<Double, Double> = steps.last().end + warmAddOnS to addOnEnd(steps, need, endS)
+            val (first, last) = room(block)
+            if (last - first < k.minTailS) continue
+            val h = person(host, need, last - first)
             if (leads.isEmpty()) {
-                val lone = along(guestBlock, h, nothing, null, hostStart, hostStop, spanS).first()
+                val lone = along(Fixed(guestBlock, guest.transitionS, endS), h, nothing, null, first, last, spanS).first()
                 offer(null, t, lone.lay, lone.value, emptyList(), 0.0, lone.score)
             }
             for (l in leads) {
                 if (l.type !in types) continue
                 val p = l.p
                 val lead = l.along
-                // The host's add-on beside what the guest does anyway, for a guest who has nothing more to share.
-                val beside = along(lead.lay, h, nothing, null, hostStart, hostStop, spanS).first()
-                offer(l, t, beside.lay, beside.value, lead.lay, lead.value, lead.score + beside.score)
-                val prev = lead.lay.lastOrNull()?.t
+                val (hostStart, hostStop) = room(lead.host)
+                if (hostStop - hostStart < k.minTailS) continue
                 val guestStop = addOnEnd(guestBlock, p.need, endS)
+                // The host's add-on beside what the guest does anyway, for a guest who has nothing more to share.
+                val beside = along(Fixed(lead.lay, p.transitionS, guestStop), h, nothing, null, hostStart, hostStop, spanS).first()
+                offer(l, t, beside.lay, beside.value, beside.host, lead.value, lead.score + beside.score)
+                val prev = last(lead.lay)
                 val begin = maxOf(hostStart, lead.clock)
                 val st = fill(h, p, nothing, lead.picks, minOf(hostStop, guestStop) - begin, spanS, 0.0, own)
                 if (st.slots.isEmpty()) continue
-                val laid = lay(order(st.slots, null, prev), h, p, hostStart, lead.clock, null, prev)
+                val laid = lay(order(st.slots, null, prev), h, p, hostStart, lead.clock, lead.host, lead.lay)
                 val e = extend(
                     Open(h, st.a, laid.first, st.va, 0.0, hostStart, hostStop), Open(p, st.b, lead.lay + laid.second, st.vb, own, guestStart, guestStop), spanS,
                 )
                 val wait = k.wIdle * (begin - lead.clock) / spanS
-                offer(l, t, e.a, e.va, e.b, e.vb, e.va + e.vb + st.close + e.close + lead.close - lead.pen - wait)
+                offer(l, t, e.a.steps, e.a.value, e.b.steps, e.b.value, e.a.value + e.b.value + st.close + e.close + lead.close - lead.pen - wait)
             }
         }
         return best?.let { write(it) }

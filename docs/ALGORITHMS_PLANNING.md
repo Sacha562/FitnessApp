@@ -4233,10 +4233,13 @@ need(type) = the allocator's credit per group (7) after the gate (12.3)
              groups of the parts that were not asked for keep together.unasked of their need; core keeps all of it
 pool       = the gate pools of all types that pass usable(), without the disliked exercises
 unlocked   = per type: the disliked exercises the gate let in for a gap (C26) that pass usable()
-usable(e)  = e is a bundled exercise and not in the person's challenge block
-             and (e is no compound with the full bodyweight, or the person has logged it before)
+usable(e)  = e is not in the person's challenge block and joint(e)
+joint(e)   = e is a bundled exercise
+             and (the person has logged e before, or e has no load mode bodyweight or bodyweight_plus_external,
+                  or e is no compound and bw_fraction(e) < 1)
              and no group with readiness < readiness.r_exclude has a coefficient ≥ elig.avail_coeff in e
              and the main group of e is not covered or protected by the challenge
+regular    = the exercises of the running mesocycle (history and anchors) that are in pool or unlocked
 suits(e)   = PREF-1's multiplier · max(together.min_suit, 1 − SEL-1's penalty for joints with mild pain (18.2))
 norm       = max(together.norm_min, max over types of Σ_g w(g) · need(g))
 own        = max J / norm of SEL-1's own build over the together.lead_k most promising types
@@ -4245,14 +4248,17 @@ own        = max J / norm of SEL-1's own build over the together.lead_k most pro
 
 The top-up exists because someone whose week is nearly done has still agreed to a whole visit. It only moves the week's
 count: groups that are covered, protected, recovering or unavailable stay out, because the allocator checks those apart from
-the target. `usable` is stricter than ELIG-1 on purpose. Alone, SEL-1 has no reason to pick such an exercise. In a joint plan
-the wish to do the same exercise would be one.
+the target. `joint` is stricter than ELIG-1 on purpose. Alone, SEL-1 has no reason to pick such an exercise. In a joint plan
+the wish to do the same exercise would be one. The rule on the bodyweight is about lifts that cannot be made lighter: pull-ups
+and dips, but also hanging from the bar, which no joint or only one takes part in. A back extension takes only part of the
+weight and needs no earlier set. A regular exercise that is not possible that day stays out of `regular`, because its name
+would tell the other phone that something stands in the way.
 
-For a person who keeps a challenge session, `block` holds its items with TIME-1's seconds at their own pace, and the needs
-are those of the add-on types (17.6, C49) with the slot's allowed exercises, its set cap and its minutes. Without the add-on
-limits of the challenge there is no add-on. The side also carries the person's own pace (17.4), the exercises of the running
-mesocycle, the session tags the day forbids with the rules that count them, the wish, and the parts the week plan has that
-day.
+For a person who keeps a challenge session, `block` holds its items with TIME-1's seconds at their own pace, and for each item
+the seconds of one set (`work`, 17.3) and of the rest after it. The needs are those of the add-on types (17.6, C49) with the
+slot's allowed exercises, its set cap and its minutes. Without the add-on limits of the challenge there is no add-on. The side
+also carries the person's own pace (17.4), the regular exercises, the session tags the day forbids with the rules that count
+them, the wish, and the parts the week plan has that day.
 
 ### 27.3 Time and taking turns
 
@@ -4270,7 +4276,7 @@ setup   = max(setup_a, setup_b), or order.chain_setup_s when both were on that s
 ```
 
 Everything else runs side by side and takes the longer of the two times. A part of the visit is called a *slot*: one
-exercise for each.
+exercise for each. This is for two people who plan a slot together. Beside a session that stays, turns go set by set (27.5).
 
 ### 27.4 Both choose freely
 
@@ -4298,17 +4304,19 @@ nothing else are tried first, and the other types only when those fill less than
    exercise gets the same number of sets for both: the larger of what the two need, where the bounds of both allow it.
 3. **Tuning.** One set more or less per slot, for both on a shared exercise, while the total improves by
    `together.tune_eps`.
-4. **Order** (27.5), then the two timelines. A slot on a shared station starts for both at once.
+4. **Order** (27.5), then the two timelines. A slot on a shared station starts for both at once. In any other slot each goes
+   on when they are done with the one before, or when the other is done on a station they need.
 5. **The rest.** Whoever has at least `together.min_tail_s` left goes on beside the other, as in 27.5.
 
 ### 27.5 Order, and a session that stays
 
 **Order.** The two share one order, so ORD-1's rules (14.1) become prices: `together.w_order` for a class that comes too
 early (`class`), for pre-fatigue (`pre_fatigue`), for less improve work first (`goal`) and for less axial load first
-(`axial`), minus `together.w_chain` for staying on a station. The cheapest order of the at most eight slots is found exactly.
+(`axial`), minus `together.w_chain` for staying on a station. The cheapest order of the slots is found exactly. There are at
+most `select.max_ex` of them.
 
-**A challenge session stays** (D172). Its items, sets, order and times are never changed. When both have one, both start
-together, and the one that ends last is the *host*. The other person, the *guest*, is laid along it:
+**A challenge session stays** (D172). Its items, sets, order and prescribed rests are never changed. When both have one, both
+start together, and the one that ends last is the *host*. The other person, the *guest*, is laid along it:
 
 - The guest starts after the general warm-up, or after their own block and the add-on warm-up.
 - At each moment the guest may start an exercise at once, or wait up to `together.max_wait_s` to start together with an item
@@ -4317,12 +4325,37 @@ together, and the one that ends last is the *host*. The other person, the *guest
   `together.along_k` best exercises, two kinds of best per group (by value and by value per minute), and per item of the host
   the exercise itself and the best `together.along_station_k` on its station. An exercise may get one set more than the need
   asks for when that means more time together.
-- Closeness counts by the seconds in which both train. A warm-up item earns none.
+- Closeness counts by the seconds in which both train. A warm-up item earns none. A shared exercise that one of the two
+  dislikes (let in for a gap, C26) earns no more than two exercises on its station.
+
+**Turns beside a session that stays.** On a station that an exercise `x` of the guest shares with the host's items (27.3), both
+keep their own rests, and one of them waits where two sets are in each other's way:
+
+```
+at = start of x + setup            setup as in 27.3; begin of the guest's first set
+for every set of x:
+  at = at + work_x + rest_x        except for the first
+  for every set of the host on that station, in order, that begins at s and takes work_h:
+    if at ≥ s + work_h + swap:     nothing, it is over by then
+    late = at + work_x + swap − s
+    if late ≤ 0:                   stop, the guest is done before it
+    if at < s and late < s + work_h + swap − at:
+                                   the host waits: this set and everything after it begins `late` later; stop
+    otherwise:                     the guest waits: at = s + work_h + swap
+end of x = at + work_x + transition of the guest
+```
+
+So a set begins when its owner has rested and the station is free, and the one who loses less time waits; when it is the same
+for both, the guest does. In a long rest of the host the guest fits in two sets. The host's waiting costs `together.w_idle` as
+the guest's does, and its seconds earn no closeness, so that being together is no reason to make somebody wait. An exercise
+that would make the host end after the agreed length is not tried. The same rule holds for anybody who is laid along the
+other: for whoever goes on after the last slot (27.4), and for an add-on beside what the guest does anyway.
 
 **The add-on after it.** For each add-on type of the host, and each of the guest's `together.lead_k` best types, the time
-after the block is planned for both with the search of 27.4. It starts from guest plans that finish an exercise at about the
-moment the block ends, with room for one to `lead_k` more exercises. An add-on beside what the guest does anyway is tried as
-well. The host's limits (set cap, minutes, allowed exercises, session tags) hold as in every add-on.
+after the block, with the waits in it, is planned for both with the search of 27.4. It starts from guest plans that finish an
+exercise at about the moment the block ends, with room for one to `lead_k` more exercises. An add-on beside what the guest does
+anyway is tried as well. The guest's types and plans are ranked by what they add to `total` (27.4), the votes on the parts
+included. The host's limits (set cap, minutes, allowed exercises, session tags) hold as in every add-on.
 
 **No plan.** When nothing can be trained by one of two people who choose freely, there is no plan, and the app says so.
 
@@ -4331,13 +4364,18 @@ well. The host's limits (set cap, minutes, allowed exercises, session tags) hold
 Per person: the session type, or none when a challenge session stays, with the add-on type; the label (7.5); the steps with
 start, end and sets; per step the other person's step it goes along with and how close that is; `value`, the share of the
 own best session (at most 1); and `left_out`, the wished parts that are not trained. For both: the score, the length in
-minutes, and the seconds at each closeness.
+minutes, and the seconds at each closeness. An item of a challenge session lasts longer here than its own time when its owner
+waits for the friend.
+
+Which of the two sides comes first makes no difference: the module puts them in the order of their JSON (27.7), so that a tie
+goes the same way on both phones.
 
 ### 27.7 JSON
 
 `TogetherJson` writes sides and plans with a version `v` (1), sorted keys and numbers on the ratio and seconds grids, so
 `decode(encode(x)) = x`. Another version is refused. Exercises the reading phone does not know are ignored in the other
-person's pool. A person can never get an exercise their own phone does not know, because their own phone made the pool.
+person's pool. A person can never get an exercise their own phone does not know, because their own phone made the pool. An item
+of `block` has the `seconds` of the whole item, and `work_s` and `rest_s` for one set and the rest after it.
 
 What a phone sends for a visit is a `VisitInput`: `{v, side, stations?}`. `stations` are the stations of the gym they train
 in, so only the inviter sends them (TOGETHER 9).
@@ -4346,13 +4384,17 @@ in, so only the inviter sends them (TOGETHER 9).
 
 Constants: 23.21. Not in the joint plan: supersets (F13), REASON-1's busy stations, ORD-1's rule against two demanding grips
 in a row (14.1 b), and pinned mesocycle anchors; the exercises of the running mesocycle only get SEL-1's consistency bonus.
+When both keep a challenge session, each block keeps the times it has alone, also where the two would take turns.
 
-`TogetherTest` checks every plan of made-up pairs: the block unchanged, one exercise at a time, the agreed length, nothing
-outside a person's own pool, limits per pattern, set caps and session tags; and the cases of this section one by one.
+`TogetherTest` checks every plan of made-up pairs: the block unchanged but for rests that last until the friend is done, one
+exercise at a time, the agreed length, nothing outside a person's own pool, limits per pattern, set caps and session tags; and
+the cases of this section one by one. `TogetherPairsTest` does the same for 40 pairs drawn from fixed seeds, and that both
+phones make the same plan. Whether two people can keep to the times of a plan is checked by `Turns`, which tries every order in
+which their sets can follow each other and shares no code with the rule of 27.5.
 `GF-TOG-FREE` and `GF-TOG-BLOCK` freeze one plan each and also run on the phone. `sim together` replays real visits (the
 files with training data stay outside the repository). Results: TOGETHER 4.5.
 
-A plan takes 0.1 to 0.8 seconds on the development PC. It has not been timed on a phone.
+A plan takes 0.1 to 1.2 seconds on the development PC. It has not been timed on a phone.
 
 ### 27.9 What a phone does with a plan
 
@@ -4379,7 +4421,9 @@ changes exercise. The time in which nobody trains is left out.
 
 **After a swap.** `follow` says what to offer somebody whose friend replaced the exercise both had (D174): the friend's new
 exercise when it is in this person's pool, not in their session yet and not disliked; else SUB-1's best substitute on the
-same station as the friend; else nothing.
+same station as the friend; else nothing. That pool is ELIG-1's for the running session, as in the Swap sheet, without what
+`joint` (27.2) keeps out of a joint plan. The readiness is that of the session's start, so that the sets of today do not count
+against a muscle.
 
 `TogetherUseTest` checks each reason for a refusal, and that the planned sets give the volume the plan was made for.
 `PlacesTest` checks that the stretches hold the seconds the plan counted, and what is offered after a swap.

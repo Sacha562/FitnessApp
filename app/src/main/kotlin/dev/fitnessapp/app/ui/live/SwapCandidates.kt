@@ -11,6 +11,7 @@ import dev.fitnessapp.algo.selection.substitute.SubInput
 import dev.fitnessapp.algo.selection.substitute.Substitute
 import dev.fitnessapp.app.AppContainer
 import dev.fitnessapp.app.format.Numbers
+import dev.fitnessapp.app.together.VisitSides
 import dev.fitnessapp.app.uidet.UiSwap
 import dev.fitnessapp.data.db.Scaled
 import dev.fitnessapp.data.db.entity.WorkoutSessionEntity
@@ -67,15 +68,18 @@ object SwapCandidates {
 
     /**
      * What to offer when the friend of a visit does [to] in place of [from], which both had (D174): that same exercise, else one on
-     * the same equipment, else nothing. The session's constraints and the user's preferences decide as in the Swap sheet.
+     * the same equipment, else nothing. The session's constraints and the user's preferences decide as in the Swap sheet, and
+     * since this is for the sake of a friend, so do the rules of a joint plan ([VisitSides.rules]).
      */
     suspend fun follow(
         c: AppContainer, session: WorkoutSessionEntity, from: CatalogExercise, to: String, inSession: Set<String>, places: Places,
     ): CatalogExercise? {
         val prefs = c.selection.prefs(LocalDate.parse(session.local_date))
-        val ctx = ChallengeConstraints.eligContext(c, session, prefs)
+        val day = ChallengeConstraints.day(c, session)
+        val ctx = ChallengeConstraints.eligContext(c, day, prefs)
         val p = c.params.fork()
-        val input = SubInput(from, Elig.pool(c.catalogModel, ctx, p).pool, inSession, prefs = prefs, jointFlags = ctx.jointFlags)
+        val rules = VisitSides.rules(c, session, day)
+        val input = SubInput(from, Elig.pool(c.catalogModel, ctx, p).pool.filter(rules::allow), inSession, prefs = prefs, jointFlags = ctx.jointFlags)
         return TogetherUse.follow(to, input, places, c.catalogModel, p)
     }
 

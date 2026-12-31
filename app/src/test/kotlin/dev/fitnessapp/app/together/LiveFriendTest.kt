@@ -24,6 +24,7 @@ import io.kotest.matchers.doubles.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -329,6 +330,60 @@ class LiveFriendTest {
         answers() shouldBe listOf("keep")
         look()
         ask().shouldBeNull()
+    }
+
+    /** The user did [sets] sets of [slug] in a session at [at], none of them easy. */
+    private suspend fun trained(slug: String, sets: Int, at: String) {
+        phone.now = phone.ms(at)
+        val id = c.sessionRepository.start(c.params)
+        val ex = c.catalog.bySlug(slug)!!
+        val row = c.sessionRepository.addExercise(id, ex)
+        for (n in 1..sets) {
+            phone.now += 180_000
+            c.sessionRepository.logSet(
+                LogSetCommand(id, row, c.catalog.idOf(ex), n, "both", "working", null, 8, null, 0.0, false, null, false, emptyList(), null, null, null, null, phone.now, emptyMap()),
+            )
+        }
+        c.sessionRepository.finish(id, "user")
+    }
+
+    /** What the user is offered when Sanne swaps their second exercise for [to]. */
+    private suspend fun offered(to: String): Pair<String, String?> {
+        sanneChanges(items()[1].ex.slug to to)
+        return ask()?.let { it.offered to it.to }.also { if (it != null) friend.answer(ask()!!) { null } } ?: ("none" to null)
+    }
+
+    @Test
+    fun `a lift with the whole bodyweight is not offered to somebody who never did it`(): Unit = runBlocking {
+        started()
+        offered("pullup_bw").first shouldNotBe "same"
+    }
+
+    @Test
+    fun `a lift with the whole bodyweight is offered to somebody who did it before`(): Unit = runBlocking {
+        trained("pullup_bw", 1, "2026-11-20T18:00")
+        started()
+        offered("pullup_bw") shouldBe ("same" to "pullup_bw")
+    }
+
+    @Test
+    fun `a muscle that was not recovered at the start is spared, one trained in this session is not`(): Unit = runBlocking {
+        trained("bench_press_barbell", 10, "2026-11-30T20:00")
+        started()
+        offered("machine_chest_press").first shouldBe "none"
+        // The legs are fresh: what was done for them in the last minutes is no reason to stop.
+        val leg = add("leg_press_45")
+        repeat(8) { logged("leg_press_45") }
+        c.sessionRepository.exercises(session).any { it.id == leg } shouldBe true
+        offered("leg_extension") shouldBe ("same" to "leg_extension")
+    }
+
+    @Test
+    fun `what the challenge trains is left to it, also on another day`(): Unit = runBlocking {
+        c.enrollInOap()
+        started()
+        offered("straight_arm_pulldown").first shouldNotBe "same"
+        offered("cable_crunch") shouldBe ("same" to "cable_crunch")
     }
 
     @Test

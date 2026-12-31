@@ -57,9 +57,11 @@ object Together : DeclaresParams {
 
     /**
      * The best plan for [a] and [b] in a visit of [budgetMin] minutes, or null when nothing useful can be trained
-     * together. [stations] holds the equipment keys of category `station`.
+     * together. [stations] holds the equipment keys of category `station`. Who is named first makes no difference: ties in
+     * the search go to the first person, so it always gets the two in the same order.
      */
     fun plan(a: TogetherSide, b: TogetherSide, budgetMin: Double, stations: Set<String>, catalog: Catalog, params: ParamView): TogetherPlan? {
+        if (TogetherJson.encode(b).toString() < TogetherJson.encode(a).toString()) return plan(b, a, budgetMin, stations, catalog, params)?.let { it.copy(a = it.b, b = it.a) }
         val search = JointSearch(stations, catalog, params)
         return if (a.block.isEmpty() && b.block.isEmpty()) search.bothFree(a, b, budgetMin) else search.withBlock(a, b, budgetMin)
     }

@@ -107,11 +107,13 @@ object TogetherJson {
 
     private fun item(i: BlockItem): JsonObject = obj(
         "key" to str(i.key), "slug" to i.slug?.let(::str), "name" to i.name?.let(::str), "sets" to int(i.sets), "seconds" to seconds(i.seconds),
-        "warmup" to if (i.warmup) JsonPrimitive(true) else null,
+        "work_s" to seconds(i.workS), "rest_s" to seconds(i.restS), "warmup" to if (i.warmup) JsonPrimitive(true) else null,
     )
 
-    private fun item(o: JsonObject): BlockItem =
-        BlockItem(o.text("key"), o.textOrNull("slug"), o.textOrNull("name"), o.getValue("sets").jsonPrimitive.int, o.number("seconds"), o["warmup"]?.jsonPrimitive?.boolean ?: false)
+    private fun item(o: JsonObject): BlockItem = BlockItem(
+        o.text("key"), o.textOrNull("slug"), o.textOrNull("name"), o.getValue("sets").jsonPrimitive.int, o.number("seconds"), o.number("work_s"), o.number("rest_s"),
+        o["warmup"]?.jsonPrimitive?.boolean ?: false,
+    )
 
     private fun rule(r: SessionTagRule): JsonObject = obj(
         "tag" to str(r.tag), "groups" to JsonArray(r.groups.map(::str)), "min_hard_sets" to num(r.minHardSets), "min_grip_demand" to r.minGripDemand?.let(::int),

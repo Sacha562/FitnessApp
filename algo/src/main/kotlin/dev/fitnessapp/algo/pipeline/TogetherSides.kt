@@ -60,6 +60,7 @@ object TogetherSides {
         val pool = TreeMap<String, CatalogExercise>()
         for (n in open.values) for (e in n.input.pool) if (e.slug !in n.input.unlocked && rules.usable(e)) pool[e.slug] = e
         val unlocked = open.mapValues { (_, n) -> n.input.pool.filter { it.slug in n.input.unlocked && rules.usable(it) } }
+        val possible = pool.keys + unlocked.values.flatten().map { it.slug }
         val needs = open.mapValues { (t, n) ->
             val mine = unlocked.getValue(t).map { it.slug }.toSortedSet()
             Need(
@@ -76,19 +77,23 @@ object TogetherSides {
             restRatio = Grid.ratio(params.double("time.rest_ratio")), transitionS = Grid.ratio(params.double("time.transition_s")),
             needs = if (input.block.isEmpty()) needs else emptyMap(), addOns = if (input.block.isEmpty()) emptyMap() else needs,
             suits = (pool.values + unlocked.values.flatten()).distinctBy { it.slug }.associate { it.slug to rules.suits(it) }.filterValues { it != 1.0 }.toSortedMap(),
-            regular = (any.history + any.anchors).filter { it in input.known }.toSortedSet(),
+            // Only what is possible that day: another regular exercise would tell that something keeps it out.
+            regular = (any.history + any.anchors).filter { it in possible }.toSortedSet(),
             tags = ref?.request?.forbiddenSessionTags.orEmpty().toSortedSet(), tagRules = ref?.request?.tagRules.orEmpty(),
             wish = input.wish.toSortedSet(), planned = input.planned.toSortedSet(), block = input.block,
         )
     }
 
-    /** The items of a challenge session as the block that stays (27.5): TIME-1's seconds per item at the owner's pace. */
+    /** The items of a challenge session as the block that stays (27.5): TIME-1's seconds at the owner's pace. */
     fun block(plan: SessionPlan, catalog: Catalog, params: ParamView): List<BlockItem> {
         val items = plan.items.associateBy { it.key }
         return ChallengeTime.items(plan, catalog).map { t ->
             val item = items.getValue(t.key)
             val slug = item.catalogSlug?.takeIf { catalog.exercise(it) != null }
-            BlockItem(t.key, slug, if (slug == null) item.name["en"] ?: item.name.values.firstOrNull() else null, t.sets, TimeModel.exerciseSeconds(t, params), item.role == "warmup")
+            BlockItem(
+                t.key, slug, if (slug == null) item.name["en"] ?: item.name.values.firstOrNull() else null, t.sets, TimeModel.exerciseSeconds(t, params),
+                workS = Grid.s(TimeModel.work(t, params)), restS = Grid.s(t.restS * params.double("time.rest_ratio")), warmup = item.role == "warmup",
+            )
         }
     }
 
@@ -154,26 +159,38 @@ object TogetherSides {
 
     /** The rules of 27.2 about one person's exercises. */
     private class Rules(private val input: SideInput, private val r: BuildRequest, private val catalog: Catalog, private val params: ParamView) {
-        private val direct = params.double("elig.avail_coeff")
-        private val tired = params.double("readiness.r_exclude").let { min -> Groups.CANONICAL.filter { (r.readiness[it] ?: 1.0) < min } }
+        private val joint = JointRules(input.known, input.done, r.readiness, r.forbiddenGroups, catalog, params)
         private val minSuit = params.double("together.min_suit")
         private val block = input.block.filterNot { it.warmup }.mapNotNull { it.slug }.toSet()
 
-        /**
-         * What a joint plan may use beyond ELIG-1. Alone, SEL-1 has no reason to pick the exercises left out here; in a joint
-         * plan the wish to do the same exercise would be one. So: no direct work on a muscle that is still recovering, none on
-         * one the challenge covers or protects, and no bodyweight compound this person never did, because it cannot be made
-         * lighter. An exercise only this phone knows cannot be in a plan both phones read, and what the challenge session
-         * trains is not repeated after it.
-         */
-        fun usable(e: CatalogExercise): Boolean = e.slug in input.known && e.slug !in block &&
-            !(e.mechanics == "compound" && e.loadMode in OWN_WEIGHT && e.slug !in input.done) &&
-            tired.none { catalog.groupCoeff(e, it) >= direct } && Elig.primaryGroup(e, catalog) !in r.forbiddenGroups
+        /** What a joint plan may use: what [JointRules] allow, but not again what the challenge session trains. */
+        fun usable(e: CatalogExercise): Boolean = e.slug !in block && joint.allow(e)
 
         /** PREF-1's multiplier, lowered by SEL-1's penalty for a joint with mild pain (18.2): one number without a reason. */
         fun suits(e: CatalogExercise): Double = Grid.ratio((r.prefM[e.slug] ?: 1.0) * maxOf(minSuit, 1.0 - Injury.jointPenaltyPerSet(e, r.elig.jointFlags, params)))
     }
 
     private val GOALS = setOf("improve", "maintain")
-    private val OWN_WEIGHT = setOf("bodyweight", "bodyweight_plus_external")
+}
+
+/**
+ * What somebody may do for the sake of a friend, beyond ELIG-1 (27.2). Alone, SEL-1 has no reason to pick the exercises left
+ * out here; doing the same as the friend would be one. So: no direct work on a muscle that is still recovering by [readiness],
+ * none on one the challenge covers or protects ([kept]), and nothing with the bodyweight that is a compound or takes all of
+ * it unless it is among the exercises [done] before, because it cannot be made lighter. And an exercise that is not among
+ * the [known] ones, which every phone has, cannot be in a plan that both phones read.
+ */
+class JointRules(
+    private val known: Set<String>, private val done: Set<String>, readiness: Map<String, Double>, private val kept: Set<String>, private val catalog: Catalog, params: ParamView,
+) {
+    private val direct = params.double("elig.avail_coeff")
+    private val tired = params.double("readiness.r_exclude").let { min -> Groups.CANONICAL.filter { (readiness[it] ?: 1.0) < min } }
+
+    fun allow(e: CatalogExercise): Boolean =
+        e.slug in known && (e.slug in done || e.loadMode !in OWN_WEIGHT || e.mechanics != "compound" && e.bwFraction < 1.0) &&
+            tired.none { catalog.groupCoeff(e, it) >= direct } && Elig.primaryGroup(e, catalog) !in kept
+
+    private companion object {
+        val OWN_WEIGHT = setOf("bodyweight", "bodyweight_plus_external")
+    }
 }

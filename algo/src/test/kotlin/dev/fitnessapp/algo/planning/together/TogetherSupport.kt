@@ -95,13 +95,16 @@ object TogetherSupport {
 
     /** A challenge session of 38 minutes: a warm-up, two pull exercises on the bar and one on a cable station. */
     val pullBlock = listOf(
-        BlockItem("warm", "scap_pull_bar", null, 1, 480.0, warmup = true),
-        BlockItem("heavy", "chinup_weighted", null, 4, 900.0),
-        BlockItem("own", null, "Holds on the small bar", 3, 420.0),
-        BlockItem("cable", "face_pull_cable", null, 3, 480.0),
+        BlockItem("warm", "scap_pull_bar", null, 1, 480.0, workS = 410.0, restS = 0.0, warmup = true),
+        BlockItem("heavy", "chinup_weighted", null, 4, 900.0, workS = 30.0, restS = 210.0),
+        BlockItem("own", null, "Holds on the small bar", 3, 420.0, workS = 40.0, restS = 120.0),
+        BlockItem("cable", "face_pull_cable", null, 3, 480.0, workS = 45.0, restS = 120.0),
     )
 
     fun plan(a: TogetherSide, b: TogetherSide, minutes: Double): TogetherPlan? = Together.plan(a, b, minutes, stations, catalog, params)
+
+    /** The two sessions side by side, with how close the two are in each part. */
+    fun track(a: TogetherLane, b: TogetherLane): List<Stretch> = Places(stations, catalog, params).track(a, b).filter { it.closeness != null }
 
     /** How much of the time both train they spend at [c]. */
     fun share(p: TogetherPlan, c: Closeness): Double = p.seconds.getValue(c) / p.seconds.values.sum()

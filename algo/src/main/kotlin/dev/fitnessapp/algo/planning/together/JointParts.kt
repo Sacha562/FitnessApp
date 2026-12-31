@@ -118,15 +118,18 @@ internal class Picks(private val cap: Int) {
     /** The exercises as a key that does not depend on their order: the sorted catalog indices, 16 bits each. */
     fun key(): Key {
         val ix = IntArray(n) { o[it]!!.t.index + 1 }.also { it.sort() }
-        var hi = 0L
-        var lo = 0L
-        for (i in ix.indices) if (i < 4) hi = hi or (ix[i].toLong() shl (48 - 16 * i)) else lo = lo or (ix[i].toLong() shl (48 - 16 * (i - 4)))
-        return Key(hi, lo)
+        fun four(from: Int): Long {
+            var x = 0L
+            for (i in from until from + 4) x = (x shl 16) or (if (i < n) ix[i].toLong() else 0L)
+            return x
+        }
+        return Key(four(0), four(4), four(8))
     }
 }
 
-internal data class Key(val hi: Long, val lo: Long) : Comparable<Key> {
-    override fun compareTo(other: Key): Int = compareValuesBy(this, other, Key::hi, Key::lo)
+/** Room for twelve exercises, the most `select.max_ex` can be. */
+internal data class Key(val a: Long, val b: Long, val c: Long) : Comparable<Key> {
+    override fun compareTo(other: Key): Int = compareValuesBy(this, other, Key::a, Key::b, Key::c)
 }
 
 /** One person with one [Need]: SEL-1's objective over what their side allows, with the params at their own [pace]. */

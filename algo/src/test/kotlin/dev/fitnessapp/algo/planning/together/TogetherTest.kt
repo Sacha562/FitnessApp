@@ -39,13 +39,19 @@ class TogetherTest {
     private fun parts(l: TogetherLane): Set<String> = l.steps.filter { it.key == null }.mapNotNull { s -> Elig.primaryGroup(TestCatalog.ex(s.slug!!), catalog)?.let { Groups.familyOf(it) } }.toSet()
 
     /** What must hold for every plan, whoever the two are. */
-    private fun check(p: TogetherPlan, a: TogetherSide, b: TogetherSide, minutes: Double) {
-        for ((lane, side) in listOf(p.a to a, p.b to b)) {
+    internal fun check(p: TogetherPlan, a: TogetherSide, b: TogetherSide, minutes: Double) {
+        for ((lane, side, other) in listOf(Triple(p.a, a, p.b), Triple(p.b, b, p.a))) {
             val own = lane.steps.filter { it.key == null }
             val needs = if (side.block.isEmpty()) lane.type?.let { side.needs.getValue(it) } else lane.addOn?.let { side.addOns.getValue(it) }
-            withClue("the block stays as it is") {
+            withClue("the block stays as it is, but for rests that last until the friend's set on the same station is done") {
                 lane.steps.filter { it.key != null }.map { it.key } shouldBe side.block.map { it.key }
-                lane.steps.take(side.block.size).zip(side.block).all { (s, i) -> s.slug == i.slug && s.sets == i.sets && Math.abs(s.endS - s.startS - i.seconds) < 0.11 } shouldBe true
+                for ((s, i) in lane.steps.zip(side.block)) {
+                    s.slug shouldBe i.slug
+                    s.sets shouldBe i.sets
+                    val longer = s.endS - s.startS - i.seconds
+                    longer shouldBeGreaterThan -0.11
+                    if (longer > 0.11) other.steps.any { it.key == null && it.startS < s.endS && it.endS > s.startS && Turns.share(it.slug!!, s.slug!!) } shouldBe true
+                }
             }
             withClue("one exercise at a time, within the agreed length") {
                 lane.steps.zipWithNext().all { (x, y) -> y.startS >= x.endS - 0.05 } shouldBe true
@@ -61,6 +67,8 @@ class TogetherTest {
             }
             withClue("the person's own phone accepts it") { TogetherUse.fits(lane, side, minutes, stations, catalog, params) shouldBe true }
         }
+        // Two challenge sessions at the same time keep the times each has alone (27.8).
+        if (a.block.isEmpty() || b.block.isEmpty()) withClue("both can keep to it, also where they take turns") { Turns.possible(p, a, b) shouldBe true }
         for ((x, y) in listOf(p.a to p.b, p.b to p.a)) for (s in x.steps) {
             val other = s.with?.let { y.steps[it] } ?: continue
             if (s.closeness == Closeness.SAME) other.slug shouldBe s.slug
@@ -115,6 +123,21 @@ class TogetherTest {
     }
 
     @Test
+    fun `an exercise somebody dislikes but may need is no way to be together`() {
+        val a = Someone(owns = PULLS, known = setOf("leg_press_calf_raise", "single_arm_cable_pushdown")).side(60.0, before, addOnMin = 40.0)
+        fun friend(prefs: Map<String, PrefTier>) = Someone(prefs = prefs, known = setOf("leg_press_calf_raise", "cable_rear_delt_fly")).side(60.0)
+        fun shared(b: TogetherSide): List<Pair<String, Closeness>> = plan(a, b, 60.0).shouldNotBeNull().let { p ->
+            check(p, a, b, 60.0)
+            TogetherSupport.track(p.b, p.a).map { p.b.steps[it.a!!].slug!! to it.closeness!! }.filter { it.second <= Closeness.STATION }.distinct()
+        }
+        shared(friend(emptyMap())) shouldContain ("leg_press_calf_raise" to Closeness.SAME)
+        // Nothing for the calves that they like, so the one exercise that does the most for them may be used (C26).
+        val b = friend(catalog.exercises.filter { catalog.groupCoeff(it, "calves") >= 0.5 }.associate { it.slug to PrefTier.DISLIKE })
+        b.needs.values.any { "leg_press_calf_raise" in it.unlocked } shouldBe true
+        shared(b) shouldBe listOf("cable_rear_delt_fly" to Closeness.STATION)
+    }
+
+    @Test
     fun `a challenge session stays and the friend trains along it`() {
         val a = Someone(owns = PULLS).side(60.0, pullBlock)
         val b = Someone().side(60.0)
@@ -132,6 +155,54 @@ class TogetherTest {
         val q = plan(b, a, 60.0).shouldNotBeNull()
         q.a.steps shouldBe p.b.steps
         q.b.steps shouldBe p.a.steps
+    }
+
+    /** The first 15 minutes of a challenge session, in which nobody else needs its stations. */
+    private val before = listOf(pullBlock[0], pullBlock[2])
+
+    @Test
+    fun `beside a challenge session a station is used in turns, and its rests last until the friend is done`() {
+        val a = Someone(owns = PULLS).side(45.0, before + BlockItem("cable", "face_pull_cable", null, 4, 445.0, workS = 40.0, restS = 60.0))
+        val b = Someone(known = setOf("cable_crunch")).side(45.0)
+        val p = plan(a, b, 45.0).shouldNotBeNull()
+        check(p, a, b, 45.0)
+        // Both begin at 15:00 with 45 s of setting up. A set of the first takes 40 s and one of the friend 35 s, with 28 s to change
+        // over on a cable station for another exercise. That is 131 s a round, 31 more than the first takes alone.
+        val crunch = p.b.steps.single()
+        crunch.sets shouldBe 3
+        crunch.startS shouldBe 900.0
+        crunch.endS shouldBe 900.0 + 45 + 2 * 131 + 40 + 28 + 35 + 60
+        val cable = p.a.steps.last()
+        cable.startS shouldBe 900.0
+        cable.endS shouldBe 900.0 + 445 + 3 * 31
+        TogetherSupport.track(p.b, p.a).last().closeness shouldBe Closeness.STATION
+    }
+
+    @Test
+    fun `in a long rest of a challenge session the friend does two sets, and nobody waits`() {
+        val a = Someone(owns = PULLS).side(45.0, before + pullBlock[1])
+        val b = Someone(known = setOf("hanging_knee_raise")).side(45.0)
+        val p = plan(a, b, 45.0).shouldNotBeNull()
+        check(p, a, b, 45.0)
+        // The first set is done while the other sets up for 90 s; the next two fit into the rest of 210 s after the first heavy set.
+        val raise = p.b.steps.single()
+        raise.sets shouldBe 3
+        raise.startS shouldBe 900.0
+        raise.endS shouldBe 900.0 + 90 + 30 + 28 + 35 + 60 + 35 + 60
+        p.a.steps.last().let { it.startS to it.endS } shouldBe (900.0 to 1800.0)
+    }
+
+    @Test
+    fun `whoever could begin earlier waits until the friend is done on the station`() {
+        val a = Someone(owns = PULLS, known = setOf("smith_shoulder_press", "lean_away_lateral_raise")).side(45.0, before, addOnMin = 25.0)
+        val b = Someone(known = setOf("smith_incline_press", "db_row_single_arm")).side(45.0)
+        val p = plan(a, b, 45.0).shouldNotBeNull()
+        check(p, a, b, 45.0)
+        // The warm-up for the add-on is over at 17:58, while the friend is still on the Smith machine.
+        val press = p.b.steps.first()
+        press.slug shouldBe "smith_incline_press"
+        (press.endS > 900.0 + TimeModel.warmupSeconds(WarmupKind.ADDON, params)) shouldBe true
+        p.a.steps.single { it.slug == "smith_shoulder_press" }.startS shouldBeGreaterThanOrEqual press.endS
     }
 
     @Test
@@ -194,6 +265,18 @@ class TogetherTest {
         parts(p.b) shouldContain "LEGS"
         p.a.leftOut.shouldBeEmpty()
         p.b.leftOut.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a wish does not cost the other the exercises after their challenge session`() {
+        for (minutes in listOf(70.0, 80.0, 90.0)) withClue("$minutes min") {
+            val a = Someone(owns = PULLS).side(minutes, pullBlock, addOnMin = minutes - 43)
+            val b = Someone(owns = PULLS, wish = setOf("CORE")).side(minutes, pullBlock.take(2), addOnMin = minutes - 28)
+            val p = plan(a, b, minutes).shouldNotBeNull()
+            check(p, a, b, minutes)
+            parts(p.b) shouldContain "CORE"
+            p.a.addOn.shouldNotBeNull()
+        }
     }
 
     @Test
@@ -273,6 +356,24 @@ class TogetherTest {
         did shouldContain "pullup_bw"
         never shouldContain "lat_pulldown_wide"
         never.none { TestCatalog.ex(it).loadMode in setOf("bodyweight", "bodyweight_plus_external") && TestCatalog.ex(it).mechanics == "compound" } shouldBe true
+        // Hanging from the bar takes the whole weight as well, with one joint or none moving. A back extension does not.
+        val hangs = listOf("scap_pull_bar", "active_hang_bar", "one_arm_dead_hang_bar")
+        val hung = Someone(done = hangs.toSet()).side(60.0).pool
+        for (slug in hangs) withClue(slug) {
+            never shouldNotContain slug
+            hung shouldContain slug
+        }
+        never shouldContain "back_extension_45"
+    }
+
+    @Test
+    fun `a regular exercise that is not possible that day is not told to the friend`() {
+        val regular = setOf("bench_press_barbell", "leg_press_45", "lat_pulldown_wide", "db_fly")
+        val sides = listOf(Someone(), Someone(prefs = mapOf("bench_press_barbell" to PrefTier.NEVER), readiness = mapOf("quads" to 0.3))).map { s ->
+            TogetherSides.side(s.input(60.0).let { i -> i.copy(requests = i.requests.mapValues { (_, r) -> r.copy(history = regular - "db_fly", anchors = listOf("db_fly")) }) }, catalog, params)
+        }
+        sides[0].regular shouldBe regular
+        sides[1].regular shouldBe setOf("db_fly", "lat_pulldown_wide")
     }
 
     @Test
@@ -349,10 +450,29 @@ class TogetherTest {
         )
         for (minutes in listOf(30.0, 60.0, 90.0)) {
             val sides = people.map { it.side(minutes) }
-            for (i in sides.indices) for (j in sides.indices) withClue("$i with $j, $minutes min") { check(plan(sides[i], sides[j], minutes).shouldNotBeNull(), sides[i], sides[j], minutes) }
+            /** Both phones plan the same visit, and each may name its own user first. */
+            fun both(a: TogetherSide, b: TogetherSide) {
+                val p = plan(a, b, minutes).shouldNotBeNull()
+                check(p, a, b, minutes)
+                plan(b, a, minutes) shouldBe p.copy(a = p.b, b = p.a)
+            }
+            for (i in sides.indices) for (j in i until sides.size) withClue("$i with $j, $minutes min") { both(sides[i], sides[j]) }
             val host = Someone(owns = PULLS).side(minutes, pullBlock.take(2), addOnMin = minutes - 23 - 5)
-            for (j in sides.indices) withClue("a block with $j, $minutes min") { check(plan(host, sides[j], minutes).shouldNotBeNull(), host, sides[j], minutes) }
+            for (j in sides.indices) withClue("a block with $j, $minutes min") { both(host, sides[j]) }
         }
+    }
+
+    @Test
+    fun `exercises are told apart up to the largest session there can be`() {
+        val side = Someone().side(60.0)
+        val p = Person(side, side.needs.getValue(SessionType.FULL), 3600.0, catalog.exercises.mapIndexed { i, e -> Trait(i, e, catalog, stations.toList(), JointParams(params)) }, stations, catalog, params, JointParams(params))
+        fun key(o: List<Option>) = Picks(12).also { x -> o.forEach { x.add(it, 3, 300.0) } }.key()
+        val twelve = p.options.take(12)
+        for (n in 1..12) {
+            key(twelve.take(n).reversed()) shouldBe key(twelve.take(n))
+            for (i in 0 until n) withClue("number $i of $n") { (key(twelve.take(n).toMutableList().also { it[i] = p.options[12] }) == key(twelve.take(n))) shouldBe false }
+        }
+        (1..12).map { key(twelve.take(it)) }.distinct().size shouldBe 12
     }
 
     @Test
