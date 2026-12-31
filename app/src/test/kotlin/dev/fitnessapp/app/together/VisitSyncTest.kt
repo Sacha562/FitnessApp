@@ -133,6 +133,7 @@ class VisitSyncTest {
         phone.friend(StepKind.CLOSE, second)
         c.visitSync.refresh()
         c.calendar.refresh("test")
+        phone.visit(second).own.event.shouldNotBeNull() // by it the page knows that the session stays
         calendar.events().single().isAt(time) shouldBe true
         c.calendar.anchors(null).single().let {
             it.kind shouldBe AnchorKind.PLANNED_GYM

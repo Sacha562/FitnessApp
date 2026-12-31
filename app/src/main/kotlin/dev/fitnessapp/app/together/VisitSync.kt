@@ -399,7 +399,8 @@ class VisitSync(private val c: AppContainer, private val visits: VisitsRepositor
         for (v in visits.all()) {
             val p = agreed[v.id]
             if (p == null) {
-                if (v.stands || v.own.event == null) continue
+                // One the friend cancelled leaves its event as a session of the user's own, and the page of the visit says so.
+                if (v.stands || v.own.event == null || v.closedBy == Who.FRIEND) continue
                 if (v.closedBy == Who.ME && !removeEvent(v)) continue
                 visits.setOwn(v.id) { it.copy(event = null) }
             } else {
